@@ -1,0 +1,285 @@
+package com.example.wms.modules.system.controller;
+
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.example.wms.annotation.Log;
+import com.example.wms.annotation.Log.BusinessType;
+import com.example.wms.common.Result;
+import com.example.wms.entity.SysUser;
+import com.example.wms.entity.SysButton;
+import com.example.wms.modules.system.dto.*;
+import com.example.wms.modules.system.dto.MenuTreeResponse;
+import com.example.wms.modules.system.dto.MenuIdRequest;
+import com.example.wms.modules.system.dto.MenuI18nRequest;
+import com.example.wms.modules.system.dto.config.MenuConfigDO;
+import com.example.wms.modules.system.mapper.UserMapper;
+import com.example.wms.modules.system.mapper.ButtonMapper;
+import com.example.wms.modules.system.service.MenuService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 菜单管理Controller - SQL配置菜单
+ */
+@Tag(name = "菜单管理", description = "SQL配置菜单管理接口")
+@RestController
+@RequestMapping("/api/sys/menu")
+@SecurityRequirement(name = "Bearer")
+public class MenuController {
+
+    @Autowired
+    private MenuService menuService;
+
+    @Autowired
+    private UserMapper userMapper;
+
+    @Autowired
+    private ButtonMapper buttonMapper;
+
+    /**
+     * 获取当前登录用户ID
+     */
+    private Long getCurrentUserId() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return null;
+        }
+
+        String username = authentication.getName();
+        if (username == null || username.isEmpty()) {
+            return null;
+        }
+
+        LambdaQueryWrapper<SysUser> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(SysUser::getUsername, username);
+        SysUser user = userMapper.selectOne(queryWrapper);
+
+        return user != null ? user.getId() : null;
+    }
+
+    /**
+     * 获取当前登录用户名
+     */
+    private String getCurrentUsername() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null ? authentication.getName() : null;
+    }
+
+    /**
+     * 判断是否是超级管理员
+     */
+    private boolean isSuperAdmin() {
+        String username = getCurrentUsername();
+        return "admin".equals(username);
+    }
+
+    @Operation(summary = "获取用户菜单树")
+    @GetMapping("/user/tree")
+    public Result<List<MenuResponse>> getUserMenuTree(
+            @Parameter(description = "语言代码（如：zh-CN, en-US）") @RequestParam(required = false, defaultValue = "zh-CN") String locale) {
+        // 超级管理员获取所有菜单
+        if (isSuperAdmin()) {
+            List<MenuResponse> response = menuService.getAllMenuTree(locale);
+            return Result.success(response);
+        }
+
+        // 普通用户根据角色获取菜单
+        Long userId = getCurrentUserId();
+        if (userId == null) {
+            return Result.success(List.of());
+        }
+        List<MenuResponse> response = menuService.getUserMenuTree(userId, locale);
+        return Result.success(response);
+    }
+
+    @Operation(summary = "获取所有菜单树（菜单管理用，不使用多语言）")
+    @GetMapping("/tree")
+    public Result<List<MenuResponse>> getAllMenuTreeForManagement() {
+        List<MenuResponse> response = menuService.getAllMenuTreeForManagement();
+        return Result.success(response);
+    }
+
+    @Operation(summary = "获取所有菜单树（使用多语言）")
+    @GetMapping("/tree/i18n")
+    public Result<List<MenuResponse>> getAllMenuTree(
+            @Parameter(description = "语言代码（如：zh-CN, en-US）") @RequestParam(required = false, defaultValue = "zh-CN") String locale) {
+        List<MenuResponse> response = menuService.getAllMenuTree(locale);
+        return Result.success(response);
+    }
+
+    @Operation(summary = "获取所有菜单权限树（包含按钮，用于角色权限配置）")
+    @GetMapping("/permission-tree")
+    public Result<List<MenuTreeResponse>> getAllMenuPermissionTree(
+            @Parameter(description = "语言代码（如：zh-CN, en-US）") @RequestParam(required = false, defaultValue = "zh-CN") String locale) {
+        List<MenuTreeResponse> response = menuService.getAllMenuPermissionTree(locale);
+        return Result.success(response);
+    }
+
+    @Operation(summary = "分页查询菜单列表")
+    @GetMapping("/page")
+    public Result<IPage<MenuResponse>> getMenuPage(MenuQueryRequest request) {
+        IPage<MenuResponse> response = menuService.getMenuPage(request);
+        return Result.success(response);
+    }
+
+    @Operation(summary = "根据ID获取菜单详情")
+    @PostMapping("/get-by-id")
+    public Result<MenuResponse> getMenuById(@Valid @RequestBody MenuIdRequest request) {
+        MenuResponse response = menuService.getMenuById(request.getMenuId());
+        return Result.success(response);
+    }
+
+    @Operation(summary = "根据ID获取菜单配置")
+    @PostMapping("/config")
+    public Result<MenuConfigDO> getMenuConfig(@Valid @RequestBody MenuIdRequest request) {
+        MenuConfigDO response = menuService.getMenuConfig(request.getMenuId());
+        return Result.success(response);
+    }
+
+    @Operation(summary = "新增菜单")
+    @PostMapping
+    @Log(module = "菜单管理", businessType = BusinessType.INSERT, description = "新增菜单")
+    public Result<MenuResponse> createMenu(@Valid @RequestBody MenuCreateRequest request) {
+        MenuResponse response = menuService.createMenu(request);
+        return Result.success(response);
+    }
+
+    @Operation(summary = "修改菜单")
+    @PutMapping
+    @Log(module = "菜单管理", businessType = BusinessType.UPDATE, description = "修改菜单")
+    public Result<MenuResponse> updateMenu(@Valid @RequestBody MenuUpdateRequest request) {
+        MenuResponse response = menuService.updateMenu(request);
+        return Result.success(response);
+    }
+
+    @Operation(summary = "删除菜单")
+    @PostMapping("/delete")
+    @Log(module = "菜单管理", businessType = BusinessType.DELETE, description = "删除菜单")
+    public Result<Void> deleteMenu(@Valid @RequestBody MenuIdRequest request) {
+        menuService.deleteMenu(request.getMenuId());
+        return Result.success();
+    }
+
+    @Operation(summary = "动态查询数据")
+    @PostMapping("/query")
+    public Result<IPage<Map<String, Object>>> queryDynamicData(@RequestBody DynamicQueryRequest request) {
+        IPage<Map<String, Object>> response = menuService.queryDynamicData(request);
+        return Result.success(response);
+    }
+
+    @Operation(summary = "根据SQL生成列配置")
+    @PostMapping("/generate-columns")
+    public Result<List<Map<String, Object>>> generateColumnsFromSql(
+            @Parameter(description = "SQL语句", required = true)
+            @RequestBody String sql) {
+        List<Map<String, Object>> response = menuService.generateColumnsFromSql(sql);
+        return Result.success(response);
+    }
+
+    // ========== 多语言配置相关接口 ==========
+
+    @Operation(summary = "保存多语言配置")
+    @PostMapping("/i18n")
+    @Log(module = "菜单管理", businessType = BusinessType.UPDATE, description = "保存多语言配置")
+    public Result<Void> saveI18nConfig(@Valid @RequestBody MenuI18nRequest request) {
+        menuService.saveI18nConfig(request.getMenuId(), request.getI18nConfig());
+        return Result.success();
+    }
+
+    @Operation(summary = "获取多语言配置")
+    @PostMapping("/get-i18n")
+    public Result<Map<String, Object>> getI18nConfig(@Valid @RequestBody MenuIdRequest request) {
+        Map<String, Object> response = menuService.getI18nConfig(request.getMenuId());
+        return Result.success(response);
+    }
+
+    // ========== 按钮权限同步相关接口 ==========
+
+    @Operation(summary = "同步菜单按钮到按钮权限表")
+    @PostMapping("/sync-buttons")
+    @Transactional
+    @Log(module = "菜单管理", businessType = BusinessType.OTHER, description = "同步菜单按钮")
+    public Result<Void> syncMenuButtons(@Valid @RequestBody MenuIdRequest request) {
+        menuService.syncMenuButtons(request.getMenuId());
+        return Result.success();
+    }
+
+    @Operation(summary = "获取菜单的按钮列表")
+    @PostMapping("/buttons")
+    public Result<List<SysButton>> getMenuButtons(@Valid @RequestBody MenuIdRequest request) {
+        LambdaQueryWrapper<SysButton> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(SysButton::getMenuId, request.getMenuId())
+                .eq(SysButton::getStatus, 1)
+                .orderByAsc(SysButton::getSortNumber);
+        List<SysButton> buttons = buttonMapper.selectList(wrapper);
+        return Result.success(buttons);
+    }
+
+    // ========== 菜单复制和归档回滚相关接口 ==========
+
+    @Operation(summary = "复制菜单")
+    @PostMapping("/copy")
+    @Log(module = "菜单管理", businessType = BusinessType.INSERT, description = "复制菜单")
+    public Result<MenuResponse> copyMenu(@Valid @RequestBody MenuIdRequest request) {
+        MenuResponse response = menuService.copyMenu(request.getMenuId());
+        return Result.success(response);
+    }
+
+    @Operation(summary = "获取菜单归档列表")
+    @PostMapping("/archive/list")
+    public Result<List<MenuArchiveResponse>> getMenuArchiveList(@Valid @RequestBody MenuArchiveListRequest request) {
+        List<MenuArchiveResponse> response = menuService.getMenuArchiveList(request.getMenuId());
+        return Result.success(response);
+    }
+
+    @Operation(summary = "回滚菜单配置")
+    @PostMapping("/rollback")
+    @Transactional
+    @Log(module = "菜单管理", businessType = BusinessType.UPDATE, description = "回滚菜单配置")
+    public Result<MenuResponse> rollbackMenuConfig(@Valid @RequestBody MenuRollbackRequest request) {
+        MenuResponse response = menuService.rollbackMenuConfig(request);
+        return Result.success(response);
+    }
+
+    // ========== 导入导出相关接口 ==========
+
+    @Operation(summary = "导出菜单配置")
+    @PostMapping("/export")
+    @Log(module = "菜单管理", businessType = BusinessType.OTHER, description = "导出菜单配置")
+    public Result<com.example.wms.modules.system.dto.MenuExportData> exportMenuConfig(
+            @Valid @RequestBody com.example.wms.modules.system.dto.MenuExportRequest request) {
+        com.example.wms.modules.system.dto.MenuExportData response = menuService.exportMenuConfig(request.getMenuId());
+        return Result.success(response);
+    }
+
+    @Operation(summary = "导入菜单配置")
+    @PostMapping("/import")
+    @Transactional
+    @Log(module = "菜单管理", businessType = BusinessType.OTHER, description = "导入菜单配置")
+    public Result<com.example.wms.modules.system.dto.MenuImportResponse> importMenuConfig(
+            @Valid @RequestBody com.example.wms.modules.system.dto.MenuImportRequest request) {
+        com.example.wms.modules.system.dto.MenuImportResponse response = menuService.importMenuConfig(request);
+        return Result.success(response);
+    }
+
+    @Operation(summary = "导出页面数据")
+    @PostMapping("/export-data")
+    @Log(module = "菜单管理", businessType = BusinessType.OTHER, description = "导出页面数据")
+    public Result<com.example.wms.modules.system.dto.DataExportResponse> exportPageData(
+            @Valid @RequestBody com.example.wms.modules.system.dto.DataExportRequest request) {
+        com.example.wms.modules.system.dto.DataExportResponse response = menuService.exportPageData(request);
+        return Result.success(response);
+    }
+
+}

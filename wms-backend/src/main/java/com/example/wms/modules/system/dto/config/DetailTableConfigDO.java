@@ -1,0 +1,78 @@
+package com.example.wms.modules.system.dto.config;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import lombok.Data;
+
+import java.util.List;
+
+/**
+ * 从表配置对象
+ * 对应config_json中的detailTables数组元素
+ */
+@Data
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public class DetailTableConfigDO {
+
+    /**
+     * 从表名称（显示用）
+     */
+    private String tableLabel;
+
+    /**
+     * 数据库表名
+     */
+    private String tableName;
+
+    /**
+     * 主表主键字段名
+     */
+    private String masterKey;
+
+    /**
+     * 从表外键字段名
+     */
+    private String foreignKey;
+
+    /**
+     * SQL查询语句
+     */
+    private String sqlText;
+
+    /**
+     * 列配置列表
+     */
+    private List<ColumnConfigDO> columnList;
+
+    /**
+     * 按钮配置列表
+     */
+    private List<ButtonConfigDO> buttonList;
+
+    /**
+     * 列表多选: 0=不启用, 1=启用
+     * 替代原菜单级别的 enableCheckbox，从表独立配置
+     */
+    private Integer enableCheckbox;
+
+    /**
+     * 分页启用: 0=不启用, 1=启用
+     * 控制从表是否显示分页控件
+     */
+    private Integer enablePagination;
+
+    /**
+     * 默认排序字段
+     */
+    private String sortField;
+
+    /**
+     * 默认排序规则: ASC/DESC
+     */
+    private String sortOrder;
+
+    /**
+     * 默认每页条数
+     */
+    private Integer defaultPageSize;
+
+}

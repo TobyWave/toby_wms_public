@@ -1,0 +1,4493 @@
+<template>
+  <div class="menu-management-container">
+    <el-row :gutter="20">
+      <!-- 左侧：菜单树 -->
+      <el-col :span="4">
+        <el-card shadow="never" class="tree-card">
+          <template #header>
+            <div class="card-header">
+              <span>菜单树</span>
+              <div class="header-actions">
+                <el-button type="primary" size="small" @click="handleAddRootMenu">
+                  <el-icon><Plus /></el-icon>
+                  添加根菜单
+                </el-button>
+              </div>
+            </div>
+          </template>
+          <el-tree
+            ref="menuTreeRef"
+            :data="menuTreeData"
+            :props="{ label: 'pageName', children: 'children' }"
+            node-key="id"
+            default-expand-all
+            :highlight-current="true"
+            @node-click="handleNodeClick"
+            @node-contextmenu="handleNodeContextMenu"
+          >
+            <template #default="{ node, data }">
+              <span class="custom-tree-node" @mouseenter="currentNode = data" @mouseleave="currentNode = null">
+                <el-icon v-if="data.icon"><component :is="data.icon" /></el-icon>
+                <span class="node-label">{{ node.label }}</span>
+                <el-dropdown
+                  trigger="click"
+                  @command="(cmd: string) => handleMenuCommand(cmd, data)"
+                  @visible-change="(visible: boolean) => handleDropdownVisibleChange(visible, data)"
+                >
+                  <span class="node-more-btn" :class="{ show: currentNode?.id === data.id }" @click.stop>
+                    <el-icon><MoreFilled /></el-icon>
+                  </span>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="add">
+                        <el-icon><Plus /></el-icon>
+                        <span>添加子菜单</span>
+                      </el-dropdown-item>
+                      <el-dropdown-item command="copy">
+                        <el-icon><DocumentCopy /></el-icon>
+                        <span>复制菜单</span>
+                      </el-dropdown-item>
+                      <el-dropdown-item command="delete" divided>
+                        <el-icon><Delete /></el-icon>
+                        <span>删除菜单</span>
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </span>
+            </template>
+          </el-tree>
+        </el-card>
+      </el-col>
+
+      <!-- 右侧：菜单配置 -->
+      <el-col :span="20">
+        <el-card shadow="never" class="config-card">
+          <template #header>
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span>{{ selectedMenu ? '编辑菜单' : '菜单配置' }}</span>
+              <el-space v-if="selectedMenu || showAddForm">
+                <el-button @click="handleCancel">取消</el-button>
+
+                <!-- 新建模式：显示导入配置按钮 -->
+                <el-button v-if="!menuForm.id" type="info" @click="handleImportConfig">
+                  <el-icon><Upload /></el-icon>
+                  导入配置
+                </el-button>
+
+                <!-- 编辑模式：显示导出和导入覆盖按钮 -->
+                <template v-else>
+                  <el-button type="info" @click="handleExportConfig">
+                    <el-icon><Download /></el-icon>
+                    导出配置
+                  </el-button>
+                  <el-button type="warning" @click="handleImportOverwrite">
+                    <el-icon><Upload /></el-icon>
+                    导入覆盖
+                  </el-button>
+                </template>
+
+                <el-button type="primary" @click="handleSaveMenu">
+                  <el-icon><Check /></el-icon>
+                  保存菜单
+                </el-button>
+                <el-button type="success" @click="openI18nConfigDialog" :disabled="!menuForm.id">
+                  <el-icon><Switch /></el-icon>
+                  多语言配置
+                </el-button>
+                <el-button type="warning" @click="openArchiveDialog" :disabled="!menuForm.id">
+                  <el-icon><Clock /></el-icon>
+                  历史记录
+                </el-button>
+              </el-space>
+            </div>
+          </template>
+
+          <div v-if="selectedMenu || showAddForm" class="config-content">
+            <!-- 加载骨架屏 -->
+            <div v-if="isLoadingConfig" class="config-skeleton">
+              <el-skeleton :rows="3" animated />
+              <el-skeleton :rows="5" animated style="margin-top: 20px;" />
+              <el-skeleton :rows="8" animated style="margin-top: 20px;" />
+            </div>
+
+            <!-- 实际配置表单 -->
+            <div v-else>
+            <el-form
+              ref="menuFormRef"
+              :model="menuForm"
+              :rules="menuFormRules"
+              label-width="120px"
+              class="menu-form"
+            >
+              <el-row :gutter="20">
+                <el-col :span="6">
+                  <el-form-item label="上级菜单">
+                    <el-tree-select
+                      v-model="menuForm.parentId"
+                      :data="menuTreeData"
+                      :props="{ label: 'pageName', value: 'id', children: 'children' }"
+                      placeholder="选择上级菜单（不选则为根菜单）"
+                      clearable
+                      check-strictly
+                      style="width: 100%"
+                    />
+                  </el-form-item>
+                </el-col>
+                <el-col :span="6">
+                  <el-form-item label="页面名称" prop="pageName">
+                    <el-input v-model="menuForm.pageName" placeholder="请输入页面名称" />
+                  </el-form-item>
+                </el-col>
+                <el-col :span="6">
+                  <el-form-item label="菜单图标">
+                    <el-select v-model="menuForm.icon" placeholder="请选择图标" filterable style="width: 100%">
+                      <el-option
+                        v-for="icon in iconList"
+                        :key="icon.name"
+                        :label="icon.label"
+                        :value="icon.name"
+                      >
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                          <el-icon :size="16">
+                            <component :is="icon.name" />
+                          </el-icon>
+                          <span>{{ icon.label }}</span>
+                        </div>
+                      </el-option>
+                    </el-select>
+                  </el-form-item>
+                </el-col>
+                <el-col :span="6">
+                  <el-form-item label="排序号">
+                    <el-input-number v-model="menuForm.sortNumber" :min="0" :max="9999" style="width: 100%" />
+                  </el-form-item>
+                </el-col>
+              </el-row>
+
+              <el-row :gutter="20">
+                <el-col :span="6">
+                  <el-form-item label="页面类型" prop="pageType">
+                    <el-select v-model="menuForm.pageType" placeholder="请选择页面类型" style="width: 100%">
+                      <el-option label="菜单目录" value="directory" />
+                      <el-option label="简单页面" value="simple" />
+                      <el-option label="主从表页面" value="master_detail" />
+                    </el-select>
+                  </el-form-item>
+                </el-col>
+                <el-col :span="6">
+                  <el-form-item label="菜单位置">
+                    <el-select v-model="menuForm.menuPositionCode" placeholder="请选择" style="width: 100%">
+                      <el-option label="侧边栏菜单" value="MenuPosition_Sidebar" />
+                      <el-option label="顶部菜单" value="MenuPosition_Top" />
+                    </el-select>
+                  </el-form-item>
+                </el-col>
+              </el-row>
+
+              <!-- 隐藏字段: 英文名称 -->
+
+              <!-- 菜单目录提示 -->
+              <el-alert
+                v-if="menuForm.pageType === 'directory'"
+                title="菜单目录不需要配置列、按钮等信息"
+                type="info"
+                :closable="false"
+                style="margin-bottom: 20px;"
+              >
+                <template #default>
+                  <p>菜单目录仅用于组织菜单结构，不需要配置数据库、列、按钮等信息。</p>
+                  <p>如果需要配置页面功能，请将页面类型改为"简单页面"或"主从表页面"。</p>
+                </template>
+              </el-alert>
+
+              <!-- 配置切换标签页 - 双层嵌套结构 -->
+              <el-tabs v-else v-model="activeConfigTab"   class="config-tabs" type="border-card" @tab-remove="removeTab">
+                <!-- 主表配置 Tab (固定,不可关闭) -->
+                <el-tab-pane name="master">
+                  <template #label>
+                    <span>
+                      <el-icon><Grid /></el-icon>
+                      {{ menuForm.pageName || '主表配置' }}
+                    </span>
+                  </template>
+
+                  <!-- 主表的内层Tab -->
+                  <el-tabs v-model="activeMasterConfigTab" class="inner-config-tabs">
+                    <!-- 数据库配置 -->
+                    <el-tab-pane label="数据库配置" name="database">
+                      <el-form-item label="数据库表名">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                          <el-input
+                            v-model="menuForm.tableName"
+                            placeholder="如: sys_user"
+                            clearable
+                            style="width: 300px;"
+                          >
+                            <template #prepend>
+                              <el-icon><Grid /></el-icon>
+                            </template>
+                          </el-input>
+                          <div style="color: #909399; font-size: 12px; flex: 1;">
+                            <el-icon><InfoFilled /></el-icon>
+                            用于生成按钮的SQL语句，格式：数据库名.表名，如：toby_wms.sys_user
+                          </div>
+                        </div>
+                      </el-form-item>
+
+                      <el-form-item label="SQL语句">
+                        <el-input
+                          v-model="menuForm.sqlText"
+                          type="textarea"
+                          :rows="2"
+                          placeholder="输入SQL语句，例如: SELECT * FROM sys_user WHERE deleted = 0"
+                        />
+                        <div class="sql-actions">
+                          <el-button type="primary" link @click="generateColumnsFromSql">
+                            <el-icon><MagicStick /></el-icon>
+                            根据SQL生成配置
+                          </el-button>
+                        </div>
+                      </el-form-item>
+                    </el-tab-pane>
+
+                    <!-- 路由配置 -->
+                    <el-tab-pane label="路由配置" name="route">
+                      <el-form-item label="链接类型">
+                        <el-radio-group v-model="menuForm.linkType">
+                          <el-radio value="internal">内部路由</el-radio>
+                          <el-radio value="external">外部链接</el-radio>
+                          <el-radio value="iframe">内嵌页面</el-radio>
+                        </el-radio-group>
+                      </el-form-item>
+                      <el-form-item :label="linkTypeLabel">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                          <el-input
+                            v-model="menuForm.url"
+                            :placeholder="urlPlaceholder"
+                            clearable
+                            style="width: 400px;"
+                          >
+                            <template #prepend>
+                              <el-icon v-if="menuForm.linkType === 'internal'"><Location /></el-icon>
+                              <el-icon v-else-if="menuForm.linkType === 'external'"><Link /></el-icon>
+                              <el-icon v-else><Monitor /></el-icon>
+                            </template>
+                          </el-input>
+                          <div v-if="menuForm.linkType === 'iframe'" style="color: #909399; font-size: 12px; flex: 1;">
+                            <el-icon><InfoFilled /></el-icon>
+                            内嵌页面将以iframe形式展示，可以加载外部网站或内部页面
+                          </div>
+                        </div>
+                      </el-form-item>
+                    </el-tab-pane>
+
+                    <!-- 列配置 -->
+                    <el-tab-pane label="列配置" name="column">
+                      <div class="column-actions">
+                        <el-space wrap>
+                          <el-button type="primary" size="small" @click="addColumn">
+                            <el-icon><Plus /></el-icon>
+                            添加列
+                          </el-button>
+                          <el-button type="success" size="small" @click="openTableSettingsDialog('master')">
+                            <el-icon><Setting /></el-icon>
+                            表格设置
+                          </el-button>
+                        </el-space>
+                        <span class="column-count">共 {{ columnList.length }} 列</span>
+                      </div>
+
+                      <el-table :data="columnList" border max-height="450" class="column-table">
+                  <el-table-column label="字段名" width="155">
+                    <template #default="{ row }">
+                      <el-input v-model="row.field" placeholder="字段名" size="small" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="列名" width="145">
+                    <template #default="{ row }">
+                      <el-input v-model="row.columnName" placeholder="列名" size="small" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="列宽" width="65">
+                    <template #default="{ row }">
+                      <el-input v-model="row.width"  size="small" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="控件类型" width="110">
+                    <template #default="{ row }">
+                      <el-select v-model="row.controlTypeCode" placeholder="选择" size="small">
+                        <el-option label="文本框" value="ControlType_String" />
+                        <el-option label="密码框" value="PasswordBox" />
+                        <el-option label="数字框" value="ControlType_Number" />
+                        <el-option label="布尔值" value="ControlType_Boolean" />
+                        <el-option label="日期" value="ControlType_Date" />
+                        <el-option label="日期时间" value="ControlType_DateTime" />
+                        <el-option label="下拉框" value="ControlType_Select" />
+                        <el-option label="多选下拉" value="ControlType_MultiSelect" />
+                      </el-select>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="数据源" width="130">
+                    <template #default="{ row }">
+                      <el-button type="primary" link size="small" @click="openDataSourceDialog(row)">
+                        <el-icon><Operation /></el-icon>
+                        配置
+                      </el-button>
+                      <el-tag v-if="hasDataSource(row)" type="success" size="small">已配置</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="验证规则" width="130">
+                    <template #default="{ row }">
+                      <el-button type="primary" link size="small" @click="openValidationDialog(row)">
+                        <el-icon><Operation /></el-icon>
+                        配置
+                      </el-button>
+                      <el-tag v-if="hasValidationRules(row)" type="success" size="small">已配置</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="列表属性" width="280">
+                    <template #default="{ row }">
+                      <el-checkbox v-model="row.isPrimaryKey" size="small" @change="handlePrimaryKeyChange(row)">主键</el-checkbox>
+                      <el-checkbox v-model="row.isHidden" size="small">隐藏</el-checkbox>
+                      <el-checkbox v-model="row.isSearchable" size="small" @change="handleSearchableChange(row)">查询</el-checkbox>
+                      <el-checkbox v-model="row.isAdvancedSearch" size="small" :disabled="!row.isSearchable">高级</el-checkbox>
+                      <el-checkbox v-model="row.isFuzzySearchable" size="small" :disabled="!row.isSearchable">模糊</el-checkbox>
+                    </template>
+                  </el-table-column>
+                       <el-table-column label="表单属性" width="225">
+                    <template #default="{ row }">
+                      <el-checkbox v-model="row.showInAdd" size="small">新增</el-checkbox>
+                      <el-checkbox v-model="row.showInEdit" size="small">编辑</el-checkbox>
+                      <el-checkbox v-model="row.hiddenInForm" size="small">隐藏</el-checkbox>
+                      <el-checkbox v-model="row.isReadonly" size="small">只读</el-checkbox>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="操作" width="100" fixed="right" align="center">
+                    <template #default="{ $index }">
+                      <el-button-group class="operation-buttons">
+                        <el-button type="primary" link size="small" @click="moveUpColumn($index)" :disabled="$index === 0">
+                          <el-icon><Top /></el-icon>
+                        </el-button>
+                        <el-button type="primary" link size="small" @click="moveDownColumn($index)" :disabled="$index === columnList.length - 1">
+                          <el-icon><Bottom /></el-icon>
+                        </el-button>
+                        <el-button type="danger" link size="small" @click="removeColumn($index)">
+                          <el-icon><Delete /></el-icon>
+                        </el-button>
+                      </el-button-group>
+                    </template>
+                  </el-table-column>
+                </el-table>
+                    </el-tab-pane>
+
+                    <!-- 按钮配置 -->
+                    <el-tab-pane label="按钮配置" name="button">
+                      <div class="button-actions">
+                        <el-space wrap>
+                          <el-button type="primary" size="small" @click="addButton">
+                            <el-icon><Plus /></el-icon>
+                            添加按钮
+                          </el-button>
+                          <el-button type="success" size="small" @click="generateDefaultButtons">
+                            <el-icon><MagicStick /></el-icon>
+                            生成默认按钮
+                          </el-button>
+                        </el-space>
+                        <span class="button-count">共 {{ buttonList.length }} 个按钮</span>
+                      </div>
+
+                      <el-table :data="buttonList" border max-height="450" class="button-table">
+                  <el-table-column label="类型" width="150">
+                    <template #default="{ row }">
+                      <el-select v-model="row.typeCode" placeholder="选择类型" size="small">
+                        <el-option label="新增按钮" value="ButtonType_AddButton" />
+                        <el-option label="编辑按钮" value="ButtonType_EditButton" />
+                        <el-option label="查看按钮" value="ButtonType_ViewButton" />
+                        <el-option label="删除按钮" value="ButtonType_DeleteButton" />
+                        <el-option label="软删除按钮" value="ButtonType_SoftDeleteButton" />
+                        <el-option label="导出按钮" value="ButtonType_ExportButton" />
+                        <el-option label="批量操作按钮" value="ButtonType_BatchEditButton" />
+                        <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
+                        <el-option label="自定义弹窗按钮" value="ButtonType_CustomDialog" />
+                      </el-select>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="按钮编码" width="200">
+                    <template #default="{ row, $index }">
+                      <el-input
+                        v-model="row.buttonCode"
+                        placeholder="btn_operation_xxx"
+                        size="small"
+                        :class="{ 'button-code-duplicate': checkButtonCodeDuplicate(row.buttonCode, $index) }"
+                      />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="按钮名称" width="130">
+                    <template #default="{ row }">
+                      <el-input v-model="row.buttonName" placeholder="按钮名称" size="small" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="排序号" width="100">
+                    <template #default="{ row }">
+                      <el-input-number v-model="row.sortNumber" :min="0" :max="9999" size="small" style="width: 100%" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="图标" width="120">
+                    <template #default="{ row }">
+                      <el-select v-model="row.icon" placeholder="选择图标" size="small" filterable>
+                        <el-option
+                          v-for="icon in iconList"
+                          :key="icon.name"
+                          :label="icon.label"
+                          :value="icon.name"
+                        >
+                          <div style="display: flex; align-items: center; gap: 6px;">
+                            <el-icon :size="14">
+                              <component :is="icon.name" />
+                            </el-icon>
+                            <span>{{ icon.label }}</span>
+                          </div>
+                        </el-option>
+                      </el-select>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="位置" width="110">
+                    <template #default="{ row }">
+                      <el-select v-model="row.menuPositionCode" placeholder="选择位置" size="small">
+                        <el-option label="按钮栏" value="MenuPosition_ButtonBar" />
+                        <el-option label="行操作" value="MenuPosition_Row" />
+                        <el-option label="右键操作" value="MenuPosition_ContextMenu" />
+                      </el-select>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="SQL/API配置" width="135">
+                    <template #default="{ row }">
+                      <el-button type="primary" link size="small" @click="openButtonConfigDialog(row)">
+                        <el-icon><Operation /></el-icon>
+                        配置
+                      </el-button>
+                      <el-tag v-if="hasButtonConfig(row)" type="success" size="small" style="margin-left: 4px;">已配置</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="操作" width="100" fixed="right" align="center">
+                    <template #default="{ $index }">
+                      <el-button-group class="operation-buttons">
+                        <el-button type="primary" link size="small" @click="moveUpButton($index)" :disabled="$index === 0">
+                          <el-icon><Top /></el-icon>
+                        </el-button>
+                        <el-button type="primary" link size="small" @click="moveDownButton($index)" :disabled="$index === buttonList.length - 1">
+                          <el-icon><Bottom /></el-icon>
+                        </el-button>
+                        <el-button type="danger" link size="small" @click="removeButton($index)">
+                          <el-icon><Delete /></el-icon>
+                        </el-button>
+                      </el-button-group>
+                    </template>
+                  </el-table-column>
+                </el-table>
+                    </el-tab-pane>
+                  </el-tabs>
+                </el-tab-pane>
+
+                <!-- 添加从表按钮 (仅主从表页面显示) -->
+                <template v-if="menuForm.pageType === 'master_detail'">
+                  <el-tab-pane v-if="detailTables.length === 0" name="add-detail">
+                    <template #label>
+                      <el-button type="primary" size="small" @click="addDetailTable">
+                        <el-icon><Plus /></el-icon>
+                        添加从表
+                      </el-button>
+                    </template>
+                    <div class="empty-detail-hint">
+                      <el-empty description="暂无从表配置，点击上方按钮添加从表" />
+                    </div>
+                  </el-tab-pane>
+                </template>
+
+                <!-- 从表配置 Tab (动态) -->
+                <el-tab-pane
+                  v-for="(detailTable, index) in detailTables"
+                  :key="index"
+                  :label="detailTable.tableLabel || `从表${index + 1}`"
+                  :name="`detail-${index}`"
+                  closable
+                >
+                  <template #label>
+                    <el-icon><Files /></el-icon>
+                    {{ detailTable.tableLabel || `从表${index + 1}` }}
+                  </template>
+
+                  <!-- 从表的内层Tab -->
+                  <el-tabs v-model="detailTable.activeTab" class="inner-config-tabs">
+                    <!-- 从表信息 -->
+                    <el-tab-pane label="从表信息" name="info">
+                      <el-form-item label="从表名称">
+                        <el-input v-model="detailTable.tableLabel" placeholder="如: 订单明细" style="width: 300px;" />
+                      </el-form-item>
+                    </el-tab-pane>
+
+                    <!-- 数据库配置 -->
+                    <el-tab-pane label="数据库配置" name="sql">
+                      <el-form-item label="数据库表名">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                          <el-input
+                            v-model="detailTable.tableName"
+                            placeholder="如: order_detail"
+                            clearable
+                            style="width: 300px;"
+                          >
+                            <template #prepend>
+                              <el-icon><Grid /></el-icon>
+                            </template>
+                          </el-input>
+                          <div style="color: #909399; font-size: 12px; flex: 1;">
+                            <el-icon><InfoFilled /></el-icon>
+                            用于生成按钮的SQL语句
+                          </div>
+                        </div>
+                      </el-form-item>
+
+                      <el-form-item label="关联字段">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                          <el-input v-model="detailTable.masterKey" placeholder="主表主键，如: id" style="width: 200px;" />
+                          <span>→</span>
+                          <el-input v-model="detailTable.foreignKey" placeholder="从表外键，如: order_id" style="width: 200px;" />
+                        </div>
+                        <div style="color: #909399; font-size: 12px; margin-top: 4px;">
+                          <el-icon><InfoFilled /></el-icon>
+                          主表字段关联从表字段，用于查询从表数据
+                        </div>
+                      </el-form-item>
+
+                      <el-form-item label="SQL语句">
+                        <el-input
+                          v-model="detailTable.sqlText"
+                          type="textarea"
+                          :rows="3"
+                          placeholder="输入从表查询SQL语句"
+                        />
+                        <div class="sql-actions">
+                          <el-button type="primary" link size="small" @click="generateDetailColumns(index)">
+                            <el-icon><MagicStick /></el-icon>
+                            根据SQL生成列配置
+                          </el-button>
+                        </div>
+                      </el-form-item>
+                    </el-tab-pane>
+
+                    <!-- 列配置 -->
+                    <el-tab-pane label="列配置" name="column">
+                      <div class="column-actions">
+                        <el-space wrap>
+                          <el-button type="primary" size="small" @click="addDetailColumn(index)">
+                            <el-icon><Plus /></el-icon>
+                            添加列
+                          </el-button>
+                          <el-button type="success" size="small" @click="openTableSettingsDialog('detail', index)">
+                            <el-icon><Setting /></el-icon>
+                            表格设置
+                          </el-button>
+                        </el-space>
+                        <span class="column-count">共 {{ detailTable.columnList?.length || 0 }} 列</span>
+                      </div>
+
+                      <el-table :data="detailTable.columnList || []" border max-height="400" class="column-table">
+                        <el-table-column label="字段名" width="155">
+                          <template #default="{ row }">
+                            <el-input v-model="row.field" placeholder="字段名" size="small" />
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="列名" width="145">
+                          <template #default="{ row }">
+                            <el-input v-model="row.columnName" placeholder="列名" size="small" />
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="列宽" width="65">
+                          <template #default="{ row }">
+                            <el-input v-model="row.width" size="small" />
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="控件类型" width="110">
+                          <template #default="{ row }">
+                            <el-select v-model="row.controlTypeCode" placeholder="选择" size="small">
+                              <el-option label="文本框" value="ControlType_String" />
+                              <el-option label="密码框" value="PasswordBox" />
+                              <el-option label="数字框" value="ControlType_Number" />
+                              <el-option label="布尔值" value="ControlType_Boolean" />
+                              <el-option label="日期" value="ControlType_Date" />
+                              <el-option label="日期时间" value="ControlType_DateTime" />
+                              <el-option label="下拉框" value="ControlType_Select" />
+                              <el-option label="多选下拉" value="ControlType_MultiSelect" />
+                            </el-select>
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="数据源" width="130">
+                          <template #default="{ row, $index }">
+                            <el-button type="primary" link size="small" @click="openDetailDataSourceDialog(index, $index)">
+                              <el-icon><Operation /></el-icon>
+                              配置
+                            </el-button>
+                            <el-tag v-if="row.dataSource" type="success" size="small">已配置</el-tag>
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="验证规则" width="130">
+                          <template #default="{ row, $index }">
+                            <el-button type="primary" link size="small" @click="openDetailValidationDialog(index, $index)">
+                              <el-icon><Operation /></el-icon>
+                              配置
+                            </el-button>
+                            <el-tag v-if="hasValidationRules(row)" type="success" size="small">已配置</el-tag>
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="列表属性" width="280">
+                          <template #default="{ row }">
+                            <el-checkbox v-model="row.isPrimaryKey" size="small" @change="handleDetailPrimaryKeyChange(index, row)">主键</el-checkbox>
+                            <el-checkbox v-model="row.isHidden" size="small">隐藏</el-checkbox>
+                            <el-checkbox v-model="row.isSearchable" size="small" @change="handleDetailSearchableChange(index, row)">查询</el-checkbox>
+                            <el-checkbox v-model="row.isAdvancedSearch" size="small" :disabled="!row.isSearchable">高级</el-checkbox>
+                            <el-checkbox v-model="row.isFuzzySearchable" size="small" :disabled="!row.isSearchable">模糊</el-checkbox>
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="表单属性" width="225">
+                          <template #default="{ row }">
+                            <el-checkbox v-model="row.showInAdd" size="small">新增</el-checkbox>
+                            <el-checkbox v-model="row.showInEdit" size="small">编辑</el-checkbox>
+                            <el-checkbox v-model="row.hiddenInForm" size="small">隐藏</el-checkbox>
+                            <el-checkbox v-model="row.isReadonly" size="small">只读</el-checkbox>
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="操作" width="100" fixed="right" align="center">
+                          <template #default="{ $index }">
+                            <el-button-group class="operation-buttons">
+                              <el-button type="primary" link size="small" @click="moveUpDetailColumn(index, $index)" :disabled="$index === 0">
+                                <el-icon><Top /></el-icon>
+                              </el-button>
+                              <el-button type="primary" link size="small" @click="moveDownDetailColumn(index, $index)" :disabled="$index === (detailTable.columnList?.length || 0) - 1">
+                                <el-icon><Bottom /></el-icon>
+                              </el-button>
+                              <el-button type="danger" link size="small" @click="removeDetailColumn(index, $index)">
+                                <el-icon><Delete /></el-icon>
+                              </el-button>
+                            </el-button-group>
+                          </template>
+                        </el-table-column>
+                      </el-table>
+                    </el-tab-pane>
+
+                    <!-- 按钮配置 -->
+                    <el-tab-pane label="按钮配置" name="button">
+                      <div class="button-actions">
+                        <el-space wrap>
+                          <el-button type="primary" size="small" @click="addDetailButton(index)">
+                            <el-icon><Plus /></el-icon>
+                            添加按钮
+                          </el-button>
+                          <el-button type="success" size="small" @click="generateDetailDefaultButtons(index)">
+                            <el-icon><MagicStick /></el-icon>
+                            生成默认按钮
+                          </el-button>
+                        </el-space>
+                        <span class="button-count">共 {{ detailTable.buttonList?.length || 0 }} 个按钮</span>
+                      </div>
+
+                      <el-table :data="detailTable.buttonList || []" border max-height="400" class="button-table">
+                        <el-table-column label="类型" width="150">
+                          <template #default="{ row }">
+                            <el-select v-model="row.typeCode" placeholder="选择类型" size="small">
+                              <el-option label="新增按钮" value="ButtonType_AddButton" />
+                              <el-option label="编辑按钮" value="ButtonType_EditButton" />
+                              <el-option label="查看按钮" value="ButtonType_ViewButton" />
+                              <el-option label="删除按钮" value="ButtonType_DeleteButton" />
+                              <el-option label="软删除按钮" value="ButtonType_SoftDeleteButton" />
+                              <el-option label="导出按钮" value="ButtonType_ExportButton" />
+                              <el-option label="批量操作按钮" value="ButtonType_BatchEditButton" />
+                              <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
+                              <el-option label="自定义弹窗按钮" value="ButtonType_CustomDialog" />
+                            </el-select>
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="按钮编码" width="200">
+                          <template #default="{ row, $index: btnIndex }">
+                            <el-input
+                              v-model="row.buttonCode"
+                              placeholder="btn_detail_x_operation_xxx"
+                              size="small"
+                              :class="{ 'button-code-duplicate': checkDetailButtonCodeDuplicate(index, row.buttonCode, btnIndex) }"
+                            />
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="按钮名称" width="130">
+                          <template #default="{ row }">
+                            <el-input v-model="row.buttonName" placeholder="按钮名称" size="small" />
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="排序号" width="100">
+                          <template #default="{ row }">
+                            <el-input-number v-model="row.sortNumber" :min="0" :max="9999" size="small" style="width: 100%" />
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="图标" width="120">
+                          <template #default="{ row }">
+                            <el-select v-model="row.icon" placeholder="选择图标" size="small" filterable>
+                              <el-option
+                                v-for="icon in iconList"
+                                :key="icon.name"
+                                :label="icon.label"
+                                :value="icon.name"
+                              >
+                                <div style="display: flex; align-items: center; gap: 6px;">
+                                  <el-icon :size="14">
+                                    <component :is="icon.name" />
+                                  </el-icon>
+                                  <span>{{ icon.label }}</span>
+                                </div>
+                              </el-option>
+                            </el-select>
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="位置" width="110">
+                          <template #default="{ row }">
+                            <el-select v-model="row.menuPositionCode" placeholder="选择位置" size="small">
+                              <el-option label="按钮栏" value="MenuPosition_ButtonBar" />
+                              <el-option label="行操作" value="MenuPosition_Row" />
+                              <el-option label="右键操作" value="MenuPosition_ContextMenu" />
+                            </el-select>
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="SQL/API配置" width="135">
+                          <template #default="{ row }">
+                            <el-button type="primary" link size="small" @click="openDetailButtonConfigDialog(index, detailTable.buttonList?.indexOf(row))">
+                              <el-icon><Operation /></el-icon>
+                              配置
+                            </el-button>
+                            <el-tag v-if="hasButtonConfig(row)" type="success" size="small" style="margin-left: 4px;">已配置</el-tag>
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="操作" width="100" fixed="right" align="center">
+                          <template #default="{ $index: btnIndex }">
+                            <el-button-group class="operation-buttons">
+                              <el-button type="primary" link size="small" @click="moveUpDetailButton(index, btnIndex)" :disabled="btnIndex === 0">
+                                <el-icon><Top /></el-icon>
+                              </el-button>
+                              <el-button type="primary" link size="small" @click="moveDownDetailButton(index, btnIndex)" :disabled="btnIndex === (detailTable.buttonList?.length || 0) - 1">
+                                <el-icon><Bottom /></el-icon>
+                              </el-button>
+                              <el-button type="danger" link size="small" @click="removeDetailButton(index, btnIndex)">
+                                <el-icon><Delete /></el-icon>
+                              </el-button>
+                            </el-button-group>
+                          </template>
+                        </el-table-column>
+                      </el-table>
+                    </el-tab-pane>
+                  </el-tabs>
+                </el-tab-pane>
+
+                <!-- 添加从表按钮 (Tab后) -->
+                <template v-if="menuForm.pageType === 'master_detail' && detailTables.length > 0">
+                  <el-tab-pane name="add-detail-tab">
+                    <template #label>
+                      <el-button type="primary" size="small" @click="addDetailTable">
+                        <el-icon><Plus /></el-icon>
+                        添加从表
+                      </el-button>
+                    </template>
+                  </el-tab-pane>
+                </template>
+              </el-tabs>
+            </el-form>
+            </div>
+            <!-- 结束实际配置表单 -->
+          </div>
+          <el-empty v-else description="请选择或添加菜单" />
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <!-- 验证规则配置对话框 -->
+    <el-dialog
+      v-model="validationDialogVisible"
+      title="验证规则配置"
+      width="800px"
+      :close-on-click-modal="false"
+    >
+      <el-form :model="validationForm" label-width="140px" class="validation-form">
+        <el-form-item label="字段名称">
+          <el-input v-model="currentColumnField" disabled />
+        </el-form-item>
+
+        <el-divider content-position="left">基础验证规则</el-divider>
+
+        <el-form-item label="必填">
+          <el-switch v-model="validationForm.required" />
+          <el-input
+            v-if="validationForm.required"
+            v-model="validationForm.requiredMessage"
+            placeholder="必填提示消息，如：此项为必填项"
+            style="width: 300px; margin-left: 12px;"
+          />
+        </el-form-item>
+
+        <el-form-item label="字符串：最大长度">
+          <el-input-number
+            v-model="validationForm.maxLength"
+            :min="0"
+            :max="10000"
+            placeholder="不限制"
+            style="width: 150px;"
+          />
+          <el-input
+            v-if="validationForm.maxLength !== undefined && validationForm.maxLength !== null"
+            v-model="validationForm.maxLengthMessage"
+            placeholder="提示消息，如：长度不能超过{0}个字符"
+            style="width: 350px; margin-left: 12px;"
+          />
+        </el-form-item>
+
+        <el-form-item label="字符串：最小长度">
+          <el-input-number
+            v-model="validationForm.minLength"
+            :min="0"
+            :max="10000"
+            placeholder="不限制"
+            style="width: 150px;"
+          />
+          <el-input
+            v-if="validationForm.minLength !== undefined && validationForm.minLength !== null"
+            v-model="validationForm.minLengthMessage"
+            placeholder="提示消息，如：长度不能少于{0}个字符"
+            style="width: 350px; margin-left: 12px;"
+          />
+        </el-form-item>
+
+        <el-form-item label="限制固定长度">
+          <el-input-number
+            v-model="validationForm.exactLength"
+            :min="0"
+            :max="10000"
+            placeholder="不限制"
+            style="width: 150px;"
+          />
+          <el-input
+            v-if="validationForm.exactLength !== undefined && validationForm.exactLength !== null"
+            v-model="validationForm.exactLengthMessage"
+            placeholder="提示消息，如：长度必须为{0}个字符"
+            style="width: 350px; margin-left: 12px;"
+          />
+        </el-form-item>
+
+        <el-divider content-position="left">数值验证规则</el-divider>
+
+        <el-form-item label="数值：最大值">
+          <el-input-number
+            v-model="validationForm.maxValue"
+            placeholder="不限制"
+            style="width: 150px;"
+          />
+          <el-input
+            v-if="validationForm.maxValue !== undefined && validationForm.maxValue !== null"
+            v-model="validationForm.maxValueMessage"
+            placeholder="提示消息，如：值不能大于{0}"
+            style="width: 350px; margin-left: 12px;"
+          />
+        </el-form-item>
+
+        <el-form-item label="数值：最小值">
+          <el-input-number
+            v-model="validationForm.minValue"
+            placeholder="不限制"
+            style="width: 150px;"
+          />
+          <el-input
+            v-if="validationForm.minValue !== undefined && validationForm.minValue !== null"
+            v-model="validationForm.minValueMessage"
+            placeholder="提示消息，如：值不能小于{0}"
+            style="width: 350px; margin-left: 12px;"
+          />
+        </el-form-item>
+
+        <el-divider content-position="left">正则表达式验证</el-divider>
+
+        <el-form-item label="正则表达式">
+          <el-input
+            v-model="validationForm.pattern"
+            placeholder="例如：^[1-9]\\d*$ 或 ^\\w+([-+.]\\w+)*@\\w+([-.]\\w+)*\\.\\w+([-.]\\w+)*$"
+            style="width: 500px;"
+          />
+        </el-form-item>
+
+        <el-form-item label="正则提示消息">
+          <el-input
+            v-model="validationForm.patternMessage"
+            placeholder="正则验证失败时的提示消息"
+            style="width: 500px;"
+          />
+        </el-form-item>
+
+        <el-divider content-position="left">常用正则表达式</el-divider>
+
+        <el-form-item label="快速选择">
+          <el-space wrap>
+            <el-button size="small" @click="applyPattern('email', '^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$', '请输入有效的邮箱地址')">
+              邮箱
+            </el-button>
+            <el-button size="small" @click="applyPattern('phone', '^1[3-9]\\d{9}$', '请输入有效的手机号码')">
+              手机号
+            </el-button>
+            <el-button size="small" @click="applyPattern('idCard', '^[1-9]\\d{5}(18|19|20)\\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\\d|3[01])\\d{3}[\\dXx]$', '请输入有效的身份证号')">
+              身份证
+            </el-button>
+            <el-button size="small" @click="applyPattern('number', '^-?\\d+(\\.\\d+)?$', '请输入有效的数字')">
+              数字
+            </el-button>
+            <el-button size="small" @click="applyPattern('positiveInteger', '^[1-9]\\d*$', '请输入正整数')">
+              正整数
+            </el-button>
+            <el-button size="small" @click="applyPattern('url', '^(https?|ftp)://[^\\s/$.?#].[^\\s]*$', '请输入有效的URL地址')">
+              URL
+            </el-button>
+            <el-button size="small" @click="applyPattern('ip', '^((25[0-5]|2[0-4]\\d|[01]?\\d\\d?)\\.){3}(25[0-5]|2[0-4]\\d|[01]?\\d\\d?)$', '请输入有效的IP地址')">
+              IP地址
+            </el-button>
+            <el-button size="small" @click="applyPattern('chinese', '^[\\u4e00-\\u9fa5]+$', '请输入中文字符')">
+              中文
+            </el-button>
+            <el-button size="small" @click="applyPattern('username', '^[a-zA-Z][a-zA-Z0-9_]{4,19}$', '用户名必须以字母开头，5-20位字母数字下划线')">
+              用户名
+            </el-button>
+            <el-button size="small" @click="applyPattern('password', '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&])[A-Za-z\\d@$!%*?&]{8,}$', '密码必须包含大小写字母、数字和特殊字符，至少8位')">
+              强密码
+            </el-button>
+          </el-space>
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-space>
+          <el-button @click="validationDialogVisible = false">取消</el-button>
+          <el-button type="danger" @click="clearValidationRules">清空规则</el-button>
+          <el-button type="primary" @click="saveValidationRules">保存</el-button>
+        </el-space>
+      </template>
+    </el-dialog>
+
+    <!-- 数据源配置对话框 -->
+    <el-dialog
+      v-model="dataSourceDialogVisible"
+      title="数据源配置"
+      width="800px"
+      :close-on-click-modal="false"
+    >
+      <el-form :model="dataSourceForm" label-width="140px" class="data-source-form">
+        <el-form-item label="字段名称">
+          <el-input v-model="currentColumnField" disabled />
+        </el-form-item>
+
+        <el-divider content-position="left">数据源类型</el-divider>
+
+        <el-form-item label="数据源类型">
+          <el-radio-group v-model="dataSourceForm.type" @change="onDataSourceTypeChange">
+            <el-radio value="dict">数据字典</el-radio>
+            <el-radio value="sql">SQL查询</el-radio>
+          </el-radio-group>
+        </el-form-item>
+
+        <!-- 数据字典配置 -->
+        <template v-if="dataSourceForm.type === 'dict'">
+          <el-form-item label="选择字典">
+            <el-select
+              v-model="dataSourceForm.dictTypeId"
+              placeholder="请选择数据字典"
+              filterable
+              style="width: 100%"
+              @change="onDictTypeChange"
+            >
+              <el-option
+                v-for="dict in dictTypes"
+                :key="dict.id"
+                :label="`${dict.dictName} (${dict.dictCode})`"
+                :value="dict.id"
+              />
+            </el-select>
+          </el-form-item>
+
+          <el-form-item label="字典项预览" v-if="dictItems.length > 0">
+            <el-table :data="dictItems" border stripe style="width: 100%" max-height="300px">
+              <el-table-column prop="itemCode" label="编码" width="120" />
+              <el-table-column prop="itemName" label="名称" width="120" />
+              <el-table-column prop="itemValue" label="值" width="120" />
+            </el-table>
+          </el-form-item>
+        </template>
+
+        <!-- SQL查询配置 -->
+        <template v-if="dataSourceForm.type === 'sql'">
+          <el-form-item label="SQL语句">
+            <el-input
+              v-model="dataSourceForm.sql"
+              type="textarea"
+              :rows="5"
+              placeholder="请输入SQL查询语句，如: SELECT id AS value, name AS label FROM sys_status WHERE deleted = 0"
+            />
+            <div class="form-tip">
+              <p>说明: SQL查询需要返回两列:</p>
+              <ul>
+                <li>第一列作为 value (值)</li>
+                <li>第二列作为 label (显示文本)</li>
+                <li>示例: SELECT id AS value, name AS label FROM sys_status</li>
+              </ul>
+            </div>
+          </el-form-item>
+        </template>
+      </el-form>
+
+      <template #footer>
+        <el-space>
+          <el-button @click="dataSourceDialogVisible = false">取消</el-button>
+          <el-button type="danger" @click="clearDataSource">清空</el-button>
+          <el-button type="primary" @click="saveDataSource">保存</el-button>
+        </el-space>
+      </template>
+    </el-dialog>
+
+    <!-- 按钮SQL/API配置对话框 -->
+    <el-dialog
+      v-model="buttonConfigDialogVisible"
+      title="按钮配置"
+      width="800px"
+    >
+      <el-alert
+        title="提示"
+        type="info"
+        :closable="false"
+        style="margin-bottom: 16px;"
+      >
+        配置按钮的执行方式：SQL语句直接执行数据库操作，API调用后端接口处理复杂业务逻辑
+      </el-alert>
+
+      <el-form label-width="120px">
+        <el-form-item label="按钮类型">
+          <el-tag :type="getButtonTypeTag(currentButtonConfig?.typeCode)">
+            {{ getButtonTypeName(currentButtonConfig?.typeCode) }}
+          </el-tag>
+        </el-form-item>
+
+        <el-form-item label="配置方式">
+          <el-radio-group v-model="buttonConfigType">
+            <el-radio value="sql">SQL语句</el-radio>
+            <el-radio value="api">API接口</el-radio>
+            <el-radio value="page" v-if="currentButtonConfig?.typeCode === 'ButtonType_CustomDialog'">页面配置</el-radio>
+          </el-radio-group>
+        </el-form-item>
+
+        <!-- SQL配置 -->
+        <template v-if="buttonConfigType === 'sql'">
+          <el-form-item label="SQL语句">
+            <el-input
+              v-model="editableButtonSql"
+              type="textarea"
+              :rows="10"
+              placeholder="请输入SQL语句"
+              style="font-family: 'Courier New', monospace;"
+            />
+          </el-form-item>
+        </template>
+
+        <!-- API配置 -->
+        <template v-else-if="buttonConfigType === 'api'">
+          <el-form-item label="API地址">
+            <el-input
+              v-model="editableButtonApiUrl"
+              placeholder="例如: /api/wms/custom/process-order"
+              clearable
+            >
+              <template #prepend>
+                <el-icon><Link /></el-icon>
+              </template>
+            </el-input>
+          </el-form-item>
+          <el-form-item label="请求方式">
+            <el-select v-model="editableButtonApiMethod" placeholder="选择请求方式" style="width: 200px;">
+              <el-option label="GET" value="GET" />
+              <el-option label="POST" value="POST" />
+              <el-option label="PUT" value="PUT" />
+              <el-option label="DELETE" value="DELETE" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="请求参数">
+            <el-input
+              v-model="editableButtonApiParams"
+              type="textarea"
+              :rows="4"
+              placeholder="可选的JSON格式请求参数，例如: {&quot;param1&quot;: &quot;value1&quot;}"
+              style="font-family: 'Courier New', monospace;"
+            />
+          </el-form-item>
+        </template>
+
+        <!-- 页面配置 -->
+        <template v-else-if="buttonConfigType === 'page'">
+          <el-form-item label="页面类型">
+            <el-radio-group v-model="currentButtonConfig.pageType">
+              <el-radio value="component">组件</el-radio>
+              <el-radio value="url">页面路径</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item :label="currentButtonConfig?.pageType === 'url' ? '页面路径' : '组件名'">
+            <el-input
+              v-model="currentButtonConfig.pageValue"
+              :placeholder="currentButtonConfig?.pageType === 'url' ? '例如: /system/role-menu-permission' : '例如: RoleMenuDialog'"
+              clearable
+            />
+          </el-form-item>
+          <el-alert
+            title="提示"
+            type="info"
+            :closable="false"
+            style="margin-top: 8px;"
+          >
+            <template v-if="currentButtonConfig?.pageType === 'component'">
+              组件配置：输入组件名称（如 RoleMenuDialog），系统会在点击按钮时打开对应的弹窗组件
+            </template>
+            <template v-else>
+              页面配置：输入页面路径（如 /system/role-menu-permission），系统会在点击按钮时跳转到对应页面
+            </template>
+          </el-alert>
+        </template>
+      </el-form>
+
+      <template #footer>
+        <el-space>
+          <el-button @click="buttonConfigDialogVisible = false">取消</el-button>
+          <el-button type="danger" @click="clearButtonConfig">清空</el-button>
+          <el-button v-if="buttonConfigType === 'sql'" type="primary" @click="copyButtonSql">
+            <el-icon><DocumentCopy /></el-icon>
+            复制SQL
+          </el-button>
+          <el-button type="success" @click="saveButtonConfig">
+            <el-icon><Check /></el-icon>
+            保存配置
+          </el-button>
+        </el-space>
+      </template>
+    </el-dialog>
+
+    <!-- 多语言配置对话框 -->
+    <I18nConfigDialog
+      v-model="showI18nDialog"
+      :menu-id="menuForm.id"
+      :page-name="menuForm.pageName"
+      :i18n-json="menuForm.i18nJson"
+      :column-list="columnList"
+      :button-list="buttonList"
+      :detail-table-list="detailTablesConfig"
+      @save="handleSaveI18nConfig"
+    />
+
+    <!-- 表格设置对话框 -->
+    <TableSettingsDialog
+      v-model="showTableSettingsDialog"
+      :title="tableSettingsTarget === 'master' ? `${menuForm.pageName || '主表'} - 表格设置` : `${detailTables[tableSettingsDetailIndex]?.tableLabel || '从表'} - 表格设置`"
+      :columns="tableSettingsTarget === 'master' ? columnList : (detailTables[tableSettingsDetailIndex]?.columnList || [])"
+      :settings="currentTableSettings"
+      @confirm="handleSaveTableSettings"
+    />
+
+    <!-- 历史记录对话框 -->
+    <el-dialog v-model="archiveDialogVisible" title="配置历史记录" width="1000px">
+      <el-table :data="archiveList" border max-height="500">
+        <el-table-column label="归档时间" width="180">
+          <template #default="{ row }">{{ formatDateTime(row.archiveTime) }}</template>
+        </el-table-column>
+        <el-table-column label="归档人" width="120" prop="archiveBy" />
+        <el-table-column label="变更说明" min-width="200" prop="changeDescription">
+          <template #default="{ row }">{{ row.changeDescription || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="配置更新时间" width="180">
+          <template #default="{ row }">{{ row.updateTime ? formatDateTime(row.updateTime) : '-' }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="180" fixed="right">
+          <template #default="{ row }">
+            <el-button type="primary" link size="small" @click="handleViewArchive(row)">
+              <el-icon><View /></el-icon>查看详情
+            </el-button>
+            <el-button type="warning" link size="small" @click="handleRollback(row)">
+              <el-icon><RefreshLeft /></el-icon>回滚
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <template #footer><el-button @click="archiveDialogVisible = false">关闭</el-button></template>
+    </el-dialog>
+
+    <!-- 历史详情预览对话框 -->
+    <el-dialog v-model="archiveDetailDialogVisible" title="历史配置详情" width="800px">
+      <el-descriptions :column="1" border>
+        <el-descriptions-item label="页面名称">{{ currentArchive?.pageName }}</el-descriptions-item>
+        <el-descriptions-item label="归档时间">{{ currentArchive?.archiveTime }}</el-descriptions-item>
+        <el-descriptions-item label="变更说明">{{ currentArchive?.changeDescription || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="SQL语句">
+          <el-input :model-value="currentArchive?.sqlText" type="textarea" :rows="3" readonly />
+        </el-descriptions-item>
+        <el-descriptions-item label="配置JSON">
+          <el-input :model-value="formatJson(currentArchive?.configJson)" type="textarea" :rows="5" readonly />
+        </el-descriptions-item>
+      </el-descriptions>
+      <template #footer>
+        <el-space>
+          <el-button @click="archiveDetailDialogVisible = false">关闭</el-button>
+          <el-button type="warning" @click="handleRollbackFromDetail">
+            <el-icon><RefreshLeft /></el-icon>回滚到此版本
+          </el-button>
+        </el-space>
+      </template>
+    </el-dialog>
+
+    <!-- 隐藏的文件输入 -->
+    <input
+      ref="fileInputRef"
+      type="file"
+      accept=".json"
+      style="display: none"
+      @change="handleFileChange"
+    />
+
+    <!-- 差异预览对话框 -->
+    <el-dialog
+      v-model="diffDialogVisible"
+      title="配置差异预览"
+      width="700px"
+      :close-on-click-modal="false"
+    >
+      <el-alert
+        :title="diffList.length > 0 ? '以下配置将被修改，请确认后执行覆盖操作' : '配置无变化，仍可继续导入'"
+        :type="diffList.length > 0 ? 'warning' : 'info'"
+        :closable="false"
+        style="margin-bottom: 20px"
+      />
+      <el-table v-if="diffList.length > 0" :data="diffList" border max-height="400" size="small">
+        <el-table-column label="字段" prop="field" width="120" />
+        <el-table-column label="当前值" prop="oldValue" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span :class="{ 'diff-changed': row.oldValue !== row.newValue }">{{ row.oldValue || '-' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="新值" prop="newValue" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span class="diff-new-value">{{ row.newValue || '-' }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-alert
+        v-else
+        title="导入的配置与当前配置完全相同"
+        type="info"
+        :closable="false"
+        style="margin-bottom: 20px"
+      />
+      <template #footer>
+        <el-space>
+          <el-button @click="diffDialogVisible = false">取消</el-button>
+          <el-button type="primary" @click="confirmOverwrite">
+            <el-icon><Check /></el-icon>
+            确认覆盖
+          </el-button>
+        </el-space>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive, onMounted, computed } from 'vue'
+import { ElMessage, ElMessageBox, ElLoading, type FormInstance, type FormRules } from 'element-plus'
+import { Check, Switch, DocumentCopy, Setting, Clock, View, RefreshLeft, MoreFilled, Upload, Download } from '@element-plus/icons-vue'
+import {
+  menuApi,
+  type Menu,
+  type MenuArchive,
+  type MenuExportData,
+  type ConfigDiff
+} from '@/modules/system/api/menu'
+import I18nConfigDialog from '@/components/I18nConfigDialog.vue'
+import TableSettingsDialog from '@/components/TableSettingsDialog.vue'
+
+defineOptions({
+  name: 'MenuManagement'
+})
+
+// 菜单树数据
+const menuTreeData = ref<Menu[]>([])
+const selectedMenu = ref<Menu | null>(null)
+const showAddForm = ref(false)
+const currentNode = ref<Menu | null>(null) // 当前悬停的菜单节点
+
+// 历史记录相关
+const archiveDialogVisible = ref(false)
+const archiveDetailDialogVisible = ref(false)
+const archiveList = ref<MenuArchive[]>([])
+const currentArchive = ref<MenuArchive | null>(null)
+
+// 配置标签页激活状态
+const activeConfigTab = ref('database')
+
+// 主表配置内部Tab激活状态
+const activeMasterConfigTab = ref('database')
+
+// 导入导出相关
+const fileInputRef = ref<HTMLInputElement>()
+const diffDialogVisible = ref(false)
+const diffList = ref<ConfigDiff[]>([])
+const pendingImportConfig = ref<MenuExportData | null>(null)
+
+// 菜单表单
+const menuFormRef = ref<FormInstance>()
+const menuForm = reactive({
+  id: undefined as string | undefined,
+  parentId: undefined as string | undefined,
+  pageName: '',
+  icon: '',
+  typeCode: 'MenuType_Menu',
+  menuPositionCode: 'MenuPosition_Sidebar',
+  sortNumber: 0,
+  linkType: 'internal' as 'internal' | 'external' | 'iframe',
+  url: '',
+  sqlText: '',
+  configJson: '',
+  i18nJson: '',
+  tableName: '',
+  pageType: 'simple' as 'simple' | 'master_detail' | 'directory',
+  status: 1,
+  changeDescription: ''
+})
+
+// 加载状态
+const isLoadingConfig = ref(false)
+
+// 从表配置列表
+const detailTables = ref<any[]>([])
+
+// 从表配置Tab索引
+const activeDetailTabIndex = ref(0)
+
+// 链接类型标签
+const linkTypeLabel = computed(() => {
+  switch (menuForm.linkType) {
+    case 'internal':
+      return '路由路径'
+    case 'external':
+      return '外部链接'
+    case 'iframe':
+      return '内嵌地址'
+    default:
+      return '地址'
+  }
+})
+
+// URL占位符
+const urlPlaceholder = computed(() => {
+  switch (menuForm.linkType) {
+    case 'internal':
+      return '例如: /SystemDataPage 或 /system/user'
+    case 'external':
+      return '例如: https://www.baidu.com (将在新窗口打开)'
+    case 'iframe':
+      return '例如: https://www.baidu.com 或 /system/user (将在页面内嵌入显示)'
+    default:
+      return '请输入地址'
+  }
+})
+
+// 列配置
+const columnList = ref<any[]>([])
+
+// 按钮配置
+const buttonList = ref<any[]>([])
+
+// 按钮配置对话框
+const buttonConfigDialogVisible = ref(false)
+const buttonConfigType = ref<'sql' | 'api' | 'page'>('sql')
+const currentButtonConfig = ref<any>(null)
+const currentDetailTableIndex = ref<number>(-1) // 当前操作的从表索引，-1表示主表
+
+// 多语言配置对话框
+const showI18nDialog = ref(false)
+
+// 表格设置对话框
+const showTableSettingsDialog = ref(false)
+const tableSettingsTarget = ref<'master' | 'detail'>('master')
+const tableSettingsDetailIndex = ref<number>(-1)
+// 主表表格设置（独立存储，不会被从表设置覆盖）
+const masterTableSettings = ref<any>({
+  enableCheckbox: 0,
+  enablePagination: 1,
+  defaultPageSize: 10,
+  sortField: '',
+  sortOrder: 'ASC'
+})
+// 当前对话框的设置（临时使用，用于对话框显示）
+const currentTableSettings = ref<any>({
+  enableCheckbox: 0,
+  enablePagination: 1,
+  defaultPageSize: 10,
+  sortField: '',
+  sortOrder: 'ASC'
+})
+
+// 打开表格设置对话框
+const openTableSettingsDialog = (target: 'master' | 'detail', detailIndex?: number) => {
+  tableSettingsTarget.value = target
+  tableSettingsDetailIndex.value = detailIndex ?? -1
+
+  if (target === 'master') {
+    // 主表设置 - 优先使用临时变量中的值（如果已编辑过）
+    currentTableSettings.value = { ...masterTableSettings.value }
+  } else {
+    // 从表设置 - 直接使用从表配置中的值（已存储在 detailTables 中）
+    const detailTable = detailTables.value[detailIndex!]
+    currentTableSettings.value = {
+      enableCheckbox: detailTable.enableCheckbox || 0,
+      enablePagination: detailTable.enablePagination ?? 1,
+      defaultPageSize: detailTable.defaultPageSize || 10,
+      sortField: detailTable.sortField || '',
+      sortOrder: detailTable.sortOrder || 'ASC'
+    }
+  }
+
+  showTableSettingsDialog.value = true
+}
+
+// 保存表格设置
+const handleSaveTableSettings = (settings: any) => {
+  if (tableSettingsTarget.value === 'master') {
+    // 主表设置 - 保存到独立的 masterTableSettings
+    masterTableSettings.value = { ...settings }
+  } else {
+    // 从表设置 - 直接更新从表配置
+    const index = tableSettingsDetailIndex.value
+    if (detailTables.value[index]) {
+      // 逐个字段更新，确保响应式
+      detailTables.value[index].enableCheckbox = settings.enableCheckbox
+      detailTables.value[index].enablePagination = settings.enablePagination
+      detailTables.value[index].defaultPageSize = settings.defaultPageSize
+      detailTables.value[index].sortField = settings.sortField
+      detailTables.value[index].sortOrder = settings.sortOrder
+    }
+  }
+  ElMessage.success('表格设置已保存')
+}
+
+// 从表配置（用于多语言对话框）
+const detailTablesConfig = computed(() => {
+  return detailTables.value.map(dt => ({
+    tableLabel: dt.tableLabel,
+    columnList: dt.columnList,
+    buttonList: dt.buttonList
+  }))
+})
+const editableButtonSql = ref('') // 可编辑的SQL内容
+const editableButtonApiUrl = ref('') // API地址
+const editableButtonApiMethod = ref('POST') // API请求方式
+const editableButtonApiParams = ref('') // API请求参数
+
+// 图标列表
+const iconList = [
+  { name: 'Menu', label: '菜单' },
+  { name: 'Search', label: '搜索' },
+  { name: 'Edit', label: '编辑' },
+  { name: 'Delete', label: '删除' },
+  { name: 'Plus', label: '加号' },
+  { name: 'Minus', label: '减号' },
+  { name: 'CirclePlus', label: '圆圈加号' },
+  { name: 'Female', label: '女性' },
+  { name: 'Male', label: '男性' },
+  { name: 'Aim', label: '瞄准' },
+  { name: 'House', label: '房屋' },
+  { name: 'FullScreen', label: '全屏' },
+  { name: 'Loading', label: '加载' },
+  { name: 'Link', label: '链接' },
+  { name: 'Service', label: '服务' },
+  { name: 'Pointer', label: '指针' },
+  { name: 'Star', label: '星星' },
+  { name: 'Notification', label: '通知' },
+  { name: 'Connection', label: '连接' },
+  { name: 'ChatDotRound', label: '圆点聊天' },
+  { name: 'Setting', label: '设置' },
+  { name: 'Clock', label: '时钟' },
+  { name: 'Position', label: '位置' },
+  { name: 'Discount', label: '折扣' },
+  { name: 'Odometer', label: '里程表' },
+  { name: 'ChatSquare', label: '方形聊天' },
+  { name: 'ChatRound', label: '圆形聊天' },
+  { name: 'ChatLineRound', label: '圆形聊天线' },
+  { name: 'ChatLineSquare', label: '方形聊天线' },
+  { name: 'ChatDotSquare', label: '方点聊天' },
+  { name: 'View', label: '查看' },
+  { name: 'Hide', label: '隐藏' },
+  { name: 'Unlock', label: '解锁' },
+  { name: 'Lock', label: '锁定' },
+  { name: 'RefreshRight', label: '右刷新' },
+  { name: 'RefreshLeft', label: '左刷新' },
+  { name: 'Refresh', label: '刷新' },
+  { name: 'Bell', label: '铃铛' },
+  { name: 'MuteNotification', label: '静音通知' },
+  { name: 'User', label: '用户' },
+  { name: 'Check', label: '检查' },
+  { name: 'CircleCheck', label: '圆圈检查' },
+  { name: 'Warning', label: '警告' },
+  { name: 'CircleClose', label: '圆圈关闭' },
+  { name: 'Close', label: '关闭' },
+  { name: 'PieChart', label: '饼图' },
+  { name: 'More', label: '更多' },
+  { name: 'Compass', label: '指南针' },
+  { name: 'Filter', label: '筛选' },
+  { name: 'Switch', label: '开关' },
+  { name: 'Select', label: '选择' },
+  { name: 'SemiSelect', label: '半选' },
+  { name: 'CloseBold', label: '粗体关闭' },
+  { name: 'EditPen', label: '编辑笔' },
+  { name: 'Message', label: '消息' },
+  { name: 'MessageBox', label: '消息框' },
+  { name: 'TurnOff', label: '关闭' },
+  { name: 'Finished', label: '完成' },
+  { name: 'Crop', label: '裁剪' },
+  { name: 'SwitchButton', label: '开关按钮' },
+  { name: 'Operation', label: '操作' },
+  { name: 'Open', label: '打开' },
+  { name: 'Remove', label: '移除' },
+  { name: 'ZoomOut', label: '缩小' },
+  { name: 'ZoomIn', label: '放大' },
+  { name: 'InfoFilled', label: '信息填充' },
+  { name: 'CircleCheckFilled', label: '圆圈检查填充' },
+  { name: 'SuccessFilled', label: '成功填充' },
+  { name: 'WarningFilled', label: '警告填充' },
+  { name: 'CircleCloseFilled', label: '圆圈关闭填充' },
+  { name: 'QuestionFilled', label: '问题填充' },
+  { name: 'WarnTriangleFilled', label: '警告三角填充' },
+  { name: 'UserFilled', label: '用户填充' },
+  { name: 'MoreFilled', label: '更多填充' },
+  { name: 'Tools', label: '工具' },
+  { name: 'HomeFilled', label: '首页填充' },
+  { name: 'UploadFilled', label: '上传填充' },
+  { name: 'Avatar', label: '头像' },
+  { name: 'HelpFilled', label: '帮助填充' },
+  { name: 'Share', label: '分享' },
+  { name: 'StarFilled', label: '星星填充' },
+  { name: 'Comment', label: '评论' },
+  { name: 'Histogram', label: '柱状图' },
+  { name: 'Grid', label: '网格' },
+  { name: 'Promotion', label: '促销' },
+  { name: 'DeleteFilled', label: '删除填充' },
+  { name: 'RemoveFilled', label: '移除填充' },
+  { name: 'CirclePlusFilled', label: '圆圈加号填充' },
+  { name: 'ArrowLeft', label: '左箭头' },
+  { name: 'ArrowUp', label: '上箭头' },
+  { name: 'ArrowRight', label: '右箭头' },
+  { name: 'ArrowDown', label: '下箭头' },
+  { name: 'ArrowLeftBold', label: '粗体左箭头' },
+  { name: 'ArrowUpBold', label: '粗体上箭头' },
+  { name: 'ArrowRightBold', label: '粗体右箭头' },
+  { name: 'ArrowDownBold', label: '粗体下箭头' },
+  { name: 'DArrowRight', label: '双右箭头' },
+  { name: 'DArrowLeft', label: '双左箭头' },
+  { name: 'Download', label: '下载' },
+  { name: 'Upload', label: '上传' },
+  { name: 'Top', label: '顶部' },
+  { name: 'Bottom', label: '底部' },
+  { name: 'Back', label: '返回' },
+  { name: 'Right', label: '右' },
+  { name: 'TopRight', label: '右上' },
+  { name: 'TopLeft', label: '左上' },
+  { name: 'BottomRight', label: '右下' },
+  { name: 'BottomLeft', label: '左下' },
+  { name: 'Sort', label: '排序' },
+  { name: 'SortUp', label: '升序' },
+  { name: 'SortDown', label: '降序' },
+  { name: 'Rank', label: '排名' },
+  { name: 'CaretLeft', label: '左三角' },
+  { name: 'CaretTop', label: '上三角' },
+  { name: 'CaretRight', label: '右三角' },
+  { name: 'CaretBottom', label: '下三角' },
+  { name: 'DCaret', label: '双三角' },
+  { name: 'Expand', label: '展开' },
+  { name: 'Fold', label: '折叠' },
+  { name: 'DocumentAdd', label: '添加文档' },
+  { name: 'Notebook', label: '笔记本' },
+  { name: 'Tickets', label: '票券' },
+  { name: 'Memo', label: '备忘录' },
+  { name: 'Collection', label: '收藏' },
+  { name: 'Postcard', label: '明信片' },
+  { name: 'ScaleToOriginal', label: '缩放到原始' },
+  { name: 'SetUp', label: '设置' },
+  { name: 'DocumentDelete', label: '删除文档' },
+  { name: 'DocumentChecked', label: '文档检查' },
+  { name: 'DataBoard', label: '数据板' },
+  { name: 'DataAnalysis', label: '数据分析' },
+  { name: 'CopyDocument', label: '复制文档' },
+  { name: 'FolderChecked', label: '文件夹检查' },
+  { name: 'Files', label: '文件' },
+  { name: 'Folder', label: '文件夹' },
+  { name: 'FolderDelete', label: '删除文件夹' },
+  { name: 'FolderRemove', label: '移除文件夹' },
+  { name: 'FolderOpened', label: '打开文件夹' },
+  { name: 'DocumentCopy', label: '复制文档' },
+  { name: 'DocumentRemove', label: '移除文档' },
+  { name: 'FolderAdd', label: '添加文件夹' },
+  { name: 'FirstAidKit', label: '急救箱' },
+  { name: 'Reading', label: '阅读' },
+  { name: 'DataLine', label: '数据线' },
+  { name: 'Management', label: '管理' },
+  { name: 'Checked', label: '已检查' },
+  { name: 'Ticket', label: '票' },
+  { name: 'Failed', label: '失败' },
+  { name: 'TrendCharts', label: '趋势图' },
+  { name: 'List', label: '列表' },
+  { name: 'Microphone', label: '麦克风' },
+  { name: 'Mute', label: '静音' },
+  { name: 'Mic', label: '麦克风' },
+  { name: 'VideoPause', label: '视频暂停' },
+  { name: 'VideoCamera', label: '摄像机' },
+  { name: 'VideoPlay', label: '视频播放' },
+  { name: 'Headset', label: '耳机' },
+  { name: 'Monitor', label: '显示器' },
+  { name: 'Film', label: '胶片' },
+  { name: 'Camera', label: '相机' },
+  { name: 'Picture', label: '图片' },
+  { name: 'PictureRounded', label: '圆角图片' },
+  { name: 'Iphone', label: '苹果手机' },
+  { name: 'Cellphone', label: '手机' },
+  { name: 'VideoCameraFilled', label: '摄像机填充' },
+  { name: 'PictureFilled', label: '图片填充' },
+  { name: 'Platform', label: '平台' },
+  { name: 'CameraFilled', label: '相机填充' },
+  { name: 'BellFilled', label: '铃铛填充' },
+  { name: 'Location', label: '位置' },
+  { name: 'LocationInformation', label: '位置信息' },
+  { name: 'DeleteLocation', label: '删除位置' },
+  { name: 'Coordinate', label: '坐标' },
+  { name: 'Bicycle', label: '自行车' },
+  { name: 'OfficeBuilding', label: '办公楼' },
+  { name: 'School', label: '学校' },
+  { name: 'Guide', label: '指南' },
+  { name: 'AddLocation', label: '添加位置' },
+  { name: 'MapLocation', label: '地图位置' },
+  { name: 'Place', label: '地点' },
+  { name: 'LocationFilled', label: '位置填充' },
+  { name: 'Van', label: '货车' },
+  { name: 'Watermelon', label: '西瓜' },
+  { name: 'Pear', label: '梨' },
+  { name: 'NoSmoking', label: '禁止吸烟' },
+  { name: 'Smoking', label: '吸烟' },
+  { name: 'Mug', label: '杯子' },
+  { name: 'GobletSquareFull', label: '方杯满' },
+  { name: 'GobletFull', label: '杯满' },
+  { name: 'KnifeFork', label: '刀叉' },
+  { name: 'Sugar', label: '糖' },
+  { name: 'Bowl', label: '碗' },
+  { name: 'MilkTea', label: '奶茶' },
+  { name: 'Lollipop', label: '棒棒糖' },
+  { name: 'Coffee', label: '咖啡' },
+  { name: 'Chicken', label: '鸡' },
+  { name: 'Dish', label: '盘子' },
+  { name: 'IceTea', label: '冰茶' },
+  { name: 'ColdDrink', label: '冷饮' },
+  { name: 'CoffeeCup', label: '咖啡杯' },
+  { name: 'DishDot', label: '点盘' },
+  { name: 'IceDrink', label: '冰饮' },
+  { name: 'IceCream', label: '冰淇淋' },
+  { name: 'Dessert', label: '甜点' },
+  { name: 'IceCreamSquare', label: '方冰淇淋' },
+  { name: 'ForkSpoon', label: '叉勺' },
+  { name: 'IceCreamRound', label: '圆冰淇淋' },
+  { name: 'HotWater', label: '热水' },
+  { name: 'Grape', label: '葡萄' },
+  { name: 'Fries', label: '薯条' },
+  { name: 'Apple', label: '苹果' },
+  { name: 'Burger', label: '汉堡' },
+  { name: 'Goblet', label: '酒杯' },
+  { name: 'GobletSquare', label: '方酒杯' },
+  { name: 'Orange', label: '橙子' },
+  { name: 'Cherry', label: '樱桃' },
+  { name: 'Printer', label: '打印机' },
+  { name: 'Calendar', label: '日历' },
+  { name: 'CreditCard', label: '信用卡' },
+  { name: 'Box', label: '盒子' },
+  { name: 'Money', label: '钱' },
+  { name: 'Refrigerator', label: '冰箱' },
+  { name: 'Cpu', label: 'CPU' },
+  { name: 'Football', label: '足球' },
+  { name: 'Brush', label: '刷子' },
+  { name: 'Suitcase', label: '手提箱' },
+  { name: 'SuitcaseLine', label: '手提箱线' },
+  { name: 'Umbrella', label: '伞' },
+  { name: 'AlarmClock', label: '闹钟' },
+  { name: 'Medal', label: '奖牌' },
+  { name: 'GoldMedal', label: '金牌' },
+  { name: 'Present', label: '礼物' },
+  { name: 'Mouse', label: '鼠标' },
+  { name: 'Watch', label: '手表' },
+  { name: 'QuartzWatch', label: '石英表' },
+  { name: 'Magnet', label: '磁铁' },
+  { name: 'Help', label: '帮助' },
+  { name: 'Soccer', label: '英式足球' },
+  { name: 'ToiletPaper', label: '卫生纸' },
+  { name: 'ReadingLamp', label: '阅读灯' },
+  { name: 'Paperclip', label: '回形针' },
+  { name: 'MagicStick', label: '魔杖' },
+  { name: 'Basketball', label: '篮球' },
+  { name: 'Baseball', label: '棒球' },
+  { name: 'Coin', label: '硬币' },
+  { name: 'Goods', label: '商品' },
+  { name: 'Sell', label: '出售' },
+  { name: 'SoldOut', label: '售完' },
+  { name: 'Key', label: '钥匙' },
+  { name: 'ShoppingCart', label: '购物车' },
+  { name: 'ShoppingCartFull', label: '购物车满' },
+  { name: 'ShoppingTrolley', label: '购物手推车' },
+  { name: 'Phone', label: '电话' },
+  { name: 'Scissor', label: '剪刀' },
+  { name: 'Handbag', label: '手提包' },
+  { name: 'ShoppingBag', label: '购物袋' },
+  { name: 'Trophy', label: '奖杯' },
+  { name: 'TrophyBase', label: '奖杯基座' },
+  { name: 'Stopwatch', label: '秒表' },
+  { name: 'Timer', label: '计时器' },
+  { name: 'CollectionTag', label: '收藏标签' },
+  { name: 'TakeawayBox', label: '外卖盒' },
+  { name: 'PriceTag', label: '价格标签' },
+  { name: 'Wallet', label: '钱包' },
+  { name: 'Opportunity', label: '机会' },
+  { name: 'PhoneFilled', label: '电话填充' },
+  { name: 'WalletFilled', label: '钱包填充' },
+  { name: 'GoodsFilled', label: '商品填充' },
+  { name: 'Flag', label: '旗帜' },
+  { name: 'BrushFilled', label: '刷子填充' },
+  { name: 'Briefcase', label: '公文包' },
+  { name: 'Stamp', label: '邮票' },
+  { name: 'Sunrise', label: '日出' },
+  { name: 'Sunny', label: '晴天' },
+  { name: 'Ship', label: '船' },
+  { name: 'MostlyCloudy', label: '多云' },
+  { name: 'PartlyCloudy', label: '部分多云' },
+  { name: 'Sunset', label: '日落' },
+  { name: 'Drizzling', label: '毛毛雨' },
+  { name: 'Pouring', label: '倾盆大雨' },
+  { name: 'Cloudy', label: '阴天' },
+  { name: 'Moon', label: '月亮' },
+  { name: 'MoonNight', label: '月夜' },
+  { name: 'Lightning', label: '闪电' },
+  { name: 'ChromeFilled', label: 'Chrome填充' },
+  { name: 'Eleme', label: '饿了么' },
+  { name: 'ElemeFilled', label: '饿了么填充' },
+  { name: 'ElementPlus', label: 'Element Plus' },
+  { name: 'Shop', label: '商店' },
+  { name: 'SwitchFilled', label: '切换填充' },
+  { name: 'WindPower', label: '风力' }
+];
+
+// 表单验证规则
+const menuFormRules: FormRules = {
+  pageName: [
+    { required: true, message: '请输入中文名称', trigger: 'blur' }
+  ],
+  typeCode: [
+    { required: true, message: '请选择类型', trigger: 'change' }
+  ]
+}
+
+// 获取菜单树
+const getMenuTree = async () => {
+  try {
+    const res = await menuApi.getAllMenuTree()
+    menuTreeData.value = res.data || res
+  } catch (error) {
+    ElMessage.error('获取菜单树失败')
+  }
+}
+
+// 节点点击事件
+const handleNodeClick = (data: Menu) => {
+  selectedMenu.value = data
+  showAddForm.value = false
+
+  // 显示加载状态
+  isLoadingConfig.value = true
+
+  // 使用 setTimeout 让 UI 先渲染骨架屏
+  setTimeout(() => {
+    // 填充表单
+    Object.assign(menuForm, {
+      id: data.id,
+      parentId: data.parentId,
+      pageName: data.pageName || '',
+      icon: data.icon || '',
+      typeCode: data.typeCode,
+      menuPositionCode: data.menuPositionCode || 'MenuPosition_Sidebar',
+      sortNumber: data.sortNumber || 0,
+      linkType: (data as any).linkType || 'internal' as 'internal' | 'external' | 'iframe',
+      url: data.url || '',
+      sqlText: data.sqlText || '',
+      configJson: data.configJson || '',
+      i18nJson: (data as any).i18nJson || '',
+      tableName: (data as any).tableName || '',
+      pageType: (data as any).pageType || 'simple' as 'simple' | 'master_detail' | 'directory',
+      status: (data as any).status ?? 1
+    })
+
+    // 解析列配置
+    parseColumnConfig(data.configJson)
+
+    // 隐藏加载状态
+    isLoadingConfig.value = false
+  }, 50) // 50ms 延迟，让骨架屏先显示
+}
+
+// 解析列配置和按钮配置
+const parseColumnConfig = (configJson: string | undefined) => {
+  // 如果是菜单目录，不解析配置
+  if (menuForm.pageType === 'directory') {
+    columnList.value = []
+    buttonList.value = []
+    detailTables.value = []
+    masterTableSettings.value = {
+      enableCheckbox: 0,
+      enablePagination: 1,
+      defaultPageSize: 10,
+      sortField: '',
+      sortOrder: 'ASC'
+    }
+    return
+  }
+
+  if (!configJson) {
+    columnList.value = []
+    buttonList.value = []
+    detailTables.value = []
+    return
+  }
+
+  try {
+    const config = JSON.parse(configJson)
+    const columns = config.columnList || []
+
+    columnList.value = columns.map((col: any) => ({
+      ...col
+    }))
+
+    // 解析主表表格设置
+    if (config.enableCheckbox !== undefined || config.enablePagination !== undefined) {
+      masterTableSettings.value = {
+        enableCheckbox: config.enableCheckbox ?? 0,
+        enablePagination: config.enablePagination ?? 1,
+        defaultPageSize: config.defaultPageSize || 10,
+        sortField: config.sortField || '',
+        sortOrder: config.sortOrder || 'ASC'
+      }
+    }
+
+    // 解析按钮配置
+    const buttons = config.buttonList || []
+    buttonList.value = buttons.map((btn: any) => ({
+      id: btn.id || undefined,
+      buttonCode: btn.buttonCode || '',
+      buttonName: btn.buttonName || '',
+      icon: btn.icon || '',
+      typeCode: btn.typeCode || '',
+      menuPositionCode: btn.menuPositionCode || undefined,
+      sortNumber: btn.sortNumber || 0,
+      pageType: btn.pageType || '',
+      pageValue: btn.pageValue || '',
+      sqlText: btn.sqlText || '',
+      apiUrl: btn.apiUrl || '',
+      apiMethod: btn.apiMethod || '',
+      apiParams: btn.apiParams || ''
+    }))
+
+    // 解析从表配置
+    const detailTablesConfig = config.detailTables || []
+    detailTables.value = detailTablesConfig.map((table: any) => {
+      const detailTable: any = {
+        tableLabel: table.tableLabel || '',
+        tableName: table.tableName || '',
+        masterKey: table.masterKey || '',
+        foreignKey: table.foreignKey || '',
+        sqlText: table.sqlText || '',
+        activeTab: 'info',
+        columnList: [],
+        buttonList: [],
+        // 从表表格设置
+        enableCheckbox: table.enableCheckbox,
+        enablePagination: table.enablePagination,
+        defaultPageSize: table.defaultPageSize,
+        sortField: table.sortField,
+        sortOrder: table.sortOrder
+      }
+
+      // 解析从表列配置
+      if (table.columnList && table.columnList.length > 0) {
+        detailTable.columnList = table.columnList.map((col: any) => ({
+          ...col
+        }))
+      }
+
+      // 解析从表按钮配置
+      if (table.buttonList && table.buttonList.length > 0) {
+        detailTable.buttonList = table.buttonList.map((btn: any) => ({
+          id: btn.id || undefined,
+          buttonCode: btn.buttonCode || '',
+          buttonName: btn.buttonName || '',
+          icon: btn.icon || '',
+          typeCode: btn.typeCode || '',
+          menuPositionCode: btn.menuPositionCode || undefined,
+          sortNumber: btn.sortNumber || 0,
+          pageType: btn.pageType || '',
+          pageValue: btn.pageValue || '',
+          sqlText: btn.sqlText || '',
+          apiUrl: btn.apiUrl || '',
+          apiMethod: btn.apiMethod || '',
+          apiParams: btn.apiParams || ''
+        }))
+      }
+
+      return detailTable
+    })
+  } catch (error) {
+    columnList.value = []
+    buttonList.value = []
+    detailTables.value = []
+  }
+}
+
+// 下拉菜单操作处理
+const handleMenuCommand = (command: string, menu: Menu) => {
+  switch (command) {
+    case 'add':
+      handleAddMenu(menu)
+      break
+    case 'copy':
+      handleCopyMenu(menu)
+      break
+    case 'delete':
+      handleDeleteMenu(menu)
+      break
+  }
+}
+
+// 下拉菜单显示状态变化
+const handleDropdownVisibleChange = (visible: boolean, menu: Menu) => {
+  if (visible) {
+    currentNode.value = menu
+  } else if (currentNode.value?.id === menu.id) {
+    currentNode.value = null
+  }
+}
+
+// 右键菜单处理
+const handleNodeContextMenu = (event: MouseEvent, data: any) => {
+  event.preventDefault()
+  event.stopPropagation()
+
+  currentNode.value = data
+
+  // 创建自定义右键菜单
+  const contextMenu = document.createElement('div')
+  contextMenu.className = 'tree-context-menu'
+  contextMenu.style.left = `${event.clientX}px`
+  contextMenu.style.top = `${event.clientY}px`
+
+  const menuItems = [
+    { icon: 'Plus', text: '添加子菜单', command: 'add' },
+    { icon: 'DocumentCopy', text: '复制菜单', command: 'copy' },
+    { icon: 'Edit', text: '编辑菜单', command: 'edit' },
+    { icon: 'Delete', text: '删除菜单', command: 'delete' }
+  ]
+
+  menuItems.forEach(item => {
+    const menuItem = document.createElement('div')
+    menuItem.className = 'context-menu-item'
+    menuItem.innerHTML = `
+      <span class="context-menu-icon"><i class="el-icon-${item.icon.toLowerCase()}"></i></span>
+      <span>${item.text}</span>
+    `
+    menuItem.onclick = () => {
+      handleMenuCommand(item.command, data)
+      document.body.removeChild(contextMenu)
+    }
+    contextMenu.appendChild(menuItem)
+  })
+
+  document.body.appendChild(contextMenu)
+
+  // 点击其他地方关闭菜单
+  const closeMenu = () => {
+    document.body.removeChild(contextMenu)
+    document.removeEventListener('click', closeMenu)
+    currentNode.value = null
+  }
+
+  setTimeout(() => {
+    document.addEventListener('click', closeMenu)
+  }, 0)
+}
+
+// 添加根菜单
+const handleAddRootMenu = () => {
+  selectedMenu.value = null
+  showAddForm.value = true
+  resetForm()
+}
+
+// 添加子菜单
+const handleAddMenu = (parentMenu: Menu) => {
+  selectedMenu.value = null
+  showAddForm.value = true
+  resetForm()
+  menuForm.parentId = parentMenu.id
+}
+
+// 删除菜单
+const handleDeleteMenu = async (menu: Menu) => {
+  try {
+    await ElMessageBox.confirm(`确定要删除菜单"${menu.pageName}"吗？`, '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    await menuApi.deleteMenu(menu.id!)
+    ElMessage.success('删除成功')
+    await getMenuTree()
+
+    if (selectedMenu.value?.id === menu.id) {
+      selectedMenu.value = null
+      showAddForm.value = false
+    }
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      ElMessage.error('删除失败')
+    }
+  }
+}
+
+// 复制菜单
+const handleCopyMenu = async (menu: Menu) => {
+  try {
+    await ElMessageBox.confirm(`确定要复制菜单"${menu.pageName}"吗？复制后将自动添加"(副本)"标识，且默认禁用状态。`, '复制确认', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    const loading = ElLoading.service({ fullscreen: true, text: '正在复制...' })
+    try {
+      await menuApi.copyMenu(menu.id!)
+      ElMessage.success('复制成功')
+      await getMenuTree()
+    } finally {
+      loading.close()
+    }
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      ElMessage.error('复制失败')
+    }
+  }
+}
+
+// 打开历史记录对话框
+const openArchiveDialog = async () => {
+  if (!menuForm.id) {
+    ElMessage.warning('请先选择菜单')
+    return
+  }
+
+  try {
+    const loading = ElLoading.service({ fullscreen: true, text: '加载中...' })
+    try {
+      const data = await menuApi.getMenuArchiveList(menuForm.id) as any
+      archiveList.value = data || []
+      archiveDialogVisible.value = true
+    } finally {
+      loading.close()
+    }
+  } catch (error) {
+    ElMessage.error('加载历史记录失败')
+  }
+}
+
+// 查看历史详情
+const handleViewArchive = (archive: MenuArchive) => {
+  currentArchive.value = archive
+  archiveDetailDialogVisible.value = true
+}
+
+// 回滚配置
+const handleRollback = async (archive: MenuArchive) => {
+  try {
+    const { value } = await ElMessageBox.prompt('请输入回滚原因（可选）', '确认回滚', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      inputPattern: /^.{0,200}$/,
+      inputErrorMessage: '原因长度不能超过200字符'
+    })
+
+    const loading = ElLoading.service({ fullscreen: true, text: '回滚中...' })
+    try {
+      await menuApi.rollbackMenuConfig({
+        archiveId: archive.id,
+        changeDescription: value || '手动回滚'
+      })
+
+      ElMessage.success('回滚成功')
+      archiveDialogVisible.value = false
+      await getMenuTree()
+
+      if (selectedMenu.value) {
+        await handleNodeClick(selectedMenu.value)
+      }
+    } finally {
+      loading.close()
+    }
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      ElMessage.error('回滚失败')
+    }
+  }
+}
+
+const handleRollbackFromDetail = async () => {
+  if (!currentArchive.value) return
+  archiveDetailDialogVisible.value = false
+  await handleRollback(currentArchive.value)
+}
+
+const formatDateTime = (dateTime: string | undefined) => {
+  if (!dateTime) return '-'
+  return new Date(dateTime).toLocaleString('zh-CN')
+}
+
+const formatJson = (jsonString: string | undefined) => {
+  if (!jsonString) return ''
+  try {
+    return JSON.stringify(JSON.parse(jsonString), null, 2)
+  } catch {
+    return jsonString
+  }
+}
+
+// 保存菜单
+const handleSaveMenu = async () => {
+  if (!menuFormRef.value) return
+
+  try {
+    await menuFormRef.value.validate()
+
+    // 检查主表按钮编码是否重复
+    if (buttonList.value.length > 0) {
+      const buttonCodeSet = new Set<string>()
+      for (let i = 0; i < buttonList.value.length; i++) {
+        const code = buttonList.value[i].buttonCode
+        if (code) {
+          if (buttonCodeSet.has(code)) {
+            ElMessage.error(`主表按钮编码 "${code}" 重复，请修改后保存`)
+            return
+          }
+          buttonCodeSet.add(code)
+        }
+      }
+    }
+
+    // 检查从表按钮编码是否重复
+    if (detailTables.value.length > 0) {
+      for (let tableIndex = 0; tableIndex < detailTables.value.length; tableIndex++) {
+        const table = detailTables.value[tableIndex]
+        if (table.buttonList && table.buttonList.length > 0) {
+          const buttonCodeSet = new Set<string>()
+          for (let btnIndex = 0; btnIndex < table.buttonList.length; btnIndex++) {
+            const code = table.buttonList[btnIndex].buttonCode
+            if (code) {
+              if (buttonCodeSet.has(code)) {
+                ElMessage.error(`从表 "${table.tableLabel || table.tableName}" 的按钮编码 "${code}" 重复，请修改后保存`)
+                return
+              }
+              buttonCodeSet.add(code)
+            }
+          }
+        }
+      }
+    }
+
+    // 如果是菜单目录，保持原有 configJson 不变（避免误操作丢失配置）
+    if (menuForm.pageType === 'directory') {
+      // 不修改 configJson，保持原值
+    } else {
+      // 保存列配置和按钮配置到JSON
+      const configToSave: any = {}
+
+      // 保存主表表格设置
+      if (masterTableSettings.value) {
+        configToSave.enableCheckbox = masterTableSettings.value.enableCheckbox
+        configToSave.enablePagination = masterTableSettings.value.enablePagination
+        configToSave.defaultPageSize = masterTableSettings.value.defaultPageSize
+        if (masterTableSettings.value.sortField) {
+          configToSave.sortField = masterTableSettings.value.sortField
+          configToSave.sortOrder = masterTableSettings.value.sortOrder
+        }
+      }
+
+      if (columnList.value.length > 0) {
+        configToSave.columnList = columnList.value
+      }
+
+      if (buttonList.value.length > 0) {
+        configToSave.buttonList = buttonList.value
+      }
+
+      // 保存从表配置
+      if (detailTables.value.length > 0) {
+        configToSave.detailTables = detailTables.value.map(table => ({
+          tableLabel: table.tableLabel,
+          tableName: table.tableName,
+          masterKey: table.masterKey,
+          foreignKey: table.foreignKey,
+          sqlText: table.sqlText || '',
+          columnList: table.columnList || [],
+          buttonList: table.buttonList || [],
+          // 从表表格设置
+          enableCheckbox: table.enableCheckbox,
+          enablePagination: table.enablePagination,
+          defaultPageSize: table.defaultPageSize,
+          sortField: table.sortField,
+          sortOrder: table.sortOrder
+        }))
+      }
+
+      menuForm.configJson = Object.keys(configToSave).length > 0
+        ? JSON.stringify(configToSave)
+        : ''
+    }
+
+    if (menuForm.id) {
+      // 编辑时，提示输入变更说明
+      let changeDescription = ''
+      try {
+        const { value } = await ElMessageBox.prompt('请输入变更说明（可选）', '保存变更说明', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          inputPattern: /^.{0,200}$/,
+          inputErrorMessage: '说明长度不能超过200字符',
+          inputPlaceholder: '描述本次修改的内容，用于历史记录追溯'
+        })
+        changeDescription = value || ''
+      } catch {
+        // 用户取消输入，使用默认说明
+        changeDescription = '更新菜单配置'
+      }
+
+      menuForm.changeDescription = changeDescription
+      await menuApi.updateMenu(menuForm as any)
+      ElMessage.success('修改成功')
+    } else {
+      await menuApi.createMenu(menuForm as any)
+      ElMessage.success('新增成功')
+    }
+
+    await getMenuTree()
+    handleCancel()
+  } catch (error) {
+    if (error !== false) {
+      ElMessage.error('保存失败')
+    }
+  }
+}
+
+// 取消
+const handleCancel = () => {
+  selectedMenu.value = null
+  showAddForm.value = false
+  resetForm()
+}
+
+// 重置表单
+const resetForm = () => {
+  Object.assign(menuForm, {
+    id: undefined,
+    parentId: undefined,
+    pageName: '',
+    icon: '',
+    typeCode: 'MenuType_Menu',
+    menuPositionCode: 'MenuPosition_Sidebar',
+    sortNumber: 0,
+    linkType: 'internal' as 'internal' | 'external' | 'iframe',
+    url: '',
+    sqlText: '',
+    configJson: '',
+    i18nJson: '',
+    tableName: '',
+    pageType: 'simple' as 'simple' | 'master_detail',
+    enableCheckbox: 0,
+    status: 1
+  })
+  columnList.value = []
+  buttonList.value = []
+  detailTables.value = []
+  menuFormRef.value?.clearValidate()
+}
+
+// ========== 多语言配置相关 ==========
+
+// 打开多语言配置对话框
+const openI18nConfigDialog = () => {
+  if (!menuForm.id) {
+    ElMessage.warning('请先保存菜单后再配置多语言')
+    return
+  }
+  showI18nDialog.value = true
+}
+
+// 保存多语言配置
+const handleSaveI18nConfig = async (i18nJson: string) => {
+  try {
+    menuForm.i18nJson = i18nJson
+
+    // 保存到后端
+    await menuApi.saveI18nConfig(menuForm.id!, JSON.parse(i18nJson))
+
+    ElMessage.success('多语言配置保存成功')
+  } catch (error) {
+    ElMessage.error('保存多语言配置失败：' + (error as Error).message)
+  }
+}
+
+// ========== 从表管理相关 ==========
+
+// 添加从表
+const addDetailTable = () => {
+  const newDetailTable = {
+    tableLabel: '',
+    tableName: '',
+    masterKey: '',
+    foreignKey: '',
+    sqlText: '',
+    activeTab: 'info',
+    columnList: [],
+    buttonList: []
+  }
+  detailTables.value.push(newDetailTable)
+  activeDetailTabIndex.value = detailTables.value.length - 1
+}
+
+// 删除从表
+const removeDetailTable = (index: number) => {
+  detailTables.value.splice(index, 1)
+  if (activeDetailTabIndex.value >= detailTables.value.length) {
+    activeDetailTabIndex.value = Math.max(0, detailTables.value.length - 1)
+  }
+}
+
+// 从表添加列
+const addDetailColumn = (tableIndex: number) => {
+  const table = detailTables.value[tableIndex]
+  if (table) {
+    table.columnList.push({
+      field: '',
+      width: '',
+      controlTypeCode: 'ControlType_String',
+      dataSource: '',
+      isReadonly: false,
+      isHidden: false,
+      isSearchable: false,
+      isAdvancedSearch: false,
+      isFuzzySearchable: false,
+      isRequired: false,
+      showInAdd: true,
+      showInEdit: true,
+      hiddenInForm: false
+    })
+  }
+}
+
+// 从表删除列
+const removeDetailColumn = (tableIndex: number, columnIndex: number) => {
+  const table = detailTables.value[tableIndex]
+  if (table) {
+    table.columnList.splice(columnIndex, 1)
+  }
+}
+
+// 处理从表主键勾选变化 - 确保只有一个主键
+const handleDetailPrimaryKeyChange = (tableIndex: number, row: any) => {
+  if (row.isPrimaryKey) {
+    // 如果勾选了主键，取消同一从表其他所有列的主键标记
+    const table = detailTables.value[tableIndex]
+    if (table && table.columnList) {
+      table.columnList.forEach((col: any) => {
+        if (col !== row) {
+          col.isPrimaryKey = false
+        }
+      })
+    }
+  }
+}
+
+// 处理从表查询勾选变化 - 取消查询时同时取消高级查询和模糊查询
+const handleDetailSearchableChange = (_tableIndex: number, row: any) => {
+  if (!row.isSearchable) {
+    row.isAdvancedSearch = false
+    row.isFuzzySearchable = false
+  }
+}
+
+// 从表上移列
+const moveUpDetailColumn = (tableIndex: number, columnIndex: number) => {
+  const table = detailTables.value[tableIndex]
+  if (table && columnIndex > 0) {
+    const temp = table.columnList[columnIndex]
+    table.columnList[columnIndex] = table.columnList[columnIndex - 1]
+    table.columnList[columnIndex - 1] = temp
+  }
+}
+
+// 从表下移列
+const moveDownDetailColumn = (tableIndex: number, columnIndex: number) => {
+  const table = detailTables.value[tableIndex]
+  if (table && columnIndex < table.columnList.length - 1) {
+    const temp = table.columnList[columnIndex]
+    table.columnList[columnIndex] = table.columnList[columnIndex + 1]
+    table.columnList[columnIndex + 1] = temp
+  }
+}
+
+// 从表根据SQL生成列配置
+const generateDetailColumns = async (tableIndex: number) => {
+  const table = detailTables.value[tableIndex]
+  if (!table || !table.sqlText) {
+    ElMessage.warning('请先输入SQL查询语句')
+    return
+  }
+
+  try {
+    const res = await menuApi.generateColumnsFromSql(table.sqlText)
+
+    // 创建现有列配置的映射
+    const existingColumnMap = new Map<string, any>()
+    table.columnList.forEach((col: any) => {
+      existingColumnMap.set(col.field, col)
+    })
+
+    // 智能合并
+    const mergedColumns: any[] = []
+    const newFields = new Set<string>()
+
+    res.forEach((newCol: any) => {
+      const fieldName = newCol.field
+      newFields.add(fieldName)
+
+      const existingCol = existingColumnMap.get(fieldName)
+
+      if (existingCol) {
+        mergedColumns.push({
+          ...existingCol
+        })
+      } else {
+        const fieldNameLower = newCol.field.toLowerCase()
+        const isSystemField = ['id', 'status', 'deleted', 'create_time', 'create_by', 'update_time', 'update_by', 'remark'].includes(fieldNameLower)
+
+        let defaultControlType = 'ControlType_String'
+        if (fieldNameLower === 'status' || fieldNameLower === 'deleted') {
+          defaultControlType = 'ControlType_Boolean'
+        } else if (fieldNameLower === 'create_time' || fieldNameLower === 'update_time') {
+          defaultControlType = 'ControlType_DateTime'
+        }
+
+        // 自动设置主键：如果是 id 字段，默认标记为主键
+        const isPrimaryKey = fieldNameLower === 'id'
+
+        // 系统字段默认列名映射
+        const systemFieldNameMap: Record<string, string> = {
+          id: 'ID',
+          create_time: '创建时间',
+          create_by: '创建人',
+          update_time: '更新时间',
+          update_by: '更新人',
+          deleted: '删除标记',
+          status: '状态',
+          remark: '备注'
+        }
+
+        mergedColumns.push({
+          field: newCol.field,
+          columnName: newCol.columnName || systemFieldNameMap[fieldNameLower] || '', // 系统字段使用默认列名
+          width: newCol.width || '',
+          controlTypeCode: newCol.controlTypeCode || defaultControlType,
+          dataSource: newCol.dataSource || '',
+          isReadonly: isSystemField,
+          isPrimaryKey: isPrimaryKey, // id 字段默认为主键
+          isHidden: isSystemField,
+          isSearchable: newCol.isSearchable || false,
+          isFuzzySearchable: newCol.isFuzzySearchable || false,
+          isRequired: false,
+          showInAdd: !isSystemField,
+          showInEdit: !isSystemField && fieldNameLower !== 'create_time' && fieldNameLower !== 'create_by',
+          validationRules: undefined
+        })
+      }
+    })
+
+    table.columnList = mergedColumns
+
+    const preservedCount = Array.from(existingColumnMap.keys()).filter(field => newFields.has(field)).length
+    const addedCount = Math.max(0, res.length - preservedCount)
+
+    ElMessage.success(`从表列配置更新成功! 共 ${res.length} 列 (保留 ${preservedCount} 列配置, 新增 ${addedCount} 列)`)
+  } catch (error) {
+    ElMessage.error('生成列配置失败')
+  }
+}
+
+// 从表添加按钮
+const addDetailButton = (tableIndex: number) => {
+  const table = detailTables.value[tableIndex]
+  if (table) {
+    const maxSortNumber = table.buttonList && table.buttonList.length > 0
+      ? Math.max(...table.buttonList.map((btn: any) => btn.sortNumber || 0))
+      : 0
+    table.buttonList.push({
+      id: undefined,
+      buttonCode: `btn_detail_${tableIndex}_operation_`,
+      buttonName: '',
+      typeCode: 'ButtonType_OperationButton',
+      icon: '',
+      sortNumber: maxSortNumber + 1,
+      menuPositionCode: 'MenuPosition_Row',
+      pageType: '',
+      pageValue: '',
+      sqlText: '',
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    })
+  }
+}
+
+// 从表删除按钮
+const removeDetailButton = (tableIndex: number, buttonIndex: number) => {
+  const table = detailTables.value[tableIndex]
+  if (table) {
+    table.buttonList.splice(buttonIndex, 1)
+  }
+}
+
+// 从表上移按钮
+const moveUpDetailButton = (tableIndex: number, buttonIndex: number) => {
+  const table = detailTables.value[tableIndex]
+  if (table && buttonIndex > 0) {
+    const temp = table.buttonList[buttonIndex]
+    table.buttonList[buttonIndex] = table.buttonList[buttonIndex - 1]
+    table.buttonList[buttonIndex - 1] = temp
+  }
+}
+
+// 从表下移按钮
+const moveDownDetailButton = (tableIndex: number, buttonIndex: number) => {
+  const table = detailTables.value[tableIndex]
+  if (table && buttonIndex < table.buttonList.length - 1) {
+    const temp = table.buttonList[buttonIndex]
+    table.buttonList[buttonIndex] = table.buttonList[buttonIndex + 1]
+    table.buttonList[buttonIndex + 1] = temp
+  }
+}
+
+// 生成从表默认按钮
+const generateDetailDefaultButtons = (tableIndex: number) => {
+  const table = detailTables.value[tableIndex]
+  if (!table) return
+
+  // 优先使用配置的表名，否则从SQL中提取
+  let tableName = table.tableName
+  if (!tableName) {
+    tableName = extractTableName(table.sqlText)
+  }
+
+  if (!tableName) {
+    ElMessage.warning('请先输入数据库表名或配置SQL语句')
+    return
+  }
+
+  const tableLabel = table.tableLabel || '从表'
+
+  // 从列配置中获取可编辑的字段（排除系统字段和表单隐藏字段）
+  // 注意：这里应该判断表单属性(showInEdit)而不是列表属性(isHidden)
+  const editableColumns = (table.columnList || []).filter((col: any) => {
+    const fieldNameLower = (col.field || '').toLowerCase()
+    const isSystemField = ['id', 'create_time', 'create_by', 'update_time', 'update_by', 'deleted', 'status'].includes(fieldNameLower)
+    const hiddenInForm = col.hiddenInForm === true
+    return !isSystemField && !hiddenInForm && col.showInEdit !== false
+  })
+
+  // 生成字段列表字符串
+  const fieldNames = editableColumns.map((col: any) => col.field).filter(Boolean)
+  const fieldsStr = fieldNames.length > 0 ? fieldNames.join(',\n    ') : '字段1, 字段2, 字段3'
+  const valuesStr = fieldNames.length > 0 ? fieldNames.map((f: any) => `#{${f}}`).join(',\n    ') : '#{字段1}, #{字段2}, #{字段3}'
+  const setStr = fieldNames.length > 0 ? fieldNames.map((f: any) => `${f} = #{${f}}`).join(',\n    ') : '字段1 = #{字段1}, 字段2 = #{字段2}'
+
+  const defaultButtons = [
+    {
+      id: undefined,
+      buttonCode: `btn_detail_${tableIndex}_add`,
+      buttonName: '新增',
+      icon: 'Plus',
+      typeCode: 'ButtonType_AddButton',
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: 1,
+      pageType: '',
+      pageValue: '',
+      sqlText: `-- 新增${tableLabel}\nINSERT INTO ${tableName} (\n    ${fieldsStr}\n)\nVALUES (\n    ${valuesStr}\n);`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: `btn_detail_${tableIndex}_edit`,
+      buttonName: '编辑',
+      icon: 'Edit',
+      typeCode: 'ButtonType_EditButton',
+      menuPositionCode: 'MenuPosition_Row',
+      sortNumber: 2,
+      pageType: '',
+      pageValue: '',
+      sqlText: `-- 更新${tableLabel}\nUPDATE ${tableName}\nSET\n    ${setStr}\nWHERE id = #{id};`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: `btn_detail_${tableIndex}_view`,
+      buttonName: '查看',
+      icon: 'View',
+      typeCode: 'ButtonType_ViewButton',
+      menuPositionCode: 'MenuPosition_Row',
+      sortNumber: 3,
+      pageType: '',
+      pageValue: '',
+      sqlText: `-- 查看${tableLabel}\nSELECT * FROM ${tableName}\nWHERE id = #{id};`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: `btn_detail_${tableIndex}_delete`,
+      buttonName: '删除',
+      icon: 'Delete',
+      typeCode: 'ButtonType_DeleteButton',
+      menuPositionCode: 'MenuPosition_Row',
+      sortNumber: 4,
+      pageType: '',
+      pageValue: '',
+      sqlText: `-- 删除${tableLabel}\nDELETE FROM ${tableName}\nWHERE id = #{id};`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: `btn_detail_${tableIndex}_soft_delete`,
+      buttonName: '软删除',
+      icon: 'RemoveFilled',
+      typeCode: 'ButtonType_SoftDeleteButton',
+      menuPositionCode: 'MenuPosition_Row',
+      sortNumber: 5,
+      pageType: '',
+      pageValue: '',
+      sqlText: `-- 软删除${tableLabel}\nUPDATE ${tableName}\nSET deleted = 1\nWHERE id = #{id};`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: `btn_detail_${tableIndex}_export`,
+      buttonName: '导出',
+      icon: 'Download',
+      typeCode: 'ButtonType_ExportButton',
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: 6,
+      pageType: '',
+      pageValue: '',
+      sqlText: `-- 导出${tableLabel}\nSELECT * FROM ${tableName};`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: `btn_detail_${tableIndex}_batch_edit`,
+      buttonName: '批量操作',
+      icon: 'Operation',
+      typeCode: 'ButtonType_BatchEditButton',
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: 7,
+      pageType: '',
+      pageValue: '',
+      sqlText: '',
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: `btn_detail_${tableIndex}_custom`,
+      buttonName: '自定义操作',
+      icon: 'Operation',
+      typeCode: 'ButtonType_OperationButton',
+      menuPositionCode: 'MenuPosition_Row',
+      sortNumber: 8,
+      pageType: '',
+      pageValue: '',
+      sqlText: '',
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: `btn_${tableIndex}_${tableName}_dialog`,
+      buttonName: `${tableLabel}配置`,
+      icon: 'Setting',
+      typeCode: 'ButtonType_CustomDialog',
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: 9,
+      pageType: 'component',
+      pageValue: '',
+      sqlText: '',
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    }
+  ]
+
+  // 合并已有按钮和默认按钮,避免重复
+  const existingTypes = new Set(table.buttonList.map((b: any) => b.typeCode))
+  defaultButtons.forEach(btn => {
+    if (!existingTypes.has(btn.typeCode)) {
+      table.buttonList.push({ ...btn })
+    }
+  })
+
+  // 按sortNumber排序
+  table.buttonList.sort((a: any, b: any) => (a.sortNumber || 0) - (b.sortNumber || 0))
+
+  ElMessage.success('从表默认按钮生成成功')
+}
+
+// 从表数据源配置对话框
+const openDetailDataSourceDialog = async (tableIndex: number, columnIndex: number) => {
+  const table = detailTables.value[tableIndex]
+  if (!table) return
+
+  const column = table.columnList[columnIndex]
+  if (!column) return
+
+  currentColumn.value = column
+  currentColumnField.value = column.field || '未命名字段'
+
+  // 加载数据字典列表
+  try {
+    const { dictApi } = await import('@/modules/system/api/dict')
+    const data = await dictApi.getAllDictTypes() as any
+    dictTypes.value = data
+  } catch (error) {
+    ElMessage.error('加载数据字典失败')
+  }
+
+  // 解析已有数据源配置
+  const dataSource = column.dataSource || ''
+  if (dataSource.startsWith('DIC:')) {
+    dataSourceForm.type = 'dict'
+    dataSourceForm.dictTypeId = String(parseInt(dataSource.substring(4)))
+    dataSourceForm.sql = ''
+  } else if (dataSource.startsWith('SQL:')) {
+    dataSourceForm.type = 'sql'
+    dataSourceForm.sql = dataSource.substring(4)
+    dataSourceForm.dictTypeId = null
+  } else {
+    // 默认数据字典类型
+    dataSourceForm.type = 'dict'
+    dataSourceForm.dictTypeId = null
+    dataSourceForm.sql = ''
+  }
+
+  dataSourceDialogVisible.value = true
+}
+
+// 从表验证规则配置对话框
+const openDetailValidationDialog = (tableIndex: number, columnIndex: number) => {
+  const table = detailTables.value[tableIndex]
+  if (!table) return
+
+  const column = table.columnList[columnIndex]
+  if (!column) return
+
+  currentColumn.value = column
+  currentColumnField.value = column.field || '未命名字段'
+
+  // 从当前列的 validationRules 中读取已有配置
+  const rules = column.validationRules || {}
+
+  // 重置表单
+  Object.assign(validationForm, {
+    required: rules.required || false,
+    requiredMessage: rules.requiredMessage || '',
+    maxLength: rules.maxLength !== undefined ? rules.maxLength : null,
+    maxLengthMessage: rules.maxLengthMessage || '',
+    minLength: rules.minLength !== undefined ? rules.minLength : null,
+    minLengthMessage: rules.minLengthMessage || '',
+    exactLength: rules.exactLength !== undefined ? rules.exactLength : null,
+    exactLengthMessage: rules.exactLengthMessage || '',
+    maxValue: rules.maxValue !== undefined ? rules.maxValue : null,
+    maxValueMessage: rules.maxValueMessage || '',
+    minValue: rules.minValue !== undefined ? rules.minValue : null,
+    minValueMessage: rules.minValueMessage || '',
+    pattern: rules.pattern || '',
+    patternMessage: rules.patternMessage || ''
+  })
+
+  validationDialogVisible.value = true
+}
+
+// 从表按钮配置对话框
+const openDetailButtonConfigDialog = (tableIndex: number, buttonIndex: number) => {
+  const table = detailTables.value[tableIndex]
+  if (!table) return
+
+  const button = table.buttonList[buttonIndex]
+  if (!button) return
+
+  currentButtonConfig.value = button
+  currentDetailTableIndex.value = tableIndex
+
+  // 判断当前按钮配置类型
+  if (button.apiUrl) {
+    buttonConfigType.value = 'api'
+    editableButtonSql.value = ''
+  } else {
+    buttonConfigType.value = 'sql'
+    // 如果没有SQL，自动生成
+    const existingSql = button.sqlText || (button.url && !button.url.includes('字段1') ? button.url : '')
+    editableButtonSql.value = existingSql || generateDetailButtonSql(tableIndex, button)
+  }
+
+  editableButtonApiUrl.value = button.apiUrl || ''
+  editableButtonApiMethod.value = button.apiMethod || 'POST'
+  editableButtonApiParams.value = button.apiParams || ''
+
+  buttonConfigDialogVisible.value = true
+}
+
+// 生成从表按钮SQL语句
+const generateDetailButtonSql = (tableIndex: number, button: any) => {
+  const table = detailTables.value[tableIndex]
+  if (!table) return ''
+
+  // 优先使用配置的表名，否则从SQL中提取
+  let tableName = table.tableName
+  if (!tableName) {
+    tableName = extractTableName(table.sqlText)
+  }
+
+  // 从列配置中查找主键字段
+  const primaryKeyColumn = table.columnList?.find((col: any) => col.isPrimaryKey === true)
+  const primaryKeyField = primaryKeyColumn?.field || 'id' // 默认为 id
+
+  // 根据按钮类型获取需要包含的字段
+  let formColumns: any[] = []
+
+  switch (button.typeCode) {
+    case 'ButtonType_AddButton':
+      // 新增: 只包含 showInAdd = true 的字段
+      formColumns = (table.columnList || []).filter((col: any) => {
+        const hasField = col.field && col.field.trim() !== ''
+        const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+        const showInAdd = col.showInAdd === true
+        return hasField && notPrimaryKey && showInAdd
+      })
+      break
+
+    case 'ButtonType_EditButton':
+      // 编辑: 只包含 showInEdit = true 的字段
+      formColumns = (table.columnList || []).filter((col: any) => {
+        const hasField = col.field && col.field.trim() !== ''
+        const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+        const showInEdit = col.showInEdit === true
+        return hasField && notPrimaryKey && showInEdit
+      })
+      break
+
+    default:
+      // 其他操作包含所有非主键字段
+      formColumns = (table.columnList || []).filter((col: any) =>
+        col.field &&
+        col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+      )
+  }
+
+  const columnNames = formColumns.map((col: any) => col.field)
+
+  switch (button.typeCode) {
+    case 'ButtonType_AddButton':
+      // 新增SQL
+      if (!primaryKeyColumn) {
+        return `-- ❌ 新增${table.tableLabel}
+-- ⚠️ 错误：未在从表列配置中勾选主键字段！
+--
+-- 请先在从表"列配置"中找到主键字段，
+-- 在"列表属性"中勾选"主键"复选框，然后重新生成按钮SQL。`
+      }
+
+      if (columnNames.length === 0) {
+        return `-- 新增${table.tableLabel}
+INSERT INTO ${tableName} (${primaryKeyField}, 字段1, 字段2)
+VALUES (#{${primaryKeyField}}, #{字段1}, #{字段2});`
+      }
+      return `-- 新增${table.tableLabel}
+INSERT INTO ${tableName} (${primaryKeyField}, ${columnNames.join(', ')})
+VALUES (#{${primaryKeyField}}, ${columnNames.map((col: string) => `#{${col}}`).join(', ')});`
+
+    case 'ButtonType_EditButton':
+      // 编辑SQL
+      if (!primaryKeyColumn) {
+        return `-- ❌ 更新${table.tableLabel}
+-- ⚠️ 错误：未在从表列配置中勾选主键字段！`
+      }
+
+      if (columnNames.length === 0) {
+        return `-- 更新${table.tableLabel}
+UPDATE ${tableName}
+SET 字段1 = #{字段1}, 字段2 = #{字段2}
+WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+      }
+      return `-- 更新${table.tableLabel}
+UPDATE ${tableName}
+SET ${columnNames.map((col: string) => `${col} = #{${col}}`).join(',\n    ')}
+WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+
+    case 'ButtonType_DeleteButton':
+      // 删除SQL
+      if (!primaryKeyColumn) {
+        return `-- ❌ 删除${table.tableLabel}
+-- ⚠️ 错误：未在从表列配置中勾选主键字段！`
+      }
+      return `-- 删除${table.tableLabel}
+DELETE FROM ${tableName}
+WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+
+    case 'ButtonType_ViewButton':
+      // 查看详情SQL
+      if (!primaryKeyColumn) {
+        return `-- ❌ 查看${table.tableLabel}详情
+-- ⚠️ 错误：未在从表列配置中勾选主键字段！`
+      }
+      return `-- 查看${table.tableLabel}详情
+SELECT *
+FROM ${tableName}
+WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+
+    default:
+      return `-- ${button.buttonCode || '自定义操作'}的SQL语句
+-- 请根据实际需求编写`
+  }
+}
+
+// 移除Tab (仅允许移除从表Tab)
+const removeTab = (targetName: string) => {
+  // 检查是否是从表Tab (格式: detail-0, detail-1, ...)
+  if (targetName.startsWith('detail-')) {
+    const index = parseInt(targetName.replace('detail-', ''))
+    removeDetailTable(index)
+
+    // 如果当前激活的Tab是被删除的Tab，切换到master Tab
+    if (activeConfigTab.value === targetName) {
+      activeConfigTab.value = 'master'
+    }
+  }
+}
+
+// 根据SQL生成列配置(智能合并模式)
+const generateColumnsFromSql = async () => {
+  if (!menuForm.sqlText) {
+    ElMessage.warning('请先输入SQL查询语句')
+    return
+  }
+
+  try {
+    const res = await menuApi.generateColumnsFromSql(menuForm.sqlText)
+
+    // 创建现有列配置的映射(按字段名索引)
+    const existingColumnMap = new Map<string, any>()
+    columnList.value.forEach(col => {
+      existingColumnMap.set(col.field, col)
+    })
+
+    // 智能合并: 新增字段、删除不存在的字段、保留已有配置
+    const mergedColumns: any[] = []
+    const newFields = new Set<string>()
+
+    // 第一遍: 按SQL顺序处理,保留已有配置
+    res.forEach((newCol: any) => {
+      const fieldName = newCol.field
+      newFields.add(fieldName)
+
+      // 查找是否已存在该字段的配置
+      const existingCol = existingColumnMap.get(fieldName)
+
+      if (existingCol) {
+        // 已存在: 保留所有配置
+        mergedColumns.push({
+          ...existingCol
+        })
+      } else {
+        // 不存在: 新增列,使用默认配置
+        // 判断是否是系统字段，系统字段默认不显示在表单中
+        const fieldNameLower = newCol.field.toLowerCase()
+        const isSystemField = ['id', 'status', 'deleted', 'create_time', 'create_by', 'update_time', 'update_by', 'remark'].includes(fieldNameLower)
+
+        // 根据字段名自动设置控件类型
+        let defaultControlType = 'ControlType_String'
+        if (fieldNameLower === 'status' || fieldNameLower === 'deleted') {
+          defaultControlType = 'ControlType_Boolean'
+        } else if (fieldNameLower === 'create_time' || fieldNameLower === 'update_time') {
+          defaultControlType = 'ControlType_DateTime'
+        }
+
+        // 自动设置主键：如果是 id 字段，默认标记为主键
+        const isPrimaryKey = fieldNameLower === 'id'
+
+        // 系统字段默认列名映射
+        const systemFieldNameMap: Record<string, string> = {
+          id: 'ID',
+          create_time: '创建时间',
+          create_by: '创建人',
+          update_time: '更新时间',
+          update_by: '更新人',
+          deleted: '删除标记',
+          status: '状态',
+          remark: '备注'
+        }
+
+        mergedColumns.push({
+          field: newCol.field,
+          columnName: newCol.columnName || systemFieldNameMap[fieldNameLower] || '', // 系统字段使用默认列名
+          width: newCol.width || '',
+          controlTypeCode: newCol.controlTypeCode || defaultControlType,
+          dataSource: newCol.dataSource || '',
+          isReadonly: isSystemField, // 系统字段默认只读
+          isPrimaryKey: isPrimaryKey, // id 字段默认为主键
+          isHidden: isSystemField, // 系统字段默认隐藏
+          isSearchable: newCol.isSearchable || false,
+          isFuzzySearchable: newCol.isFuzzySearchable || false,
+          isRequired: false,
+          showInAdd: isPrimaryKey ? true : !isSystemField, // 主键字段在新增时虽然隐藏但需要提交，其他系统字段不在新增时显示
+          showInEdit: isPrimaryKey ? true : (!isSystemField && fieldNameLower !== 'create_time' && fieldNameLower !== 'create_by'), // 主键字段在编辑时虽然隐藏但需要提交（用于WHERE条件），其他系统字段不显示
+          validationRules: undefined
+        })
+      }
+    })
+
+    // 第二遍: 删除SQL中不存在的字段
+    // 注意: 由于我们是按SQL顺序重建列列表,所以不需要额外删除操作
+
+    // 更新列配置
+    columnList.value = mergedColumns
+
+    // 统计信息
+    const preservedCount = Array.from(existingColumnMap.keys()).filter(field => newFields.has(field)).length
+    const addedCount = Math.max(0, res.length - preservedCount)
+
+    ElMessage.success(`列配置更新成功! 共 ${res.length} 列 (保留 ${preservedCount} 列配置, 新增 ${addedCount} 列)`)
+  } catch (error) {
+    ElMessage.error('生成列配置失败')
+  }
+}
+
+// 添加列
+const addColumn = () => {
+  columnList.value.push({
+    field: '',
+    width: '',
+    controlTypeCode: 'ControlType_String',
+    dataSource: '',
+    isReadonly: false,
+    isHidden: false,
+    isSearchable: false,
+    isAdvancedSearch: false,
+    isFuzzySearchable: false,
+    isRequired: false,
+    showInAdd: true,
+    showInEdit: true,
+    hiddenInForm: false
+  })
+}
+
+// 删除列
+const removeColumn = (index: number) => {
+  columnList.value.splice(index, 1)
+}
+
+// 处理主键勾选变化 - 确保只有一个主键
+const handlePrimaryKeyChange = (row: any) => {
+  if (row.isPrimaryKey) {
+    // 如果勾选了主键，取消其他所有列的主键标记
+    columnList.value.forEach((col: any) => {
+      if (col !== row) {
+        col.isPrimaryKey = false
+      }
+    })
+  }
+}
+
+// 处理查询勾选变化 - 取消查询时同时取消高级查询和模糊查询
+const handleSearchableChange = (row: any) => {
+  if (!row.isSearchable) {
+    row.isAdvancedSearch = false
+    row.isFuzzySearchable = false
+  }
+}
+
+// 上移列
+const moveUpColumn = (index: number) => {
+  if (index > 0) {
+    const temp = columnList.value[index]
+    columnList.value[index] = columnList.value[index - 1]
+    columnList.value[index - 1] = temp
+  }
+}
+
+// 下移列
+const moveDownColumn = (index: number) => {
+  if (index < columnList.value.length - 1) {
+    const temp = columnList.value[index]
+    columnList.value[index] = columnList.value[index + 1]
+    columnList.value[index + 1] = temp
+  }
+}
+
+// ========== 验证规则相关 ==========
+
+// 验证规则对话框控制
+const validationDialogVisible = ref(false)
+const currentColumn = ref<any>(null)
+const currentColumnField = ref('')
+
+// 验证规则表单
+const validationForm = reactive({
+  required: false,
+  requiredMessage: '',
+  maxLength: null as number | null,
+  maxLengthMessage: '',
+  minLength: null as number | null,
+  minLengthMessage: '',
+  exactLength: null as number | null,
+  exactLengthMessage: '',
+  maxValue: null as number | null,
+  maxValueMessage: '',
+  minValue: null as number | null,
+  minValueMessage: '',
+  pattern: '',
+  patternMessage: ''
+})
+
+// 打开验证规则配置对话框
+const openValidationDialog = (row: any) => {
+  currentColumn.value = row
+  currentColumnField.value = row.field || '未命名字段'
+
+  // 从当前列的 validationRules 中读取已有配置
+  const rules = row.validationRules || {}
+
+  // 重置表单
+  Object.assign(validationForm, {
+    required: rules.required || false,
+    requiredMessage: rules.requiredMessage || '',
+    maxLength: rules.maxLength !== undefined ? rules.maxLength : null,
+    maxLengthMessage: rules.maxLengthMessage || '',
+    minLength: rules.minLength !== undefined ? rules.minLength : null,
+    minLengthMessage: rules.minLengthMessage || '',
+    exactLength: rules.exactLength !== undefined ? rules.exactLength : null,
+    exactLengthMessage: rules.exactLengthMessage || '',
+    maxValue: rules.maxValue !== undefined ? rules.maxValue : null,
+    maxValueMessage: rules.maxValueMessage || '',
+    minValue: rules.minValue !== undefined ? rules.minValue : null,
+    minValueMessage: rules.minValueMessage || '',
+    pattern: rules.pattern || '',
+    patternMessage: rules.patternMessage || ''
+  })
+
+  validationDialogVisible.value = true
+}
+
+// 检查是否有验证规则
+const hasValidationRules = (row: any) => {
+  const rules = row.validationRules
+  if (!rules) return false
+
+  return !!(
+    rules.required ||
+    rules.maxLength !== undefined ||
+    rules.minLength !== undefined ||
+    rules.exactLength !== undefined ||
+    rules.maxValue !== undefined ||
+    rules.minValue !== undefined ||
+    rules.pattern
+  )
+}
+
+// 应用预设正则表达式
+const applyPattern = (_type: string, pattern: string, message: string) => {
+  validationForm.pattern = pattern
+  validationForm.patternMessage = message
+  ElMessage.success(`已应用${message}`)
+}
+
+// 保存验证规则
+const saveValidationRules = () => {
+  if (!currentColumn.value) return
+
+  // 构建验证规则对象
+  const rules: any = {}
+
+  // 只保存已配置的规则
+  if (validationForm.required) {
+    rules.required = true
+    if (validationForm.requiredMessage) {
+      rules.requiredMessage = validationForm.requiredMessage
+    }
+  }
+
+  if (validationForm.maxLength !== null && validationForm.maxLength !== undefined) {
+    rules.maxLength = validationForm.maxLength
+    if (validationForm.maxLengthMessage) {
+      rules.maxLengthMessage = validationForm.maxLengthMessage
+    }
+  }
+
+  if (validationForm.minLength !== null && validationForm.minLength !== undefined) {
+    rules.minLength = validationForm.minLength
+    if (validationForm.minLengthMessage) {
+      rules.minLengthMessage = validationForm.minLengthMessage
+    }
+  }
+
+  if (validationForm.exactLength !== null && validationForm.exactLength !== undefined) {
+    rules.exactLength = validationForm.exactLength
+    if (validationForm.exactLengthMessage) {
+      rules.exactLengthMessage = validationForm.exactLengthMessage
+    }
+  }
+
+  if (validationForm.maxValue !== null && validationForm.maxValue !== undefined) {
+    rules.maxValue = validationForm.maxValue
+    if (validationForm.maxValueMessage) {
+      rules.maxValueMessage = validationForm.maxValueMessage
+    }
+  }
+
+  if (validationForm.minValue !== null && validationForm.minValue !== undefined) {
+    rules.minValue = validationForm.minValue
+    if (validationForm.minValueMessage) {
+      rules.minValueMessage = validationForm.minValueMessage
+    }
+  }
+
+  if (validationForm.pattern) {
+    rules.pattern = validationForm.pattern
+    if (validationForm.patternMessage) {
+      rules.patternMessage = validationForm.patternMessage
+    }
+  }
+
+  // 保存到当前列
+  currentColumn.value.validationRules = Object.keys(rules).length > 0 ? rules : undefined
+
+  validationDialogVisible.value = false
+  ElMessage.success('验证规则保存成功')
+}
+
+// 清空验证规则
+const clearValidationRules = () => {
+  if (!currentColumn.value) return
+
+  currentColumn.value.validationRules = undefined
+  validationDialogVisible.value = false
+  ElMessage.success('已清空验证规则')
+}
+
+// ========== 数据源配置相关 ==========
+
+// 数据源对话框控制
+const dataSourceDialogVisible = ref(false)
+const dataSourceForm = reactive({
+  type: 'dict', // dict 或 sql
+  dictTypeId: null as string | null,
+  sql: ''
+})
+const dictTypes = ref<any[]>([])
+const dictItems = ref<any[]>([])
+
+// 检查是否已配置数据源
+const hasDataSource = (row: any) => {
+  return row.dataSource && row.dataSource.trim() !== ''
+}
+
+// 打开数据源配置对话框
+const openDataSourceDialog = async (row: any) => {
+  currentColumn.value = row
+  currentColumnField.value = row.field || '未命名字段'
+
+  // 加载数据字典列表
+  try {
+    const { dictApi } = await import('@/modules/system/api/dict')
+    const data = await dictApi.getAllDictTypes() as any
+    dictTypes.value = data
+  } catch (error) {
+    ElMessage.error('加载数据字典失败')
+  }
+
+  // 解析已有的数据源配置
+  const dataSource = row.dataSource || ''
+  if (dataSource.startsWith('DIC:')) {
+    // 数据字典类型
+    const dictId = parseInt(dataSource.substring(4))
+    dataSourceForm.type = 'dict'
+    dataSourceForm.dictTypeId = String(dictId)
+    dataSourceForm.sql = ''
+
+    // 加载字典项
+    if (dictId) {
+      loadDictItems(String(dictId))
+    }
+  } else if (dataSource.startsWith('SQL:')) {
+    // SQL类型
+    dataSourceForm.type = 'sql'
+    dataSourceForm.sql = dataSource.substring(4)
+    dataSourceForm.dictTypeId = null
+  } else {
+    // 默认数据字典类型
+    dataSourceForm.type = 'dict'
+    dataSourceForm.dictTypeId = null
+    dataSourceForm.sql = ''
+  }
+
+  dataSourceDialogVisible.value = true
+}
+
+// 加载字典项
+const loadDictItems = async (dictTypeId: string) => {
+  try {
+    const { dictApi } = await import('@/modules/system/api/dict')
+    const data = await dictApi.getDictItemsByTypeId(dictTypeId) as any
+    dictItems.value = data
+  } catch (error) {
+    ElMessage.error('加载字典项失败')
+  }
+}
+
+// 数据源类型切换
+const onDataSourceTypeChange = () => {
+  // 切换类型时清空配置
+  if (dataSourceForm.type === 'dict') {
+    dataSourceForm.sql = ''
+  } else {
+    dataSourceForm.dictTypeId = null
+  }
+  dictItems.value = []
+}
+
+// 字典类型切换
+const onDictTypeChange = (dictTypeId: string) => {
+  if (dictTypeId) {
+    loadDictItems(dictTypeId)
+  } else {
+    dictItems.value = []
+  }
+}
+
+// 保存数据源配置
+const saveDataSource = () => {
+  if (!currentColumn.value) return
+
+  let dataSource = ''
+  if (dataSourceForm.type === 'dict') {
+    if (!dataSourceForm.dictTypeId) {
+      ElMessage.warning('请选择数据字典')
+      return
+    }
+    dataSource = `DIC:${dataSourceForm.dictTypeId}`
+  } else {
+    if (!dataSourceForm.sql || dataSourceForm.sql.trim() === '') {
+      ElMessage.warning('请输入SQL语句')
+      return
+    }
+    dataSource = `SQL:${dataSourceForm.sql}`
+  }
+
+  currentColumn.value.dataSource = dataSource
+  dataSourceDialogVisible.value = false
+  ElMessage.success('数据源配置保存成功')
+}
+
+// 清空数据源配置
+const clearDataSource = () => {
+  if (!currentColumn.value) return
+
+  currentColumn.value.dataSource = ''
+  dataSourceDialogVisible.value = false
+  ElMessage.success('已清空数据源配置')
+}
+
+// ========== 按钮配置相关 ==========
+
+// 检查主表按钮编码是否重复
+const checkButtonCodeDuplicate = (code: string, currentIndex: number) => {
+  if (!code) return false
+  return buttonList.value.some((btn, index) => index !== currentIndex && btn.buttonCode === code)
+}
+
+// 检查从表按钮编码是否重复
+const checkDetailButtonCodeDuplicate = (tableIndex: number, code: string, currentButtonIndex: number) => {
+  if (!code) return false
+  const table = detailTables.value[tableIndex]
+  if (!table || !table.buttonList) return false
+  return table.buttonList.some((btn: any, index: number) => index !== currentButtonIndex && btn.buttonCode === code)
+}
+
+// 添加按钮
+const addButton = () => {
+  const maxSortNumber = buttonList.value.length > 0
+    ? Math.max(...buttonList.value.map(btn => btn.sortNumber || 0))
+    : 0
+  buttonList.value.push({
+    id: undefined,
+    buttonCode: 'btn_operation_',
+    buttonName: '',
+    icon: 'Operation',
+    typeCode: 'ButtonType_OperationButton',
+    menuPositionCode: 'MenuPosition_ButtonBar',
+    sortNumber: maxSortNumber + 1,
+    pageType: '',
+    pageValue: '',
+    sqlText: '',
+    apiUrl: '',
+    apiMethod: '',
+    apiParams: ''
+  })
+}
+
+// 删除按钮
+const removeButton = (index: number) => {
+  buttonList.value.splice(index, 1)
+}
+
+// 上移按钮
+const moveUpButton = (index: number) => {
+  if (index > 0) {
+    const temp = buttonList.value[index]
+    buttonList.value[index] = buttonList.value[index - 1]
+    buttonList.value[index - 1] = temp
+  }
+}
+
+// 下移按钮
+const moveDownButton = (index: number) => {
+  if (index < buttonList.value.length - 1) {
+    const temp = buttonList.value[index]
+    buttonList.value[index] = buttonList.value[index + 1]
+    buttonList.value[index + 1] = temp
+  }
+}
+
+// 生成默认按钮
+const generateDefaultButtons = () => {
+  // 优先使用配置的表名，否则从SQL中提取
+  let tableName = menuForm.tableName
+  if (!tableName) {
+    tableName = extractTableName(menuForm.sqlText)
+  }
+
+  if (!tableName) {
+    ElMessage.warning('请先输入数据库表名或配置SQL语句')
+    return
+  }
+
+  // 从列配置中查找主键字段
+  const primaryKeyColumn = (columnList.value || []).find((col: any) => col.isPrimaryKey === true)
+  const primaryKeyField = primaryKeyColumn?.field || 'id'
+
+  // 从列配置中获取可编辑的字段（排除系统字段、表单隐藏字段和主键字段）
+  // 注意：这里应该判断表单属性(showInEdit)而不是列表属性(isHidden)
+  const editableColumns = (columnList.value || []).filter((col: any) => {
+    const fieldNameLower = (col.field || '').toLowerCase()
+    const isSystemField = ['create_time', 'create_by', 'update_time', 'update_by', 'deleted', 'status'].includes(fieldNameLower)
+    const isPrimaryKey = col.isPrimaryKey === true
+    const hiddenInForm = col.hiddenInForm === true
+    return !isSystemField && !hiddenInForm && !isPrimaryKey && col.showInEdit !== false
+  })
+
+  // 生成字段列表字符串（新增时需要包含主键字段）
+  const fieldNames = editableColumns.map((col: any) => col.field).filter(Boolean)
+
+  // 新增按钮：主键字段 + 其他可编辑字段
+  const addFieldNames = primaryKeyField ? [primaryKeyField, ...fieldNames] : fieldNames
+  const addFieldsStr = addFieldNames.length > 0 ? addFieldNames.join(',\n    ') : '字段1, 字段2, 字段3'
+  const addValuesStr = addFieldNames.length > 0 ? addFieldNames.map(f => `#{${f}}`).join(',\n    ') : '#{字段1}, #{字段2}, #{字段3}'
+
+  // 编辑/删除/查看按钮：只需要其他可编辑字段，WHERE条件使用主键
+  const setStr = fieldNames.length > 0 ? fieldNames.map((f: any) => `${f} = #{${f}}`).join(',\n    ') : '字段1 = #{字段1}, 字段2 = #{字段2}'
+  const whereStr = `WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+
+  const defaultButtons = [
+    {
+      id: undefined,
+      buttonCode: 'btn_add',
+      buttonName: '新增',
+      icon: 'Plus',
+      typeCode: 'ButtonType_AddButton',
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: 1,
+      pageType: '',
+      pageValue: '',
+      sqlText: `-- 新增${menuForm.pageName}\nINSERT INTO ${tableName} (\n    ${addFieldsStr}\n)\nVALUES (\n    ${addValuesStr}\n);`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: 'btn_edit',
+      buttonName: '编辑',
+      icon: 'Edit',
+      typeCode: 'ButtonType_EditButton',
+      menuPositionCode: 'MenuPosition_Row',
+      sortNumber: 2,
+      pageType: '',
+      pageValue: '',
+      sqlText: `-- 更新${menuForm.pageName}\nUPDATE ${tableName}\nSET\n    ${setStr}\n${whereStr}`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: 'btn_view',
+      buttonName: '查看',
+      icon: 'View',
+      typeCode: 'ButtonType_ViewButton',
+      menuPositionCode: 'MenuPosition_Row',
+      sortNumber: 3,
+      pageType: '',
+      pageValue: '',
+      sqlText: `-- 查看${menuForm.pageName}\nSELECT * FROM ${tableName}\n${whereStr}`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: 'btn_delete',
+      buttonName: '删除',
+      icon: 'Delete',
+      typeCode: 'ButtonType_DeleteButton',
+      menuPositionCode: 'MenuPosition_Row',
+      sortNumber: 4,
+      pageType: '',
+      pageValue: '',
+      sqlText: `-- 删除${menuForm.pageName}\nDELETE FROM ${tableName}\n${whereStr}`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: 'btn_soft_delete',
+      buttonName: '软删除',
+      icon: 'RemoveFilled',
+      typeCode: 'ButtonType_SoftDeleteButton',
+      menuPositionCode: 'MenuPosition_Row',
+      sortNumber: 5,
+      pageType: '',
+      pageValue: '',
+      sqlText: `-- 软删除${menuForm.pageName}\nUPDATE ${tableName}\nSET deleted = 1\n${whereStr}`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: 'btn_export',
+      buttonName: '导出',
+      icon: 'Download',
+      typeCode: 'ButtonType_ExportButton',
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: 6,
+      pageType: '',
+      pageValue: '',
+      sqlText: `-- 导出${menuForm.pageName}\nSELECT * FROM ${tableName};`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: 'btn_batch_edit',
+      buttonName: '批量操作',
+      icon: 'Operation',
+      typeCode: 'ButtonType_BatchEditButton',
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: 7,
+      pageType: '',
+      pageValue: '',
+      sqlText: '',
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: 'btn_custom',
+      buttonName: '自定义操作',
+      icon: 'Operation',
+      typeCode: 'ButtonType_OperationButton',
+      menuPositionCode: 'MenuPosition_Row',
+      sortNumber: 8,
+      pageType: '',
+      pageValue: '',
+      sqlText: '',
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    },
+    {
+      id: undefined,
+      buttonCode: `btn_${tableName}_dialog`,
+      buttonName: `${menuForm.pageName}配置`,
+      icon: 'Setting',
+      typeCode: 'ButtonType_CustomDialog',
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: 9,
+      pageType: 'component',
+      pageValue: '',
+      sqlText: '',
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    }
+  ]
+
+  // 合并已有按钮和默认按钮,避免重复
+  const existingTypes = new Set(buttonList.value.map(b => b.typeCode))
+  defaultButtons.forEach(btn => {
+    if (!existingTypes.has(btn.typeCode)) {
+      buttonList.value.push({ ...btn })
+    }
+  })
+
+  // 按sortNumber排序
+  buttonList.value.sort((a, b) => (a.sortNumber || 0) - (b.sortNumber || 0))
+
+  ElMessage.success('默认按钮生成成功')
+}
+
+// 获取按钮类型名称
+const getButtonTypeName = (typeCode: string | undefined) => {
+  const typeMap: Record<string, string> = {
+    'ButtonType_AddButton': '新增按钮',
+    'ButtonType_EditButton': '编辑按钮',
+    'ButtonType_ViewButton': '查看按钮',
+    'ButtonType_DeleteButton': '删除按钮',
+    'ButtonType_SoftDeleteButton': '软删除按钮',
+    'ButtonType_ExportButton': '导出按钮',
+    'ButtonType_BatchEditButton': '批量操作',
+    'ButtonType_OperationButton': '自定义操作',
+    'ButtonType_CustomDialog': '自定义弹窗'
+  }
+  return typeMap[typeCode || ''] || '未知类型'
+}
+
+// 获取按钮类型标签样式
+const getButtonTypeTag = (typeCode: string | undefined) => {
+  const tagMap: Record<string, string> = {
+    'ButtonType_AddButton': 'success',
+    'ButtonType_EditButton': 'primary',
+    'ButtonType_ViewButton': 'info',
+    'ButtonType_DeleteButton': 'danger',
+    'ButtonType_SoftDeleteButton': 'warning',
+    'ButtonType_ExportButton': 'warning',
+    'ButtonType_BatchEditButton': 'primary',
+    'ButtonType_OperationButton': 'default',
+    'ButtonType_CustomDialog': 'success'
+  }
+  return tagMap[typeCode || ''] || 'info'
+}
+
+// 生成按钮SQL语句
+const generateButtonSql = (button: any) => {
+  // 优先使用配置的表名，否则从SQL中提取
+  let tableName = menuForm.tableName
+  if (!tableName) {
+    tableName = extractTableName(menuForm.sqlText)
+  }
+
+  // 从列配置中查找主键字段
+  const primaryKeyColumn = columnList.value.find(col => col.isPrimaryKey === true)
+  const primaryKeyField = primaryKeyColumn?.field || 'id' // 默认为 id
+
+  // 根据按钮类型获取需要包含的字段
+  let formColumns: any[] = []
+
+  switch (button.typeCode) {
+    case 'ButtonType_AddButton':
+      // 新增: 只包含 showInAdd = true 的字段（包括只读字段）
+      formColumns = columnList.value.filter(col => {
+        const hasField = col.field && col.field.trim() !== ''
+        const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+        const showInAdd = col.showInAdd === true // 必须明确勾选
+        return hasField && notPrimaryKey && showInAdd
+      })
+      break
+
+    case 'ButtonType_EditButton':
+      // 编辑: 只包含 showInEdit = true 的字段(包括只读)
+      formColumns = columnList.value.filter(col => {
+        const hasField = col.field && col.field.trim() !== ''
+        const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+        const showInEdit = col.showInEdit === true // 必须明确勾选
+        return hasField && notPrimaryKey && showInEdit
+      })
+      break
+
+    default:
+      // 其他操作包含所有非主键字段
+      formColumns = columnList.value.filter(col =>
+        col.field &&
+        col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+      )
+  }
+
+  const columnNames = formColumns.map(col => col.field)
+
+  switch (button.typeCode) {
+    case 'ButtonType_AddButton':
+      // 新增SQL
+      if (!primaryKeyColumn) {
+        // 没有配置主键，提示错误
+        return `-- ❌ 新增${menuForm.pageName}
+-- ⚠️ 错误：未在列配置中勾选主键字段！
+--
+-- 请先在"列配置"中找到主键字段（如 id、t_id 等），
+-- 在"列表属性"中勾选"主键"复选框，然后重新生成按钮SQL。
+--
+-- 为什么需要主键？
+-- 主键字段用于自动生成雪花ID，确保数据的唯一性。`
+      }
+
+      if (columnNames.length === 0) {
+        // 如果没有配置字段，返回默认SQL模板
+        return `-- 新增${menuForm.pageName}
+-- 提示: 请在列配置中勾选"新增"字段，将自动生成对应的SQL
+INSERT INTO ${tableName} (${primaryKeyField}, 字段1, 字段2, 字段3)
+VALUES (#{${primaryKeyField}}, #{字段1}, #{字段2}, #{字段3});`
+      }
+      return `-- 新增${menuForm.pageName}
+INSERT INTO ${tableName} (${primaryKeyField}, ${columnNames.join(', ')})
+VALUES (#{${primaryKeyField}}, ${columnNames.map(col => `#{${col}}`).join(', ')});`
+
+    case 'ButtonType_EditButton':
+      // 编辑SQL
+      if (!primaryKeyColumn) {
+        // 没有配置主键，提示错误
+        return `-- ❌ 更新${menuForm.pageName}
+-- ⚠️ 错误：未在列配置中勾选主键字段！
+--
+-- 请先在"列配置"中找到主键字段（如 id、t_id 等），
+-- 在"列表属性"中勾选"主键"复选框，然后重新生成按钮SQL。`
+      }
+
+      if (columnNames.length === 0) {
+        // 如果没有配置字段，返回默认SQL模板
+        return `-- 更新${menuForm.pageName}
+-- 提示: 请在列配置中勾选"编辑"字段，将自动生成对应的SQL
+UPDATE ${tableName}
+SET 字段1 = #{字段1}, 字段2 = #{字段2}
+WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+      }
+      return `-- 更新${menuForm.pageName}
+UPDATE ${tableName}
+SET ${columnNames.map(col => `${col} = #{${col}}`).join(',\n    ')}
+WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+
+    case 'ButtonType_DeleteButton':
+      // 删除SQL
+      if (!primaryKeyColumn) {
+        return `-- ❌ 删除${menuForm.pageName}
+-- ⚠️ 错误：未在列配置中勾选主键字段！
+--
+-- 请先在"列配置"中找到主键字段并勾选"主键"复选框。`
+      }
+      return `-- 删除${menuForm.pageName}
+DELETE FROM ${tableName}
+WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+
+    case 'ButtonType_ViewButton':
+      // 查看详情SQL
+      if (!primaryKeyColumn) {
+        return `-- ❌ 查看${menuForm.pageName}详情
+-- ⚠️ 错误：未在列配置中勾选主键字段！`
+      }
+      return `-- 查看${menuForm.pageName}详情
+SELECT *
+FROM ${tableName}
+WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+
+    case 'ButtonType_ExportButton':
+      // 导出SQL
+      return `-- 导出${menuForm.pageName}数据
+SELECT *
+FROM ${tableName}
+WHERE deleted = 0
+ORDER BY ${primaryKeyField} DESC;`
+
+    default:
+      return `-- ${button.buttonCode || '自定义操作'}的自定义SQL语句
+-- 请根据实际需求编写`
+  }
+}
+
+// 从SQL中提取表名
+const extractTableName = (sql: string) => {
+  if (!sql) return 'table_name'
+  const match = sql.match(/FROM\s+([^\s,]+)/i)
+  return match ? match[1] : 'table_name'
+}
+
+// 检查按钮是否已配置
+const hasButtonConfig = (button: any) => {
+  // 检查是否配置了SQL
+  if (button.sqlText && button.sqlText.trim()) {
+    return true
+  }
+  // 检查是否配置了API
+  if (button.apiUrl && button.apiUrl.trim()) {
+    return true
+  }
+  // 检查是否配置了页面（组件或URL）
+  if (button.pageType && button.pageType.trim() && button.pageValue && button.pageValue.trim()) {
+    return true
+  }
+  // 兼容旧的url字段（存储SQL）
+  if (button.url && button.url.trim() && !button.url.includes('字段1')) {
+    return true
+  }
+  return false
+}
+
+// 打开按钮配置对话框
+const openButtonConfigDialog = (button: any) => {
+  currentButtonConfig.value = button
+  currentDetailTableIndex.value = -1 // 标记为主表按钮
+
+  // 检查按钮已配置的内容类型
+  if (button.apiUrl && button.apiUrl.trim()) {
+    // 已配置API
+    buttonConfigType.value = 'api'
+    editableButtonApiUrl.value = button.apiUrl || ''
+    editableButtonApiMethod.value = button.apiMethod || 'POST'
+    editableButtonApiParams.value = button.apiParams || ''
+    editableButtonSql.value = ''
+  } else if (button.pageType && button.pageType.trim() && button.pageValue && button.pageValue.trim()) {
+    // 已配置页面（组件或URL）
+    buttonConfigType.value = 'page'
+    editableButtonSql.value = ''
+    editableButtonApiUrl.value = ''
+    editableButtonApiMethod.value = 'POST'
+    editableButtonApiParams.value = ''
+  } else {
+    // 配置SQL（默认或已有SQL）
+    buttonConfigType.value = 'sql'
+    const existingSql = button.sqlText || (button.url && !button.url.includes('字段1') ? button.url : '')
+    editableButtonSql.value = existingSql || generateButtonSql(button)
+    editableButtonApiUrl.value = ''
+    editableButtonApiMethod.value = 'POST'
+    editableButtonApiParams.value = ''
+  }
+
+  buttonConfigDialogVisible.value = true
+}
+
+// 清空按钮配置
+const clearButtonConfig = () => {
+  if (!currentButtonConfig.value) return
+
+  const button = currentButtonConfig.value
+  // 清空所有配置字段，但保留字段结构
+  button.id = button.id || undefined
+  button.buttonCode = button.buttonCode || ''
+  button.buttonName = button.buttonName || ''
+  button.icon = button.icon || ''
+  button.typeCode = button.typeCode || ''
+  button.menuPositionCode = button.menuPositionCode || undefined
+  button.sortNumber = button.sortNumber || 0
+  button.pageType = ''
+  button.pageValue = ''
+  button.sqlText = ''
+  button.apiUrl = ''
+  button.apiMethod = ''
+  button.apiParams = ''
+
+  editableButtonSql.value = generateButtonSql(button)
+  editableButtonApiUrl.value = ''
+  editableButtonApiMethod.value = 'POST'
+  editableButtonApiParams.value = ''
+
+  ElMessage.success('配置已清空')
+}
+
+// 复制按钮SQL
+const copyButtonSql = async () => {
+  if (!editableButtonSql.value) return
+
+  try {
+    await navigator.clipboard.writeText(editableButtonSql.value)
+    ElMessage.success('SQL已复制到剪贴板')
+  } catch {
+    ElMessage.error('复制失败,请手动复制')
+  }
+}
+
+// 保存按钮配置
+const saveButtonConfig = async () => {
+  if (!currentButtonConfig.value) {
+    ElMessage.error('未找到对应的按钮')
+    return
+  }
+
+  const button = currentButtonConfig.value
+
+  try {
+    if (buttonConfigType.value === 'sql') {
+      // 保存SQL配置
+      if (!editableButtonSql.value) {
+        ElMessage.error('请输入SQL语句')
+        return
+      }
+      button.sqlText = editableButtonSql.value
+      // SQL配置时，清空页面和API相关参数
+      button.pageType = ''
+      button.pageValue = ''
+      button.apiUrl = ''
+      button.apiMethod = ''
+      button.apiParams = ''
+      ElMessage.success('SQL配置已保存')
+    } else if (buttonConfigType.value === 'api') {
+      // 保存API配置
+      if (!editableButtonApiUrl.value || !editableButtonApiUrl.value.trim()) {
+        ElMessage.error('请输入API地址')
+        return
+      }
+      button.apiUrl = editableButtonApiUrl.value.trim()
+      button.apiMethod = editableButtonApiMethod.value
+      button.apiParams = editableButtonApiParams.value
+      // API配置时，清空页面和SQL相关参数
+      button.pageType = ''
+      button.pageValue = ''
+      button.sqlText = ''
+      ElMessage.success('API配置已保存')
+    } else {
+      // 页面配置
+      // 页面配置时，清空SQL和API相关参数
+      button.sqlText = ''
+      button.apiUrl = ''
+      button.apiMethod = ''
+      button.apiParams = ''
+      ElMessage.success('页面配置已保存')
+    }
+
+    // 确保所有字段都存在（即使为空）
+    button.id = button.id || undefined
+    button.buttonCode = button.buttonCode || ''
+    button.buttonName = button.buttonName || ''
+    button.icon = button.icon || ''
+    button.typeCode = button.typeCode || ''
+    button.menuPositionCode = button.menuPositionCode || undefined
+    button.sortNumber = button.sortNumber || 0
+    button.pageType = button.pageType || ''
+    button.pageValue = button.pageValue || ''
+    button.sqlText = button.sqlText || ''
+    button.apiUrl = button.apiUrl || ''
+    button.apiMethod = button.apiMethod || ''
+    button.apiParams = button.apiParams || ''
+
+    buttonConfigDialogVisible.value = false
+  } catch (error) {
+    ElMessage.error('保存失败')
+  }
+}
+
+// ==================== 导入导出相关方法 ====================
+
+/**
+ * 导出菜单配置
+ */
+const handleExportConfig = async () => {
+  if (!menuForm.id) {
+    ElMessage.warning('请先选择要导出的菜单')
+    return
+  }
+
+  try {
+    // 响应拦截器已经提取了data，所以直接获取返回值
+    const exportData = await menuApi.exportMenuConfig(menuForm.id)
+
+    // 格式化JSON
+    const jsonStr = JSON.stringify(exportData, null, 2)
+
+    // 创建Blob并下载
+    const blob = new Blob([jsonStr], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+
+    // 文件名：菜单名_配置_时间戳.json
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '').slice(0, -5)
+    link.download = `${menuForm.pageName}_配置_${timestamp}.json`
+
+    link.click()
+    URL.revokeObjectURL(url)
+
+    ElMessage.success('配置导出成功')
+  } catch (error: any) {
+    ElMessage.error('导出失败: ' + (error.message || error))
+  }
+}
+
+/**
+ * 导入配置（新建模式）
+ */
+const handleImportConfig = () => {
+  fileInputRef.value?.click()
+}
+
+/**
+ * 导入覆盖（编辑模式）
+ */
+const handleImportOverwrite = () => {
+  if (!menuForm.id) {
+    ElMessage.warning('请先选择要覆盖的菜单')
+    return
+  }
+  fileInputRef.value?.click()
+}
+
+/**
+ * 文件选择处理
+ */
+const handleFileChange = async (event: Event) => {
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0]
+
+  if (!file) return
+
+  // 验证文件类型
+  if (!file.name.endsWith('.json')) {
+    ElMessage.error('请选择JSON文件')
+    return
+  }
+
+  // 验证文件大小（1MB限制）
+  if (file.size > 1024 * 1024) {
+    ElMessage.error('文件大小不能超过1MB')
+    return
+  }
+
+  try {
+    // 读取并解析文件
+    const text = await file.text()
+    const config: MenuExportData = JSON.parse(text)
+
+    // 验证版本
+    if (!config.version || !config.menu) {
+      ElMessage.error('无效的配置文件格式')
+      return
+    }
+
+    // 根据当前状态判断导入模式
+    if (menuForm.id) {
+      // 编辑模式 - 显示差异预览
+      await showImportPreview(config)
+    } else {
+      // 新建模式 - 直接导入
+      await performImport(config, 'create')
+    }
+  } catch (error: any) {
+    ElMessage.error('解析文件失败: ' + (error.message || error))
+  }
+
+  // 清空input，允许重复选择同一文件
+  target.value = ''
+}
+
+/**
+ * 显示导入差异预览
+ */
+const showImportPreview = async (config: MenuExportData) => {
+  try {
+    // 调用后端API进行差异计算（响应拦截器已提取data）
+    const importResponse = await menuApi.importMenuConfig({
+      mode: 'overwrite',
+      menuId: menuForm.id!,
+      config
+    }) as any
+
+    // 保存配置供确认使用
+    pendingImportConfig.value = config
+
+    // 检查是否有差异（diffs是对象，需要判断是否有key）
+    const hasDiffs = importResponse.diffs && Object.keys(importResponse.diffs).length > 0
+
+    if (hasDiffs) {
+      // 有差异，显示差异预览
+      diffList.value = Object.values(importResponse.diffs)
+    } else {
+      // 无差异，显示空列表
+      diffList.value = []
+    }
+
+    // 无论如何都显示对话框，让用户确认是否导入
+    diffDialogVisible.value = true
+  } catch (error: any) {
+    ElMessage.error('预览失败: ' + (error.message || error))
+  }
+}
+
+/**
+ * 确认覆盖
+ */
+const confirmOverwrite = async () => {
+  if (!pendingImportConfig.value) return
+
+  try {
+    await menuApi.importMenuConfig({
+      mode: 'overwrite',
+      menuId: menuForm.id!,
+      config: pendingImportConfig.value
+    })
+
+    ElMessage.success('配置导入成功')
+
+    // 关闭对话框
+    diffDialogVisible.value = false
+    pendingImportConfig.value = null
+
+    // 刷新菜单树
+    await getMenuTree()
+
+    // 从菜单树中找到当前菜单并重新加载详情
+    const currentMenu = findMenuInTree(menuTreeData.value, menuForm.id!)
+    if (currentMenu) {
+      handleNodeClick(currentMenu)
+    }
+  } catch (error: any) {
+    ElMessage.error('导入失败: ' + (error.message || error))
+  }
+}
+
+/**
+ * 在菜单树中查找指定ID的菜单
+ */
+const findMenuInTree = (menuList: Menu[], menuId: string): Menu | null => {
+  for (const menu of menuList) {
+    if (menu.id === menuId) {
+      return menu
+    }
+    if (menu.children && menu.children.length > 0) {
+      const found = findMenuInTree(menu.children, menuId)
+      if (found) return found
+    }
+  }
+  return null
+}
+
+/**
+ * 执行导入（新建模式）
+ */
+const performImport = async (config: MenuExportData, mode: 'create' | 'overwrite') => {
+  try {
+    const parentId = menuForm.parentId || undefined
+
+    const importResponse = await menuApi.importMenuConfig({
+      mode,
+      parentId,
+      config
+    }) as any
+
+    ElMessage.success('配置导入成功')
+
+    // 刷新菜单树并选中新菜单
+    await getMenuTree()
+
+    // 从菜单树中找到新导入的菜单
+    const newMenu = findMenuInTree(menuTreeData.value, importResponse.menuId)
+    if (newMenu) {
+      handleNodeClick(newMenu)
+    }
+  } catch (error: any) {
+    ElMessage.error('导入失败: ' + (error.message || error))
+  }
+}
+
+onMounted(() => {
+  getMenuTree()
+})
+</script>
+
+<style scoped lang="scss">
+.menu-management-container {
+  padding: 20px;
+  height: calc(100vh - 120px);
+
+  .tree-card, .config-card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+
+    :deep(.el-card__body) {
+      flex: 1;
+      overflow: auto;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+  }
+
+  .config-skeleton {
+    padding: 20px;
+    animation: fadeIn 0.3s ease-in-out;
+  }
+
+  .config-content {
+    > div:not(.config-skeleton) {
+      animation: fadeIn 0.3s ease-in-out;
+    }
+  }
+
+  .tree-card {
+    :deep(.el-tree) {
+      max-height: 100%;
+      overflow: auto;
+    }
+  }
+
+  .custom-tree-node {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding-right: 8px;
+    position: relative;
+    height: 32px; // 固定高度确保对齐
+
+    .el-icon {
+      margin-right: 6px;
+      flex-shrink: 0;
+      line-height: 1;
+    }
+
+    .node-label {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding-right: 30px; // 为更多按钮留出空间
+      line-height: 32px; // 与容器高度一致
+      min-width: 0; // 确保flex正常工作
+    }
+
+    .node-more-btn {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%); // 垂直居中
+      opacity: 0;
+      transition: opacity 0.2s;
+      cursor: pointer;
+      padding: 4px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+
+      &:hover {
+        background-color: var(--el-fill-color-light);
+      }
+
+      &.show {
+        opacity: 1;
+      }
+    }
+
+    .node-actions {
+      display: none;
+    }
+
+    &:hover .node-more-btn {
+      opacity: 1;
+    }
+  }
+
+  // 右键菜单样式
+  .tree-context-menu {
+    position: fixed;
+    background: #fff;
+    border: 1px solid var(--el-border-color);
+    border-radius: 4px;
+    box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+    padding: 4px 0;
+    z-index: 9999;
+    min-width: 120px;
+
+    .context-menu-item {
+      padding: 8px 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      color: var(--el-text-color-regular);
+
+      &:hover {
+        background-color: var(--el-fill-color-light);
+        color: var(--el-color-primary);
+      }
+
+      .context-menu-icon {
+        display: flex;
+        align-items: center;
+      }
+    }
+  }
+
+  .config-content {
+    .menu-form {
+      margin-bottom: 20px;
+    }
+
+    .config-tabs {
+      :deep(.el-tabs__header) {
+        margin-bottom: 20px;
+      }
+
+      :deep(.el-tabs__nav-wrap::after) {
+        height: 1px;
+      }
+
+      :deep(.el-tabs__item) {
+        font-weight: 500;
+      }
+
+      :deep(.el-tabs__active-bar) {
+        height: 3px;
+      }
+    }
+
+    .sql-actions {
+      margin-top: 8px;
+      display: flex;
+      gap: 16px;
+    }
+
+    .column-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+
+      .column-count {
+        font-size: 13px;
+        color: #909399;
+      }
+    }
+
+    .column-table {
+      :deep(.el-input__inner),
+      :deep(.el-select .el-input__inner) {
+        height: 28px;
+      }
+
+      :deep(.el-checkbox) {
+        margin-right: 8px;
+      }
+
+      :deep(.el-checkbox:last-of-type) {
+        margin-right: 0;
+      }
+    }
+
+    .button-table {
+      margin-top: 12px;
+
+      :deep(.el-input__inner),
+      :deep(.el-select .el-input__inner) {
+        height: 28px;
+      }
+    }
+
+    // 操作按钮组样式优化
+    :deep(.operation-buttons) {
+      .el-button {
+        padding: 0 4px !important;
+        margin: 0 !important;
+      }
+
+      .el-button + .el-button {
+        margin-left: 2px !important;
+      }
+    }
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// 按钮编码重复标红样式
+:deep(.button-code-duplicate) {
+  .el-input__wrapper {
+    box-shadow: 0 0 0 1px #f56c6c inset !important;
+  }
+
+  .el-input__inner {
+    color: #f56c6c;
+  }
+}
+
+// 差异预览样式
+.diff-changed {
+  color: #909399;
+}
+
+.diff-new-value {
+  color: #409eff;
+  font-weight: 500;
+}
+</style>

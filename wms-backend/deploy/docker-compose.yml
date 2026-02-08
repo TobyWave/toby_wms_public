@@ -1,0 +1,65 @@
+version: '3.8'
+
+services:
+  wms-backend:
+    image: toby-wms:latest
+    container_name: wms-backend
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_PROFILE=prod
+      - JAVA_OPTS=-Xms512m -Xmx1024m
+      - DB_HOST=mysql
+      - DB_PORT=3306
+      - DB_NAME=toby_wms
+      - DB_USERNAME=root
+      - DB_PASSWORD=${DB_PASSWORD}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - JWT_SECRET=${JWT_SECRET}
+    volumes:
+      - ./config:/opt/wms/config:ro
+      - ./logs:/opt/wms/logs
+    depends_on:
+      - mysql
+      - redis
+    networks:
+      - wms-network
+
+  mysql:
+    image: mysql:8.0
+    container_name: wms-mysql
+    restart: unless-stopped
+    environment:
+      - MYSQL_ROOT_PASSWORD=${DB_PASSWORD}
+      - MYSQL_DATABASE=toby_wms
+      - TZ=Asia/Shanghai
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - wms-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: wms-redis
+    restart: unless-stopped
+    command: redis-server --requirepass ${REDIS_PASSWORD}
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - wms-network
+
+volumes:
+  mysql-data:
+  redis-data:
+
+networks:
+  wms-network:
+    driver: bridge
