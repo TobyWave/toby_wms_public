@@ -349,10 +349,12 @@ const handleCommand = async (command: string) => {
   .sidebar {
     background-color: #304156;
     transition: width 0.3s;
-    overflow: hidden;
+    display: flex;
+    flex-direction: column;
     .logo {
       height: 60px;
       line-height: 60px;
+      flex-shrink: 0;
       text-align: center;
       font-size: 20px;
       font-weight: bold;
@@ -364,6 +366,31 @@ const handleCommand = async (command: string) => {
     .sidebar-menu {
       border-right: none;
       background-color: #304156;
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+
+      // 自定义滚动条样式（Webkit 浏览器）
+      &::-webkit-scrollbar {
+        width: 6px;
+      }
+
+      &::-webkit-scrollbar-track {
+        background: #1f2d3d;
+      }
+
+      &::-webkit-scrollbar-thumb {
+        background: #4a5d75;
+        border-radius: 3px;
+
+        &:hover {
+          background: #5a6d85;
+        }
+      }
+
+      // Firefox 滚动条
+      scrollbar-width: thin;
+      scrollbar-color: #4a5d75 #1f2d3d;
 
       // 根级菜单
       :deep(.el-menu-item), :deep(.el-sub-menu__title) {
