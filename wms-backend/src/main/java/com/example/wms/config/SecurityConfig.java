@@ -51,6 +51,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
                         .requestMatchers("/api/public/**").permitAll()
+                        // 上传文件静态资源放行
+                        .requestMatchers("/uploads/**").permitAll()
                         // WebSocket 端点放行（认证在 WebSocket 拦截器中处理）
                         .requestMatchers("/ws/**").permitAll()
                         // Knife4j 文档路径放行

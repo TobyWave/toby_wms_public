@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules, UploadUserFile, UploadProps } from 'element-plus'
 import { useUserStore } from '@/store/modules/user'
 import { authApi, type ProfileUpdateParams } from '@/modules/auth/api/auth'
+import { uploadAvatar } from '@/api/upload'
 
 const userStore = useUserStore()
 const profileFormRef = ref<FormInstance>()
@@ -16,6 +17,10 @@ const profileForm = reactive<ProfileUpdateParams>({
 })
 
 const fileList = ref<UploadUserFile[]>([])
+
+// 上传相关状态
+const uploading = ref(false)
+const uploadProgress = ref(0)
 
 const profileFormRules: FormRules = {
   nickname: [
@@ -68,10 +73,62 @@ const handleSave = async () => {
 }
 
 // 头像上传
-const handleAvatarChange: UploadProps['onChange'] = (uploadFile, uploadFiles) => {
-  fileList.value = uploadFiles
-  if (uploadFile.url) {
-    profileForm.avatar = uploadFile.url
+const handleAvatarChange: UploadProps['onChange'] = async (uploadFile) => {
+  if (!uploadFile.raw) return
+
+  // 验证文件类型
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+  if (!allowedTypes.includes(uploadFile.raw.type)) {
+    ElMessage.error('只支持 JPG、PNG、GIF、WEBP 格式的图片')
+    return
+  }
+
+  // 验证文件大小（5MB）
+  const maxSize = 5 * 1024 * 1024
+  if (uploadFile.raw.size > maxSize) {
+    ElMessage.error('图片大小不能超过 5MB')
+    return
+  }
+
+  // 本地预览
+  profileForm.avatar = URL.createObjectURL(uploadFile.raw)
+  fileList.value = [uploadFile]
+
+  // 自动上传到服务器
+  uploading.value = true
+  uploadProgress.value = 0
+
+  try {
+    const avatarUrl = await uploadAvatar(uploadFile.raw, (percent) => {
+      uploadProgress.value = percent
+    })
+
+    // 上传成功，更新表单中的URL
+    profileForm.avatar = avatarUrl
+
+    // 保存到后端
+    const userInfo = await authApi.updateProfile({ avatar: avatarUrl })
+
+    // 更新store中的用户信息
+    userStore.setUserInfo(userInfo)
+
+    ElMessage.success('头像上传成功')
+  } catch (error: any) {
+    ElMessage.error(error.message || '头像上传失败')
+    // 上传失败，恢复原头像
+    const userInfo = await authApi.getUserInfo()
+    profileForm.avatar = userInfo.avatar || ''
+    if (userInfo.avatar) {
+      fileList.value = [{
+        name: 'avatar',
+        url: userInfo.avatar
+      }]
+    } else {
+      fileList.value = []
+    }
+  } finally {
+    uploading.value = false
+    uploadProgress.value = 0
   }
 }
 
@@ -97,12 +154,18 @@ onMounted(() => {
             :show-file-list="false"
             :auto-upload="false"
             :on-change="handleAvatarChange"
+            :disabled="uploading"
           >
-            <el-avatar v-if="profileForm.avatar" :size="120" :src="profileForm.avatar" />
+            <div v-if="uploading" class="avatar-uploading">
+              <el-progress type="circle" :percentage="uploadProgress" :width="120" />
+            </div>
+            <el-avatar v-else-if="profileForm.avatar" :size="120" :src="profileForm.avatar" />
             <el-avatar v-else :size="120">
               <el-icon :size="60"><UserFilled /></el-icon>
             </el-avatar>
-            <div class="avatar-tip">点击上传头像</div>
+            <div class="avatar-tip">
+              {{ uploading ? `上传中 ${uploadProgress}%` : '点击上传头像' }}
+            </div>
           </el-upload>
         </div>
 
@@ -160,6 +223,14 @@ onMounted(() => {
 
       .avatar-uploader {
         cursor: pointer;
+
+        .avatar-uploading {
+          width: 120px;
+          height: 120px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
 
         .avatar-tip {
           margin-top: 10px;

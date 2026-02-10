@@ -5,6 +5,12 @@ spring:
   application:
     name: wms-backend
 
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 10MB
+      max-request-size: 10MB
+
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://203.0.113.123:3306/toby_wms?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
@@ -101,3 +107,11 @@ export:
   async-batch-size: 5000
   # 导出文件保留天数
   file-retention-days: 7
+
+# 文件上传配置
+file:
+  upload:
+    upload-dir: ./uploads
+    allowed-formats: jpg,jpeg,png,gif,webp
+    max-file-size: 5242880  # 5MB in bytes
+    url-prefix: /uploads
