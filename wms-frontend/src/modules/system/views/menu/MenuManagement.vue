@@ -2466,6 +2466,13 @@ const generateDetailColumns = async (tableIndex: number) => {
     return
   }
 
+  // 检查SQL语句是否以分号结尾（包括中文分号和英文分号）
+  const trimmedSql = table.sqlText.trim()
+  if (trimmedSql.endsWith(';') || trimmedSql.endsWith('；')) {
+    ElMessage.warning('SQL语句不能以分号(; 或 ；)结尾，请删除末尾的分号后再生成配置')
+    return
+  }
+
   try {
     const res = await menuApi.generateColumnsFromSql(table.sqlText)
 
@@ -3019,6 +3026,13 @@ const removeTab = (targetName: string) => {
 const generateColumnsFromSql = async () => {
   if (!menuForm.sqlText) {
     ElMessage.warning('请先输入SQL查询语句')
+    return
+  }
+
+  // 检查SQL语句是否以分号结尾（包括中文分号和英文分号）
+  const trimmedSql = menuForm.sqlText.trim()
+  if (trimmedSql.endsWith(';') || trimmedSql.endsWith('；')) {
+    ElMessage.warning('SQL语句不能以分号(; 或 ；)结尾，请删除末尾的分号后再生成配置')
     return
   }
 
