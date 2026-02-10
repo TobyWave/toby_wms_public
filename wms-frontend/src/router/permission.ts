@@ -28,6 +28,10 @@ router.beforeEach(async (to, _from, next) => {
       if (!userStore.menusList || userStore.menusList.length === 0) {
         try {
           await userStore.getMenus()
+          // 异步预加载菜单配置，不阻塞路由
+          userStore.preloadMenuConfigsAsync?.().catch(err => {
+            console.warn('菜单配置预加载失败:', err)
+          })
         } catch (error) {
           ElMessage.error('获取菜单信息失败，请重新登录')
           await userStore.logout()
@@ -66,7 +70,7 @@ router.beforeEach(async (to, _from, next) => {
 // 检查是否有菜单权限（统一处理所有菜单）
 function hasMenuPermission(menus: any[], path: string): boolean {
   // Dashboard 和 profile 是特殊路由，总是有权限
-  if (path === '/dashboard' || path === '/profile' || path === '/system/user' || path === '/system/role' || path === '/system/menu') {
+  if (path === '/dashboard' || path === '/profile' || path === '/system/user' || path === '/system/role' || path === '/system/menu' || path === '/system/dict' || path === '/system/export-tasks' || path === '/notifications'|| path === '/notifications/manage') {
     return true
   }
 

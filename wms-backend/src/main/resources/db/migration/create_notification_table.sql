@@ -1,0 +1,28 @@
+-- 系统通知表
+CREATE TABLE `sys_notification` (
+    `id` BIGINT NOT NULL COMMENT '通知ID',
+    `user_id` BIGINT NOT NULL COMMENT '用户ID',
+    `type` VARCHAR(20) NOT NULL COMMENT '通知类型: system-系统通知, task-任务通知, warning-警告通知, error-错误通知, success-成功通知, info-信息通知',
+    `title` VARCHAR(500) NOT NULL COMMENT '通知标题',
+    `title_params` JSON COMMENT '标题参数（用于i18n模板替换）',
+    `content` TEXT NOT NULL COMMENT '通知内容',
+    `content_params` JSON COMMENT '内容参数（用于i18n模板替换）',
+    `link` VARCHAR(500) COMMENT '跳转链接/路由',
+    `link_text` VARCHAR(200) COMMENT '链接文本（i18n key）',
+    `is_read` TINYINT DEFAULT 0 COMMENT '是否已读: 0-未读, 1-已读',
+    `priority` VARCHAR(20) DEFAULT 'normal' COMMENT '优先级: low-低, normal-普通, high-高, urgent-紧急',
+    `category` VARCHAR(20) DEFAULT 'informational' COMMENT '分类: actionable-可操作, informational-信息性',
+    `data` JSON COMMENT '额外数据（JSON格式）',
+    `read_time` DATETIME COMMENT '阅读时间',
+    `deleted` TINYINT DEFAULT 0 COMMENT '删除标识: 0-正常, 1-已删除',
+    `created_by` VARCHAR(50) COMMENT '创建人',
+    `created_time` DATETIME NOT NULL COMMENT '创建时间',
+    `updated_by` VARCHAR(50) COMMENT '更新人',
+    `updated_time` DATETIME COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    INDEX `idx_user_read` (`user_id`, `is_read`),
+    INDEX `idx_user_created` (`user_id`, `created_time` DESC),
+    INDEX `idx_type` (`type`),
+    INDEX `idx_priority` (`priority`),
+    INDEX `idx_created_time` (`created_time` DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统通知表';

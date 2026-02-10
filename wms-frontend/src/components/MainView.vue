@@ -22,7 +22,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, defineAsyncComponent, markRaw } from 'vue'
+import { ref, computed, defineAsyncComponent, markRaw, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/store/modules/user'
 import { useLocaleStore } from '@/store/modules/locale'
@@ -60,6 +60,8 @@ const IframeViewer = markRaw(defineAsyncComponent(() => import('@/views/system/I
 const moduleGlobs: Record<string, () => Record<string, () => Promise<any>>> = {
   // system 模块 - 系统管理相关页面
   system: () => import.meta.glob('@/modules/system/**/*.vue', { eager: false }),
+  // notification 模块 - 通知管理相关页面
+  notification: () => import.meta.glob('@/modules/notification/**/*.vue', { eager: false }),
   // warehouse 模块 - 仓储管理相关页面（示例）
   // warehouse: () => import.meta.glob('@/modules/warehouse/**/*.vue', { eager: false }),
 }
@@ -138,6 +140,14 @@ const getComponentByPath = (path: string, menu?: any) => {
   // 首页和个人信息页面
   if (path === '/dashboard' || path === 'dashboard') return DashboardView
   if (path === '/profile' || path === 'profile') return ProfileView
+
+  // 通知管理页面 - 静态路由组件
+  if (path === '/notifications' || path === 'notifications') {
+    return markRaw(defineAsyncComponent(() => import('@/modules/notification/views/NotificationsView.vue')))
+  }
+  if (path === '/notifications/manage' || path === 'notifications/manage') {
+    return markRaw(defineAsyncComponent(() => import('@/modules/notification/views/NotificationManagement.vue')))
+  }
 
   // 外部链接或iframe使用 IframeViewer
   if (menu?.linkType === 'external' || menu?.linkType === 'iframe') {
@@ -279,6 +289,29 @@ const handleTabRemove = (targetName: string) => {
 // 处理标签页点击
 const handleTabClick = (tab: any) => {
   activeTab.value = tab.paneName
+}
+
+// 监听打开菜单标签页事件
+onMounted(() => {
+  window.addEventListener('open-menu-tab', handleOpenMenuTab as EventListener)
+})
+
+// 移除事件监听器
+onUnmounted(() => {
+  window.removeEventListener('open-menu-tab', handleOpenMenuTab as EventListener)
+})
+
+// 处理打开菜单标签页
+const handleOpenMenuTab = (event: Event) => {
+  const customEvent = event as CustomEvent<{ menuId: number; link: string }>
+  const { menuId, link } = customEvent.detail
+
+  // 根据 menuId 从菜单列表中查找菜单
+  const menu = findMenuById(userStore.menusList || [], String(menuId))
+  if (menu) {
+    addTab(String(menuId), menu.pageName, menu.url || link)
+    activeTab.value = String(menuId)
+  }
 }
 
 defineExpose({

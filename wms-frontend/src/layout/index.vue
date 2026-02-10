@@ -61,6 +61,9 @@
             </el-badge>
           </el-tooltip>
 
+          <!-- 通知中心 -->
+          <NotificationCenter />
+
           <!-- 语言切换 -->
           <LanguageSwitcher />
 
@@ -105,6 +108,7 @@ import { useLocaleStore } from '@/store/modules/locale'
 import MainView from '@/components/MainView.vue'
 import SidebarMenuItem from './SidebarMenuItem.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
+import NotificationCenter from '@/components/NotificationCenter.vue'
 import PasswordDialog from '@/components/PasswordDialog.vue'
 import ExportTasksDialog from '@/components/ExportTasksDialog.vue'
 import { ElMessageBox } from 'element-plus'

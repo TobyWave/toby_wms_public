@@ -9,6 +9,10 @@ export default defineConfig({
       '@': resolve(__dirname, 'src')
     }
   },
+  define: {
+    // 为 sockjs-client 提供 global polyfill
+    global: 'globalThis'
+  },
   server: {
     port: 9001,
     open: true,

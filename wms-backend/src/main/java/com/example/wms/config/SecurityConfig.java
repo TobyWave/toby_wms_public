@@ -51,6 +51,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
                         .requestMatchers("/api/public/**").permitAll()
+                        // WebSocket 端点放行（认证在 WebSocket 拦截器中处理）
+                        .requestMatchers("/ws/**").permitAll()
                         // Knife4j 文档路径放行
                         .requestMatchers("/doc.html").permitAll()
                         .requestMatchers("/swagger-ui/**").permitAll()

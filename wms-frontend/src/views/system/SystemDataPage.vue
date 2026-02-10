@@ -1127,13 +1127,8 @@ const getPageConfig = async () => {
       return
     }
 
-    // 优先从缓存读取配置
-    let config = userStore.getMenuConfig(menuId)
-
-    // 如果缓存中没有，再从API获取
-    if (!config) {
-      config = await menuApi.getMenuConfig(menuId)
-    }
+    // 从store获取配置（自动处理缓存和按需加载）
+    const config = await userStore.getMenuConfig(menuId)
 
     menuConfig.value = config as any
 

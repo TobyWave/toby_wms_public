@@ -14,6 +14,11 @@ export const useUserStore = defineStore('user', () => {
   const menuConfigs = ref<Record<string, any>>({}) // 菜单配置缓存
   const buttonIds = ref<string[]>([]) // 用户有权限的按钮ID列表
 
+  // 预加载Promise缓存，防止重复预加载
+  let preloadPromise: Promise<void> | null = null
+  // 单个菜单配置加载Promise缓存，防止并发重复请求
+  const menuConfigPromises: Record<string, Promise<any>> = {}
+
   const isLogin = computed(() => !!token.value)
   const avatar = computed(() => userInfo.value?.avatar || '')
   const username = computed(() => userInfo.value?.username || '')
@@ -31,7 +36,13 @@ export const useUserStore = defineStore('user', () => {
     localStorage.setItem('token', response.token)
     localStorage.setItem('userInfo', JSON.stringify(response.userInfo))
 
+    // 获取菜单树（必须等待，否则无法显示菜单）
     await getMenus()
+
+    // 异步预加载菜单配置（不阻塞登录流程）
+    preloadMenuConfigsAsync().catch(err => {
+      console.warn('菜单配置预加载失败，将在使用时按需加载:', err)
+    })
 
     return response
   }
@@ -47,6 +58,11 @@ export const useUserStore = defineStore('user', () => {
       permissions.value = []
       menuConfigs.value = {} // 清除菜单配置缓存
       buttonIds.value = []
+      // 清理Promise缓存
+      preloadPromise = null
+      Object.keys(menuConfigPromises).forEach(key => {
+        delete menuConfigPromises[key]
+      })
       localStorage.removeItem('token')
       localStorage.removeItem('userInfo')
       localStorage.removeItem('buttonIds')
@@ -67,8 +83,8 @@ export const useUserStore = defineStore('user', () => {
       const menuList = await menuApi.getUserMenuTree(localeStore.locale)
       menusList.value = menuList as unknown as any[]
 
-      // 预加载所有菜单配置到缓存
-      await preloadMenuConfigs(menusList.value)
+      // 移除阻塞式预加载，改为异步预加载
+      // await preloadMenuConfigs(menusList.value)
     } catch (error) {
       menusList.value = []
     }
@@ -78,37 +94,74 @@ export const useUserStore = defineStore('user', () => {
     permissions.value = []
   }
 
-  // 预加载所有菜单配置
-  const preloadMenuConfigs = async (menus: any[] | undefined) => {
-    if (!menus || menus.length === 0) return
+  // 异步预加载所有菜单配置（不阻塞主流程）
+  const preloadMenuConfigsAsync = async () => {
+    if (!menusList.value || menusList.value.length === 0) return
 
-    const loadConfig = async (menu: any) => {
-      // 只预加载页面类型的菜单（不是按钮）
-      if (menu.typeCode === 'MenuType_Menu' || menu.typeCode === 'MenuType_MasterDetail') {
-        try {
-          const config = await menuApi.getMenuConfig(menu.id)
-          menuConfigs.value[menu.id] = config
-        } catch (error) {
-          // Ignore menu config preload errors
-        }
-      }
-
-      // 递归处理子菜单
-      if (menu.children && menu.children.length > 0) {
-        for (const child of menu.children) {
-          await loadConfig(child)
-        }
-      }
+    // 防止重复预加载
+    if (preloadPromise) {
+      return preloadPromise
     }
 
-    // 并行加载所有菜单配置
-    const loadPromises = menus.map(menu => loadConfig(menu))
-    await Promise.all(loadPromises)
+    preloadPromise = (async () => {
+      const loadConfig = async (menu: any) => {
+        // 只预加载页面类型的菜单
+        if (menu.typeCode === 'MenuType_Menu' || menu.typeCode === 'MenuType_MasterDetail') {
+          // 如果还没有缓存，则加载
+          if (!menuConfigs.value[menu.id]) {
+            try {
+              await getMenuConfig(menu.id)
+            } catch (error) {
+              console.warn(`加载菜单 ${menu.id} 配置失败:`, error)
+            }
+          }
+        }
+
+        // 递归处理子菜单
+        if (menu.children && menu.children.length > 0) {
+          for (const child of menu.children) {
+            await loadConfig(child)
+          }
+        }
+      }
+
+      // 串行加载，避免大量并发请求
+      for (const menu of menusList.value) {
+        await loadConfig(menu)
+      }
+
+      preloadPromise = null
+    })()
+
+    return preloadPromise
   }
 
-  // 获取菜单配置（优先从缓存读取）
-  const getMenuConfig = (menuId: string): any | null => {
-    return menuConfigs.value[menuId] || null
+  // 获取菜单配置（优先从缓存读取，缓存未命中则按需加载）
+  const getMenuConfig = async (menuId: string): Promise<any> => {
+    // 优先从缓存读取
+    if (menuConfigs.value[menuId]) {
+      return menuConfigs.value[menuId]
+    }
+
+    // 防止并发重复请求同一菜单配置
+    if (menuConfigPromises[menuId]) {
+      return menuConfigPromises[menuId]
+    }
+
+    // 缓存中没有，从API获取
+    const promise = (async () => {
+      try {
+        const config = await menuApi.getMenuConfig(menuId)
+        menuConfigs.value[menuId] = config
+        return config
+      } finally {
+        // 清除Promise缓存
+        delete menuConfigPromises[menuId]
+      }
+    })()
+
+    menuConfigPromises[menuId] = promise
+    return promise
   }
 
   const initUserInfo = () => {
@@ -178,7 +231,8 @@ export const useUserStore = defineStore('user', () => {
     logout,
     getUserInfo,
     getMenus,
-    getMenuConfig, // 导出获取菜单配置方法
+    getMenuConfig, // 导出获取菜单配置方法（现在是异步方法）
+    preloadMenuConfigsAsync, // 导出异步预加载方法
     initUserInfo,
     setUserInfo,
     hasPermission,

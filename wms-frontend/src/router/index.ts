@@ -74,6 +74,32 @@ const routes: RouteRecordRaw[] = [
           requiresAuth: true
         }
       },
+      // 通知管理页面（固定路由，不使用数据库配置）
+      {
+        path: 'notifications',
+        name: 'Notifications',
+        component: () => import('@/modules/notification/views/NotificationsView.vue'),
+        meta: {
+          title: '通知列表',
+          icon: 'Bell',
+          requiresAuth: true,
+          // 标记为静态路由，不使用数据库配置
+          isStatic: true
+        }
+      },
+      // 通知发送测试页面（固定路由，不使用数据库配置）
+      {
+        path: 'notifications/manage',
+        name: 'NotificationManagement',
+        component: () => import('@/modules/notification/views/NotificationManagement.vue'),
+        meta: {
+          title: '通知管理',
+          icon: 'Promotion',
+          requiresAuth: true,
+          // 标记为静态路由，不使用数据库配置
+          isStatic: true
+        }
+      },
       // 动态数据页面
       {
         path: 'SystemDataPage',
@@ -94,20 +120,18 @@ const routes: RouteRecordRaw[] = [
           title: '重定向',
           hidden: true
         }
-      },
-      // 通用动态路由 - 使用 catchAll 捕获所有未匹配的路径
-      // 这个路由会匹配所有没有在上面定义的路径，用于动态加载数据库配置的页面
-      // 注意：Vue Router 会按顺序匹配，所以这个通配符必须放在最后
-      {
-        path: '/:pathMatch(.*)*',
-        name: 'DynamicRoute',
-        component: () => import('@/views/system/SystemDataPage.vue'),
-        meta: {
-          title: '动态页面',
-          requiresAuth: true
-        }
       }
     ]
+  },
+  // 动态数据页面路由（放在 Layout 外面，通过路由守卫控制）
+  {
+    path: '/SystemDataPage/:menuId?',
+    name: 'DynamicRoute',
+    component: () => import('@/views/system/SystemDataPage.vue'),
+    meta: {
+      title: '动态页面',
+      requiresAuth: true
+    }
   },
   {
     path: '/:pathMatch(.*)*',
