@@ -2,8 +2,16 @@
   <el-container class="layout-container">
     <el-aside :width="isCollapse ? '64px' : '200px'" class="sidebar">
       <div class="logo">
-        <span v-if="!isCollapse">WMS管理系统</span>
-        <span v-else>WMS</span>
+        <img v-if="!isCollapse && systemConfigStore.logoUrl"
+             :src="systemConfigStore.logoUrl"
+             class="logo-image"
+             alt="系统Logo" />
+        <span v-else-if="!isCollapse">{{ systemConfigStore.systemName }}</span>
+        <img v-else-if="isCollapse && systemConfigStore.logoUrl"
+             :src="systemConfigStore.logoUrl"
+             class="logo-image-collapsed"
+             alt="系统Logo" />
+        <span v-else>{{ systemConfigStore.systemShortName }}</span>
       </div>
       <el-menu :default-active="activeMenu" :collapse="isCollapse" :unique-opened="true" class="sidebar-menu">
         <sidebar-menu-item
@@ -105,6 +113,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/store/modules/user'
 import { useLocaleStore } from '@/store/modules/locale'
+import { useSystemConfigStore } from '@/store/modules/systemConfig'
 import MainView from '@/components/MainView.vue'
 import SidebarMenuItem from './SidebarMenuItem.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
@@ -119,11 +128,13 @@ import { menuApi } from '@/modules/system/api/menu'
 const router = useRouter()
 const userStore = useUserStore()
 const localeStore = useLocaleStore()
+const systemConfigStore = useSystemConfigStore()
 const mainViewRef = ref()
 
 // 初始化时加载语言列表
 onMounted(async () => {
   await localeStore.loadAvailableLanguages()
+  await systemConfigStore.loadPublicConfigs()
   // 启动大数据导出轮询
   startPolling()
 })
@@ -366,6 +377,28 @@ const handleCommand = async (command: string) => {
       background-color: #2b3a4a;
       overflow: hidden;
       white-space: nowrap;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 10px;
+
+      .logo-image {
+        max-width: 160px;
+        max-height: 50px;
+        object-fit: contain;
+      }
+
+      .logo-image-collapsed {
+        max-width: 40px;
+        max-height: 40px;
+        object-fit: contain;
+      }
+
+      span {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
     }
     .sidebar-menu {
       border-right: none;

@@ -104,4 +104,195 @@ public class FileUploadService {
     private String generateFilename(Long userId, String extension) {
         return userId + "_" + UUID.randomUUID().toString().substring(0, 8) + "." + extension;
     }
+
+    /**
+     * 上传系统Logo文件
+     *
+     * @param file 上传的文件
+     * @return 文件访问URL
+     */
+    public String uploadSystemLogo(MultipartFile file) {
+        // 1. 验证文件
+        validateFile(file);
+
+        // 2. 生成唯一文件名
+        String originalFilename = file.getOriginalFilename();
+        String extension = getFileExtension(originalFilename);
+        String newFilename = "logo_" + System.currentTimeMillis() + "_" +
+                UUID.randomUUID().toString().substring(0, 8) + "." + extension;
+
+        // 3. 确保目录存在
+        Path uploadPath = Paths.get(fileUploadConfig.getUploadDir(), "system");
+        try {
+            if (!Files.exists(uploadPath)) {
+                Files.createDirectories(uploadPath);
+            }
+        } catch (IOException e) {
+            throw new BusinessException("创建上传目录失败");
+        }
+
+        // 4. 保存文件
+        Path targetPath = uploadPath.resolve(newFilename);
+        try {
+            // 使用 InputStream 写入文件，更可靠
+            Files.copy(file.getInputStream(), targetPath);
+        } catch (IOException e) {
+            e.printStackTrace();
+            throw new BusinessException("文件保存失败: " + e.getMessage());
+        }
+
+        // 5. 返回访问URL
+        return fileUploadConfig.getUrlPrefix() + "/system/" + newFilename;
+    }
+
+    /**
+     * 通用文件上传
+     *
+     * @param file     上传的文件
+     * @param category 文件分类（用于创建子目录，如：documents、images、general等）
+     * @return 文件访问URL
+     */
+    public String uploadFile(MultipartFile file, String category) {
+        // 1. 验证文件（通用文件验证）
+        validateGeneralFile(file);
+
+        // 2. 生成唯一文件名
+        String originalFilename = file.getOriginalFilename();
+        String extension = getFileExtension(originalFilename);
+        String newFilename = generateFilenameForGeneral(extension);
+
+        // 3. 确保目录存在（根据category创建子目录）
+        String sanitizedCategory = sanitizeCategory(category);
+        Path uploadPath = Paths.get(fileUploadConfig.getUploadDir(), sanitizedCategory);
+        try {
+            if (!Files.exists(uploadPath)) {
+                Files.createDirectories(uploadPath);
+            }
+        } catch (IOException e) {
+            throw new BusinessException("创建上传目录失败");
+        }
+
+        // 4. 保存文件
+        Path targetPath = uploadPath.resolve(newFilename);
+        try {
+            Files.copy(file.getInputStream(), targetPath);
+        } catch (IOException e) {
+            e.printStackTrace();
+            throw new BusinessException("文件保存失败: " + e.getMessage());
+        }
+
+        // 5. 返回访问URL
+        return fileUploadConfig.getUrlPrefix() + "/" + sanitizedCategory + "/" + newFilename;
+    }
+
+    /**
+     * 通用图片上传
+     *
+     * @param file 上传的文件
+     * @return 文件访问URL
+     */
+    public String uploadImage(MultipartFile file) {
+        // 1. 验证图片文件
+        validateImageFile(file);
+
+        // 2. 生成唯一文件名
+        String originalFilename = file.getOriginalFilename();
+        String extension = getFileExtension(originalFilename);
+        String newFilename = generateFilenameForGeneral(extension);
+
+        // 3. 确保目录存在
+        Path uploadPath = Paths.get(fileUploadConfig.getUploadDir(), "images");
+        try {
+            if (!Files.exists(uploadPath)) {
+                Files.createDirectories(uploadPath);
+            }
+        } catch (IOException e) {
+            throw new BusinessException("创建上传目录失败");
+        }
+
+        // 4. 保存文件
+        Path targetPath = uploadPath.resolve(newFilename);
+        try {
+            Files.copy(file.getInputStream(), targetPath);
+        } catch (IOException e) {
+            e.printStackTrace();
+            throw new BusinessException("文件保存失败: " + e.getMessage());
+        }
+
+        // 5. 返回访问URL
+        return fileUploadConfig.getUrlPrefix() + "/images/" + newFilename;
+    }
+
+    /**
+     * 通用文件验证
+     */
+    private void validateGeneralFile(MultipartFile file) {
+        if (file.isEmpty()) {
+            throw new BusinessException("文件不能为空");
+        }
+
+        // 检查文件大小（通用文件允许10MB）
+        long maxFileSize = 10 * 1024 * 1024; // 10MB
+        if (file.getSize() > maxFileSize) {
+            throw new BusinessException("文件大小不能超过10MB");
+        }
+
+        // 防止路径穿越攻击
+        String filename = file.getOriginalFilename();
+        if (filename != null && (filename.contains("..") || filename.contains("/") || filename.contains("\\"))) {
+            throw new BusinessException("非法的文件名");
+        }
+    }
+
+    /**
+     * 图片文件验证
+     */
+    private void validateImageFile(MultipartFile file) {
+        if (file.isEmpty()) {
+            throw new BusinessException("文件不能为空");
+        }
+
+        // 检查文件大小
+        if (file.getSize() > fileUploadConfig.getMaxFileSize()) {
+            throw new BusinessException("文件大小不能超过" + (fileUploadConfig.getMaxFileSize() / 1024 / 1024) + "MB");
+        }
+
+        // 检查文件格式（只允许图片格式）
+        String extension = getFileExtension(file.getOriginalFilename());
+        if (!Arrays.asList(fileUploadConfig.getAllowedFormats()).contains(extension.toLowerCase())) {
+            throw new BusinessException("只支持" + String.join("、", fileUploadConfig.getAllowedFormats()) + "格式的图片");
+        }
+
+        // 防止路径穿越攻击
+        String filename = file.getOriginalFilename();
+        if (filename != null && (filename.contains("..") || filename.contains("/") || filename.contains("\\"))) {
+            throw new BusinessException("非法的文件名");
+        }
+
+        // 检查MIME类型
+        String contentType = file.getContentType();
+        if (contentType != null && !contentType.startsWith("image/")) {
+            throw new BusinessException("只能上传图片文件");
+        }
+    }
+
+    /**
+     * 生成通用文件名
+     */
+    private String generateFilenameForGeneral(String extension) {
+        return System.currentTimeMillis() + "_" + UUID.randomUUID().toString().substring(0, 8) + "." + extension;
+    }
+
+    /**
+     * 目录名安全处理
+     */
+    private String sanitizeCategory(String category) {
+        if (category == null || category.trim().isEmpty()) {
+            return "general";
+        }
+        // 移除危险字符
+        String sanitized = category.replaceAll("[..\\/\\\\]", "");
+        // 如果处理后为空，使用默认值
+        return sanitized.isEmpty() ? "general" : sanitized.toLowerCase();
+    }
 }

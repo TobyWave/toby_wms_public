@@ -292,6 +292,29 @@
               </el-tag>
               <span v-if="!row[col.field]" class="table-cell-text">{{ row[col.field] }}</span>
             </span>
+            <!-- 文件上传类型，显示下载链接 -->
+            <div v-else-if="col.controlTypeCode === 'ControlType_FileUpload' && row[col.field]" class="file-link">
+              <el-button type="primary" link size="small" @click="downloadFile(row[col.field])">
+                <el-icon><Download /></el-icon>
+                {{ getFileNameFromUrl(row[col.field]) }}
+              </el-button>
+            </div>
+            <!-- 图片上传类型，显示预览 -->
+            <div v-else-if="col.controlTypeCode === 'ControlType_ImageUpload' && row[col.field]" class="image-preview">
+              <el-image
+                :src="row[col.field]"
+                :preview-src-list="[row[col.field]]"
+                fit="cover"
+                style="width: 60px; height: 60px; border-radius: 4px;"
+                preview-teleported
+              >
+                <template #error>
+                  <div class="image-slot">
+                    <el-icon><Picture /></el-icon>
+                  </div>
+                </template>
+              </el-image>
+            </div>
             <!-- 文本类型，使用show-overflow-tooltip -->
             <span v-else class="table-cell-text">{{ row[col.field] }}</span>
           </template>
@@ -524,6 +547,49 @@
             :disabled="col.isReadonly || dialogMode === 'view'"
             style="width: 100%"
           />
+          <!-- 文件上传控件 -->
+          <div v-else-if="col.controlTypeCode === 'ControlType_FileUpload'" class="file-upload-wrapper">
+            <el-upload
+              :disabled="col.isReadonly || dialogMode === 'view'"
+              :show-file-list="true"
+              :on-remove="(file) => handleFileRemove(col.field, file)"
+              :on-change="(file) => handleFileChange(col.field, file)"
+              :file-list="getFileList(col.field)"
+              :auto-upload="false"
+              class="file-upload-control"
+            >
+              <el-button type="primary" size="small">
+                <el-icon><Upload /></el-icon>
+                选择文件
+              </el-button>
+              <template #tip>
+                <div class="el-upload__tip">
+                  支持 PDF、Word、Excel、TXT 等格式，不超过 10MB
+                </div>
+              </template>
+            </el-upload>
+          </div>
+          <!-- 图片上传控件 -->
+          <div v-else-if="col.controlTypeCode === 'ControlType_ImageUpload'" class="image-upload-wrapper">
+            <el-upload
+              :disabled="col.isReadonly || dialogMode === 'view'"
+              :show-file-list="true"
+              :on-remove="(file) => handleImageRemove(col.field, file)"
+              :on-change="(file) => handleImageChange(col.field, file)"
+              :file-list="getImageFileList(col.field)"
+              :auto-upload="false"
+              list-type="picture-card"
+              accept="image/*"
+              class="image-upload-control"
+            >
+              <el-icon><Plus /></el-icon>
+              <template #tip>
+                <div class="el-upload__tip">
+                  支持 JPG、PNG、GIF、WEBP 格式，不超过 5MB
+                </div>
+              </template>
+            </el-upload>
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -593,6 +659,49 @@
             :disabled="detailDialogMode === 'view'"
             style="width: 100%"
           />
+          <!-- 文件上传控件 -->
+          <div v-else-if="col.controlTypeCode === 'ControlType_FileUpload'" class="file-upload-wrapper">
+            <el-upload
+              :disabled="detailDialogMode === 'view'"
+              :show-file-list="true"
+              :on-remove="(file) => handleDetailFileRemove(col.field, file)"
+              :on-change="(file) => handleDetailFileChange(col.field, file)"
+              :file-list="getDetailFileList(col.field)"
+              :auto-upload="false"
+              class="file-upload-control"
+            >
+              <el-button type="primary" size="small">
+                <el-icon><Upload /></el-icon>
+                选择文件
+              </el-button>
+              <template #tip>
+                <div class="el-upload__tip">
+                  支持 PDF、Word、Excel、TXT 等格式，不超过 10MB
+                </div>
+              </template>
+            </el-upload>
+          </div>
+          <!-- 图片上传控件 -->
+          <div v-else-if="col.controlTypeCode === 'ControlType_ImageUpload'" class="image-upload-wrapper">
+            <el-upload
+              :disabled="detailDialogMode === 'view'"
+              :show-file-list="true"
+              :on-remove="(file) => handleDetailImageRemove(col.field, file)"
+              :on-change="(file) => handleDetailImageChange(col.field, file)"
+              :file-list="getDetailImageFileList(col.field)"
+              :auto-upload="false"
+              list-type="picture-card"
+              accept="image/*"
+              class="image-upload-control"
+            >
+              <el-icon><Plus /></el-icon>
+              <template #tip>
+                <div class="el-upload__tip">
+                  支持 JPG、PNG、GIF、WEBP 格式，不超过 5MB
+                </div>
+              </template>
+            </el-upload>
+          </div>
           <!-- 布尔值 -->
           <el-switch
             v-else-if="col.controlTypeCode === 'ControlType_Boolean'"
@@ -808,6 +917,7 @@ import { useUserStore } from '@/store/modules/user'
 import { useLocaleStore } from '@/store/modules/locale'
 import { useI18n } from 'vue-i18n'
 import request from '@/utils/request'
+import { uploadGeneralFile, uploadGeneralImage } from '@/api/upload'
 import UserRoleDialog from '@/components/UserRoleDialog.vue'
 import RoleMenuDialog from '@/components/RoleMenuDialog.vue'
 
@@ -889,6 +999,10 @@ const detailEditForm = reactive<Record<string, any>>({})
 const detailEditFormRef = ref<FormInstance>()
 const currentDetailTableIndex = ref<number>(-1)
 const currentDetailRow = ref<any>(null)
+
+// 文件上传相关状态
+const uploadFileLists = reactive<Record<string, any[]>>({})
+const uploadProgress = reactive<Record<string, number>>({})
 
 // 自定义对话框
 const showUserRoleDialog = ref(false)
@@ -1496,6 +1610,8 @@ const handleButtonClick = async (btn: any) => {
       dialogTitle.value = `${t('common.add')} - ${menuConfig.value.pageName || ''}`
       // 清空表单
       Object.keys(editForm).forEach(key => delete editForm[key])
+      // 清空上传文件列表
+      resetUploadFileLists()
       // 初始化所有字段的默认值（包括隐藏字段，这样提交时才能带上隐藏字段的值）
       if (menuConfig.value?.columnList) {
         menuConfig.value.columnList.forEach((col: any) => {
@@ -1846,6 +1962,8 @@ const handleRowButtonClick = async (btn: any, row: any) => {
       dialogTitle.value = `${t('common.edit')} - ${menuConfig.value.pageName || ''}`
       // 清空表单
       Object.keys(editForm).forEach(key => delete editForm[key])
+      // 清空上传文件列表
+      resetUploadFileLists()
       // 填充数据（转换布尔值）
       Object.assign(editForm, convertRowDataForEdit(row))
       showEditDialog.value = true
@@ -1856,6 +1974,8 @@ const handleRowButtonClick = async (btn: any, row: any) => {
       dialogTitle.value = `${t('common.operation')} - ${menuConfig.value.pageName || ''}`
       // 清空表单
       Object.keys(editForm).forEach(key => delete editForm[key])
+      // 清空上传文件列表
+      resetUploadFileLists()
       // 填充数据（转换布尔值）
       Object.assign(editForm, convertRowDataForEdit(row))
       showEditDialog.value = true
@@ -2373,6 +2493,18 @@ const convertRowDataForEdit = (row: any) => {
       return
     }
 
+    // 文件上传和图片上传类型：直接使用URL值，初始化文件列表
+    if (col.controlTypeCode === 'ControlType_FileUpload' || col.controlTypeCode === 'ControlType_ImageUpload') {
+      converted[col.field] = value || ''
+      if (value) {
+        uploadFileLists[col.field] = [{
+          name: getFileNameFromUrl(value),
+          url: value
+        }]
+      }
+      return
+    }
+
     // 布尔值类型：将 true/false 转换为 1/0
     if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
       if (value === true || value === 'true') {
@@ -2410,6 +2542,222 @@ const convertRowDataForEdit = (row: any) => {
   })
 
   return converted
+}
+
+// ========== 文件上传相关处理函数 ==========
+
+// 从URL提取文件名
+const getFileNameFromUrl = (url: string) => {
+  if (!url) return ''
+  const parts = url.split('/')
+  return parts[parts.length - 1]
+}
+
+// 获取字段对应的文件列表
+const getFileList = (field: string) => {
+  return uploadFileLists[field] || []
+}
+
+// 获取字段对应的图片文件列表
+const getImageFileList = (field: string) => {
+  const list = uploadFileLists[field] || []
+  // 如果是已有URL（编辑模式），转换为 el-upload 需要的格式
+  if (editForm[field] && !list.find(f => f.url === editForm[field])) {
+    return [{ name: getFileNameFromUrl(editForm[field]), url: editForm[field] }]
+  }
+  return list
+}
+
+// 从表文件列表
+const getDetailFileList = (field: string) => {
+  const list = uploadFileLists[`detail_${field}`] || []
+  if (detailEditForm[field] && !list.find(f => f.url === detailEditForm[field])) {
+    return [{ name: getFileNameFromUrl(detailEditForm[field]), url: detailEditForm[field] }]
+  }
+  return list
+}
+
+// 从表图片文件列表
+const getDetailImageFileList = (field: string) => {
+  const list = uploadFileLists[`detail_${field}`] || []
+  if (detailEditForm[field] && !list.find(f => f.url === detailEditForm[field])) {
+    return [{ name: getFileNameFromUrl(detailEditForm[field]), url: detailEditForm[field] }]
+  }
+  return list
+}
+
+// 文件验证
+const validateFile = (file: any, type: 'file' | 'image') => {
+  if (type === 'image') {
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+    if (!allowedTypes.includes(file.raw?.type)) {
+      return { valid: false, message: '只支持 JPG、PNG、GIF、WEBP 格式的图片' }
+    }
+    const maxSize = 5 * 1024 * 1024
+    if (file.raw?.size > maxSize) {
+      return { valid: false, message: '图片大小不能超过 5MB' }
+    }
+  } else {
+    // 通用文件验证
+    const maxSize = 10 * 1024 * 1024
+    if (file.raw?.size > maxSize) {
+      return { valid: false, message: '文件大小不能超过 10MB' }
+    }
+  }
+  return { valid: true }
+}
+
+// 处理主表文件选择
+const handleFileChange = async (field: string, uploadFile: any) => {
+  if (!uploadFile.raw) return
+
+  // 验证文件
+  const validation = validateFile(uploadFile, 'file')
+  if (!validation.valid) {
+    ElMessage.error(validation.message)
+    return
+  }
+
+  // 自动上传
+  try {
+    uploadProgress[field] = 0
+    const response = await uploadGeneralFile(uploadFile.raw, 'documents', (percent) => {
+      uploadProgress[field] = percent
+    })
+
+    // 更新表单值为URL
+    editForm[field] = response.url
+
+    // 更新文件列表
+    uploadFileLists[field] = [{
+      name: response.filename,
+      url: response.url
+    }]
+
+    ElMessage.success('文件上传成功')
+  } catch (error: any) {
+    ElMessage.error(error.message || '文件上传失败')
+  }
+}
+
+// 处理主表图片选择
+const handleImageChange = async (field: string, uploadFile: any) => {
+  if (!uploadFile.raw) return
+
+  // 验证图片
+  const validation = validateFile(uploadFile, 'image')
+  if (!validation.valid) {
+    ElMessage.error(validation.message)
+    return
+  }
+
+  // 自动上传
+  try {
+    uploadProgress[field] = 0
+    const response = await uploadGeneralImage(uploadFile.raw, (percent) => {
+      uploadProgress[field] = percent
+    })
+
+    // 更新表单值为URL
+    editForm[field] = response.url
+
+    // 更新文件列表
+    uploadFileLists[field] = [{
+      name: response.filename,
+      url: response.url
+    }]
+
+    ElMessage.success('图片上传成功')
+  } catch (error: any) {
+    ElMessage.error(error.message || '图片上传失败')
+  }
+}
+
+// 处理主表文件移除
+const handleFileRemove = (field: string, file: any) => {
+  uploadFileLists[field] = uploadFileLists[field].filter(f => f.uid !== file.uid)
+  editForm[field] = ''
+}
+
+// 处理主表图片移除
+const handleImageRemove = (field: string, file: any) => {
+  uploadFileLists[field] = uploadFileLists[field].filter(f => f.uid !== file.uid)
+  editForm[field] = ''
+}
+
+// 处理从表文件选择
+const handleDetailFileChange = async (field: string, uploadFile: any) => {
+  if (!uploadFile.raw) return
+
+  const validation = validateFile(uploadFile, 'file')
+  if (!validation.valid) {
+    ElMessage.error(validation.message)
+    return
+  }
+
+  try {
+    const listKey = `detail_${field}`
+    const response = await uploadGeneralFile(uploadFile.raw, 'documents')
+    detailEditForm[field] = response.url
+    uploadFileLists[listKey] = [{
+      name: response.filename,
+      url: response.url
+    }]
+    ElMessage.success('文件上传成功')
+  } catch (error: any) {
+    ElMessage.error(error.message || '文件上传失败')
+  }
+}
+
+// 处理从表图片选择
+const handleDetailImageChange = async (field: string, uploadFile: any) => {
+  if (!uploadFile.raw) return
+
+  const validation = validateFile(uploadFile, 'image')
+  if (!validation.valid) {
+    ElMessage.error(validation.message)
+    return
+  }
+
+  try {
+    const listKey = `detail_${field}`
+    const response = await uploadGeneralImage(uploadFile.raw)
+    detailEditForm[field] = response.url
+    uploadFileLists[listKey] = [{
+      name: response.filename,
+      url: response.url
+    }]
+    ElMessage.success('图片上传成功')
+  } catch (error: any) {
+    ElMessage.error(error.message || '图片上传失败')
+  }
+}
+
+// 处理从表文件移除
+const handleDetailFileRemove = (field: string, file: any) => {
+  const listKey = `detail_${field}`
+  uploadFileLists[listKey] = uploadFileLists[listKey].filter(f => f.uid !== file.uid)
+  detailEditForm[field] = ''
+}
+
+// 处理从表图片移除
+const handleDetailImageRemove = (field: string, file: any) => {
+  const listKey = `detail_${field}`
+  uploadFileLists[listKey] = uploadFileLists[listKey].filter(f => f.uid !== file.uid)
+  detailEditForm[field] = ''
+}
+
+// 清空上传文件列表
+const resetUploadFileLists = () => {
+  Object.keys(uploadFileLists).forEach(key => {
+    delete uploadFileLists[key]
+  })
+}
+
+// 文件下载
+const downloadFile = (url: string) => {
+  if (!url) return
+  window.open(url, '_blank')
 }
 
 // 确保行数据中的主键字段为字符串（用于删除等操作）
@@ -3299,6 +3647,36 @@ onUnmounted(() => {
       text-overflow: ellipsis;
       white-space: nowrap;
       word-break: keep-all;
+    }
+  }
+
+  // 文件上传控件样式
+  .file-upload-wrapper,
+  .image-upload-wrapper {
+    width: 100%;
+  }
+
+  .file-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .image-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    .image-slot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 60px;
+      height: 60px;
+      background: #f5f7fa;
+      border-radius: 4px;
+      color: #909399;
+      font-size: 24px;
     }
   }
 

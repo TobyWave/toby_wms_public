@@ -59,6 +59,22 @@ public class FileUploadController {
         return Result.success("上传成功", response);
     }
 
+    @Operation(summary = "上传系统Logo")
+    @PostMapping("/system-logo")
+    @Log(module = "文件管理", businessType = BusinessType.OTHER, description = "上传系统Logo")
+    public Result<FileUploadResponse> uploadSystemLogo(@RequestParam("file") MultipartFile file) {
+        // 上传文件并获取URL
+        String logoUrl = fileUploadService.uploadSystemLogo(file);
+
+        FileUploadResponse response = new FileUploadResponse(
+                logoUrl,
+                file.getOriginalFilename(),
+                file.getSize()
+        );
+
+        return Result.success("上传成功", response);
+    }
+
     /**
      * 根据用户名获取用户
      */
@@ -66,5 +82,39 @@ public class FileUploadController {
         LambdaQueryWrapper<SysUser> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.eq(SysUser::getUsername, username);
         return userMapper.selectOne(queryWrapper);
+    }
+
+    @Operation(summary = "通用文件上传")
+    @PostMapping("/upload/file")
+    @Log(module = "文件管理", businessType = BusinessType.OTHER, description = "通用文件上传")
+    public Result<FileUploadResponse> uploadFile(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "category", defaultValue = "general") String category) {
+        // 上传文件并获取URL
+        String fileUrl = fileUploadService.uploadFile(file, category);
+
+        FileUploadResponse response = new FileUploadResponse(
+                fileUrl,
+                file.getOriginalFilename(),
+                file.getSize()
+        );
+
+        return Result.success("上传成功", response);
+    }
+
+    @Operation(summary = "通用图片上传")
+    @PostMapping("/upload/image")
+    @Log(module = "文件管理", businessType = BusinessType.OTHER, description = "通用图片上传")
+    public Result<FileUploadResponse> uploadImage(@RequestParam("file") MultipartFile file) {
+        // 上传图片并获取URL
+        String imageUrl = fileUploadService.uploadImage(file);
+
+        FileUploadResponse response = new FileUploadResponse(
+                imageUrl,
+                file.getOriginalFilename(),
+                file.getSize()
+        );
+
+        return Result.success("上传成功", response);
     }
 }

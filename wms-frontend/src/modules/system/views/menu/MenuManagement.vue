@@ -325,6 +325,8 @@
                         <el-option label="日期时间" value="ControlType_DateTime" />
                         <el-option label="下拉框" value="ControlType_Select" />
                         <el-option label="多选下拉" value="ControlType_MultiSelect" />
+                        <el-option label="文件上传" value="ControlType_FileUpload" />
+                        <el-option label="图片上传" value="ControlType_ImageUpload" />
                       </el-select>
                     </template>
                   </el-table-column>
@@ -619,6 +621,8 @@
                               <el-option label="日期时间" value="ControlType_DateTime" />
                               <el-option label="下拉框" value="ControlType_Select" />
                               <el-option label="多选下拉" value="ControlType_MultiSelect" />
+                              <el-option label="文件上传" value="ControlType_FileUpload" />
+                              <el-option label="图片上传" value="ControlType_ImageUpload" />
                             </el-select>
                           </template>
                         </el-table-column>

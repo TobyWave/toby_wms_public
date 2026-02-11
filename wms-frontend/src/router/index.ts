@@ -74,6 +74,17 @@ const routes: RouteRecordRaw[] = [
           requiresAuth: true
         }
       },
+      // 系统配置管理页面
+      {
+        path: 'system/config',
+        name: 'SystemConfigManagement',
+        component: () => import('@/modules/system/views/config/SystemConfigManagement.vue'),
+        meta: {
+          title: '系统配置',
+          icon: 'Setting',
+          requiresAuth: true
+        }
+      },
       // 通知管理页面（固定路由，不使用数据库配置）
       {
         path: 'notifications',
