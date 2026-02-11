@@ -22,6 +22,11 @@
               <img v-if="configForm.logo" :src="configForm.logo" class="logo-preview" />
               <el-icon v-else class="logo-uploader-icon"><Plus /></el-icon>
             </el-upload>
+            <div class="logo-upload-options">
+              <el-checkbox v-model="addWhiteBackground" @change="handleWhiteBgChange">
+                自动添加白色背景
+              </el-checkbox>
+            </div>
             <div class="logo-upload-tips">
               <p>建议尺寸：200x60像素</p>
               <p>支持格式：JPG、PNG、GIF</p>
@@ -123,15 +128,21 @@
     <!-- 预览卡片 -->
     <el-card shadow="never" class="preview-card">
       <template #header>
-        <span>效果预览</span>
+        <div class="preview-card-header">
+          <span>效果预览</span>
+          <el-radio-group v-model="previewBackground" size="small">
+            <el-radio-button value="dark">深色背景</el-radio-button>
+            <el-radio-button value="light">浅色背景</el-radio-button>
+          </el-radio-group>
+        </div>
       </template>
 
       <div class="preview-container">
         <!-- 侧边栏预览 -->
         <div class="preview-section">
           <div class="preview-title">展开状态</div>
-          <div class="preview-sidebar">
-            <div class="preview-logo">
+          <div class="preview-sidebar" :class="`preview-sidebar-${previewBackground}`">
+            <div class="preview-logo" :class="`preview-logo-${previewBackground}`">
               <img v-if="configForm.logo" :src="configForm.logo" class="preview-logo-img" />
               <span v-else class="preview-logo-text">{{ configForm.systemName }}</span>
             </div>
@@ -146,8 +157,8 @@
         <!-- 折叠状态预览 -->
         <div class="preview-section">
           <div class="preview-title">折叠状态</div>
-          <div class="preview-sidebar-collapsed">
-            <div class="preview-logo">
+          <div class="preview-sidebar-collapsed" :class="`preview-sidebar-collapsed-${previewBackground}`">
+            <div class="preview-logo" :class="`preview-logo-${previewBackground}`">
               <img v-if="configForm.logo" :src="configForm.logo" class="preview-logo-img-collapsed" />
               <span v-else class="preview-logo-text-collapsed">{{ configForm.systemShortName }}</span>
             </div>
@@ -183,6 +194,8 @@ defineOptions({
 })
 
 const saving = ref(false)
+const addWhiteBackground = ref(true)
+const previewBackground = ref<'dark' | 'light'>('dark')
 
 const configForm = reactive({
   logo: '',
@@ -226,8 +239,57 @@ const loadConfigs = async () => {
   }
 }
 
+// 给图片添加白色背景
+const addWhiteBackgroundToImage = async (file: File): Promise<File> => {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    const reader = new FileReader()
+
+    reader.onload = (e: any) => {
+      img.src = e.target.result
+    }
+
+    img.onload = () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = img.width
+      canvas.height = img.height
+      const ctx = canvas.getContext('2d')
+
+      if (!ctx) {
+        reject(new Error('无法创建canvas上下文'))
+        return
+      }
+
+      // 填充白色背景
+      ctx.fillStyle = '#FFFFFF'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+
+      // 绘制图片
+      ctx.drawImage(img, 0, 0)
+
+      // 转换为文件
+      canvas.toBlob((blob) => {
+        if (blob) {
+          const newFile = new File([blob], file.name.replace(/\.[^/.]+$/, '') + '_with_bg.png', {
+            type: 'image/png'
+          })
+          resolve(newFile)
+        } else {
+          reject(new Error('图片处理失败'))
+        }
+      }, 'image/png')
+    }
+
+    img.onerror = () => {
+      reject(new Error('图片加载失败'))
+    }
+
+    reader.readAsDataURL(file)
+  })
+}
+
 // Logo上传前验证
-const beforeLogoUpload: UploadProps['beforeUpload'] = (file) => {
+const beforeLogoUpload: UploadProps['beforeUpload'] = async (file) => {
   const isImage = file.type.startsWith('image/')
   const isLt5M = file.size / 1024 / 1024 < 5
 
@@ -239,18 +301,38 @@ const beforeLogoUpload: UploadProps['beforeUpload'] = (file) => {
     ElMessage.error('图片大小不能超过5MB!')
     return false
   }
+
+  // 如果启用了白色背景，处理图片
+  if (addWhiteBackground.value) {
+    try {
+      const processedFile = await addWhiteBackgroundToImage(file)
+      // 将处理后的文件存储到自定义属性中，供上传时使用
+      ;(file as any)._processedFile = processedFile
+    } catch (error: any) {
+      ElMessage.error(error.message || '图片处理失败')
+      return false
+    }
+  }
+
   return true
 }
 
 // 处理Logo上传
 const handleLogoUpload = async (options: any) => {
   try {
-    const response = await configApi.uploadLogo(options.file) as any
+    // 使用处理后的文件（如果有）或原始文件
+    const fileToUpload = (options.file as any)._processedFile || options.file
+    const response = await configApi.uploadLogo(fileToUpload) as any
     configForm.logo = response.url
     ElMessage.success('Logo上传成功')
   } catch (error: any) {
     ElMessage.error(error.message || 'Logo上传失败')
   }
+}
+
+// 处理白色背景选项变化
+const handleWhiteBgChange = (checked: boolean) => {
+  addWhiteBackground.value = checked
 }
 
 // 水印图片上传前验证
@@ -495,6 +577,12 @@ onMounted(() => {
   }
 
   .preview-card {
+    .preview-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
     .preview-container {
       display: flex;
       flex-wrap: wrap;
@@ -513,13 +601,25 @@ onMounted(() => {
         }
       }
 
-      .preview-sidebar {
+      // 深色背景预览
+      .preview-sidebar-dark {
         width: 200px;
         background-color: #304156;
         border-radius: 4px;
         overflow: hidden;
+      }
 
-        .preview-logo {
+      // 浅色背景预览
+      .preview-sidebar-light {
+        width: 200px;
+        background-color: #ffffff;
+        border: 1px solid #e6e6e6;
+        border-radius: 4px;
+        overflow: hidden;
+      }
+
+      .preview-sidebar {
+        .preview-logo-dark {
           height: 60px;
           display: flex;
           align-items: center;
@@ -528,7 +628,21 @@ onMounted(() => {
           color: #fff;
           font-size: 20px;
           font-weight: bold;
+        }
 
+        .preview-logo-light {
+          height: 60px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background-color: #ffffff;
+          color: #304156;
+          font-size: 20px;
+          font-weight: bold;
+          border-bottom: 1px solid #e6e6e6;
+        }
+
+        .preview-logo {
           .preview-logo-img {
             max-width: 180px;
             max-height: 50px;
@@ -552,19 +666,29 @@ onMounted(() => {
         }
       }
 
-      .preview-sidebar-collapsed {
+      // 深色背景折叠预览
+      .preview-sidebar-collapsed-dark {
         width: 64px;
         background-color: #304156;
         border-radius: 4px;
         overflow: hidden;
+      }
 
+      // 浅色背景折叠预览
+      .preview-sidebar-collapsed-light {
+        width: 64px;
+        background-color: #ffffff;
+        border: 1px solid #e6e6e6;
+        border-radius: 4px;
+        overflow: hidden;
+      }
+
+      .preview-sidebar-collapsed {
         .preview-logo {
           height: 60px;
           display: flex;
           align-items: center;
           justify-content: center;
-          background-color: #2b3a4a;
-          color: #fff;
           font-size: 14px;
           font-weight: bold;
 

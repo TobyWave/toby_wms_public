@@ -10,10 +10,10 @@ export const useSystemConfigStore = defineStore('systemConfig', () => {
   const logoUrl = ref<string>('')
 
   // 系统名称
-  const systemName = ref<string>('WMS管理系统')
+  const systemName = ref<string>('')
 
   // 系统简称
-  const systemShortName = ref<string>('WMS')
+  const systemShortName = ref<string>('')
 
   /**
    * 加载公开配置
@@ -25,8 +25,8 @@ export const useSystemConfigStore = defineStore('systemConfig', () => {
 
       // 提取常用配置
       logoUrl.value = data['system.logo'] || ''
-      systemName.value = data['system.name'] || 'WMS管理系统'
-      systemShortName.value = data['system.short_name'] || 'WMS'
+      systemName.value = data['system.name'] || ''
+      systemShortName.value = data['system.short_name'] || ''
     } catch (error) {
       console.error('加载系统配置失败:', error)
     }
