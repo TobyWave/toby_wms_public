@@ -1,10 +1,10 @@
 <template>
   <div class="system-config-management">
-    <!-- 系统配置卡片 -->
+    <!-- 基本信息配置卡片 -->
     <el-card shadow="never" class="config-card">
       <template #header>
         <div class="card-header">
-          <span>系统信息配置</span>
+          <span>基本信息配置</span>
         </div>
       </template>
 
@@ -51,8 +51,67 @@
           <div class="form-tip">侧边栏折叠时显示的简称</div>
         </el-form-item>
       </el-form>
+    </el-card>
 
-      <!-- 操作按钮 -->
+    <!-- 水印配置卡片 -->
+    <el-card shadow="never" class="config-card watermark-card">
+      <template #header>
+        <div class="card-header">
+          <span>水印配置</span>
+        </div>
+      </template>
+
+      <el-form :model="watermarkForm" label-width="120px" class="config-form">
+        <!-- 启用水印 -->
+        <el-form-item label="启用水印">
+          <el-switch v-model="watermarkForm.enabled" />
+          <div class="form-tip">启用后将在系统页面显示水印</div>
+        </el-form-item>
+
+        <!-- 水印类型选择 -->
+        <template v-if="watermarkForm.enabled">
+          <!-- 水印文字 -->
+          <el-form-item label="水印文字">
+            <el-input
+              v-model="watermarkForm.text"
+              placeholder="请输入水印文字"
+              maxlength="50"
+              show-word-limit
+              :disabled="watermarkForm.useImage"
+            />
+            <div class="form-tip">当未使用水印图片时显示此文字</div>
+          </el-form-item>
+
+          <!-- 水印图片 -->
+          <el-form-item label="水印图片">
+            <div class="watermark-upload-container">
+              <el-upload
+                class="watermark-uploader"
+                :show-file-list="false"
+                :before-upload="beforeWatermarkUpload"
+                :http-request="handleWatermarkUpload"
+                accept="image/*"
+              >
+                <img v-if="watermarkForm.image" :src="watermarkForm.image" class="watermark-preview" />
+                <div v-else class="watermark-upload-placeholder">
+                  <el-icon class="watermark-uploader-icon"><Plus /></el-icon>
+                  <span>上传水印图片</span>
+                </div>
+              </el-upload>
+              <div class="watermark-upload-actions">
+                <el-checkbox v-model="watermarkForm.useImage" @change="handleWatermarkTypeChange">
+                  使用图片优先
+                </el-checkbox>
+              </div>
+            </div>
+            <div class="form-tip">建议使用透明背景的PNG图片，尺寸建议100x100像素</div>
+          </el-form-item>
+        </template>
+      </el-form>
+    </el-card>
+
+    <!-- 操作按钮 -->
+    <el-card shadow="never" class="actions-card">
       <div class="form-actions">
         <el-button type="primary" :loading="saving" @click="handleSave">
           保存配置
@@ -68,26 +127,44 @@
       </template>
 
       <div class="preview-container">
-        <div class="preview-sidebar">
-          <div class="preview-logo">
-            <img v-if="configForm.logo" :src="configForm.logo" class="preview-logo-img" />
-            <span v-else class="preview-logo-text">{{ configForm.systemShortName }}</span>
-          </div>
-          <div class="preview-menu">
-            <div class="preview-menu-item"></div>
-            <div class="preview-menu-item"></div>
-            <div class="preview-menu-item"></div>
+        <!-- 侧边栏预览 -->
+        <div class="preview-section">
+          <div class="preview-title">展开状态</div>
+          <div class="preview-sidebar">
+            <div class="preview-logo">
+              <img v-if="configForm.logo" :src="configForm.logo" class="preview-logo-img" />
+              <span v-else class="preview-logo-text">{{ configForm.systemName }}</span>
+            </div>
+            <div class="preview-menu">
+              <div class="preview-menu-item"></div>
+              <div class="preview-menu-item"></div>
+              <div class="preview-menu-item"></div>
+            </div>
           </div>
         </div>
-        <div class="preview-sidebar-collapsed">
-          <div class="preview-logo">
-            <img v-if="configForm.logo" :src="configForm.logo" class="preview-logo-img-collapsed" />
-            <span v-else class="preview-logo-text-collapsed">{{ configForm.systemShortName }}</span>
+
+        <!-- 折叠状态预览 -->
+        <div class="preview-section">
+          <div class="preview-title">折叠状态</div>
+          <div class="preview-sidebar-collapsed">
+            <div class="preview-logo">
+              <img v-if="configForm.logo" :src="configForm.logo" class="preview-logo-img-collapsed" />
+              <span v-else class="preview-logo-text-collapsed">{{ configForm.systemShortName }}</span>
+            </div>
+            <div class="preview-menu">
+              <div class="preview-menu-item"></div>
+              <div class="preview-menu-item"></div>
+              <div class="preview-menu-item"></div>
+            </div>
           </div>
-          <div class="preview-menu">
-            <div class="preview-menu-item"></div>
-            <div class="preview-menu-item"></div>
-            <div class="preview-menu-item"></div>
+        </div>
+
+        <!-- 水印预览 -->
+        <div class="preview-section" v-if="watermarkForm.enabled">
+          <div class="preview-title">水印效果</div>
+          <div class="preview-watermark-container">
+            <img v-if="watermarkForm.image && watermarkForm.useImage" :src="watermarkForm.image" class="preview-watermark-image" />
+            <div v-else class="preview-watermark-text">{{ watermarkForm.text || '水印文字' }}</div>
           </div>
         </div>
       </div>
@@ -110,25 +187,40 @@ const saving = ref(false)
 const configForm = reactive({
   logo: '',
   systemName: 'WMS管理系统',
-  systemShortName: 'WMS',
-  configs: [] as SysConfig[]
+  systemShortName: 'WMS'
 })
+
+const watermarkForm = reactive({
+  enabled: false,
+  text: 'WMS管理系统',
+  image: '',
+  useImage: false
+})
+
+const configs = ref<SysConfig[]>([])
 
 // 加载配置
 const loadConfigs = async () => {
   try {
-    const configs = await configApi.getAllConfigs() as SysConfig[]
-    configForm.configs = configs
+    const allConfigs = await configApi.getAllConfigs() as SysConfig[]
+    configs.value = allConfigs
 
     // 提取配置值
-    const configMap = configs.reduce((acc, config) => {
+    const configMap = allConfigs.reduce((acc, config) => {
       acc[config.configKey] = config
       return acc
     }, {} as Record<string, SysConfig>)
 
+    // 基本配置
     configForm.logo = configMap['system.logo']?.configValue || ''
     configForm.systemName = configMap['system.name']?.configValue || 'WMS管理系统'
     configForm.systemShortName = configMap['system.short_name']?.configValue || 'WMS'
+
+    // 水印配置
+    watermarkForm.enabled = (configMap['system.watermark.enabled']?.configValue || '0') === '1'
+    watermarkForm.text = configMap['system.watermark.text']?.configValue || 'WMS管理系统'
+    watermarkForm.image = configMap['system.watermark.image']?.configValue || ''
+    watermarkForm.useImage = !!watermarkForm.image
   } catch (error) {
     ElMessage.error('加载配置失败')
   }
@@ -161,34 +253,85 @@ const handleLogoUpload = async (options: any) => {
   }
 }
 
+// 水印图片上传前验证
+const beforeWatermarkUpload: UploadProps['beforeUpload'] = (file) => {
+  const isImage = file.type.startsWith('image/')
+  const isLt5M = file.size / 1024 / 1024 < 5
+
+  if (!isImage) {
+    ElMessage.error('只能上传图片文件!')
+    return false
+  }
+  if (!isLt5M) {
+    ElMessage.error('图片大小不能超过5MB!')
+    return false
+  }
+  return true
+}
+
+// 处理水印图片上传
+const handleWatermarkUpload = async (options: any) => {
+  try {
+    const response = await configApi.uploadLogo(options.file) as any
+    watermarkForm.image = response.url
+    watermarkForm.useImage = true
+    ElMessage.success('水印图片上传成功')
+  } catch (error: any) {
+    ElMessage.error(error.message || '水印图片上传失败')
+  }
+}
+
+// 水印类型切换
+const handleWatermarkTypeChange = (useImage: boolean) => {
+  // 切换类型时的处理
+}
+
 // 保存配置
 const handleSave = async () => {
   saving.value = true
   try {
-    // 查找对应的配置并更新
-    const logoConfig = configForm.configs.find(c => c.configKey === 'system.logo')
-    const nameConfig = configForm.configs.find(c => c.configKey === 'system.name')
-    const shortNameConfig = configForm.configs.find(c => c.configKey === 'system.short_name')
+    const configMap = configs.value.reduce((acc, config) => {
+      acc[config.configKey] = config
+      return acc
+    }, {} as Record<string, SysConfig>)
 
+    // 更新基本配置
+    const updates: Array<{ id: number; configValue: string }> = []
+
+    const logoConfig = configMap['system.logo']
     if (logoConfig) {
-      await configApi.updateConfig({
-        id: logoConfig.id,
-        configValue: configForm.logo
-      })
+      updates.push({ id: logoConfig.id, configValue: configForm.logo || '' })
     }
 
+    const nameConfig = configMap['system.name']
     if (nameConfig) {
-      await configApi.updateConfig({
-        id: nameConfig.id,
-        configValue: configForm.systemName
-      })
+      updates.push({ id: nameConfig.id, configValue: configForm.systemName || '' })
     }
 
+    const shortNameConfig = configMap['system.short_name']
     if (shortNameConfig) {
-      await configApi.updateConfig({
-        id: shortNameConfig.id,
-        configValue: configForm.systemShortName
-      })
+      updates.push({ id: shortNameConfig.id, configValue: configForm.systemShortName || '' })
+    }
+
+    // 更新水印配置 - 始终更新，即使禁用也要保存配置
+    const watermarkEnabledConfig = configMap['system.watermark.enabled']
+    if (watermarkEnabledConfig) {
+      updates.push({ id: watermarkEnabledConfig.id, configValue: watermarkForm.enabled ? '1' : '0' })
+    }
+
+    const watermarkTextConfig = configMap['system.watermark.text']
+    if (watermarkTextConfig) {
+      updates.push({ id: watermarkTextConfig.id, configValue: watermarkForm.text || '' })
+    }
+
+    const watermarkImageConfig = configMap['system.watermark.image']
+    if (watermarkImageConfig) {
+      updates.push({ id: watermarkImageConfig.id, configValue: watermarkForm.image || '' })
+    }
+
+    // 批量更新
+    for (const update of updates) {
+      await configApi.updateConfig(update)
     }
 
     ElMessage.success('配置保存成功')
@@ -211,8 +354,31 @@ onMounted(() => {
 
 <style scoped lang="scss">
 .system-config-management {
+  padding: 20px;
+
   .config-card {
     margin-bottom: 20px;
+
+    &.watermark-card {
+      .config-form {
+        max-width: 800px;
+      }
+    }
+  }
+
+  .actions-card {
+    margin-bottom: 20px;
+
+    .form-actions {
+      display: flex;
+      gap: 10px;
+      padding: 10px 0;
+    }
+  }
+
+  .card-header {
+    font-weight: bold;
+    font-size: 16px;
   }
 
   .config-form {
@@ -230,6 +396,8 @@ onMounted(() => {
           position: relative;
           overflow: hidden;
           transition: var(--el-transition-duration-fast);
+          width: 200px;
+          height: 60px;
 
           &:hover {
             border-color: var(--el-color-primary);
@@ -239,16 +407,16 @@ onMounted(() => {
         .logo-uploader-icon {
           font-size: 28px;
           color: #8c939d;
-          width: 200px;
-          height: 60px;
+          width: 100%;
+          height: 100%;
           display: flex;
           align-items: center;
           justify-content: center;
         }
 
         .logo-preview {
-          width: 200px;
-          height: 60px;
+          width: 100%;
+          height: 100%;
           display: block;
           object-fit: contain;
         }
@@ -267,6 +435,58 @@ onMounted(() => {
       }
     }
 
+    .watermark-upload-container {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+
+      .watermark-uploader {
+        :deep(.el-upload) {
+          border: 1px dashed var(--el-border-color);
+          border-radius: 6px;
+          cursor: pointer;
+          position: relative;
+          overflow: hidden;
+          transition: var(--el-transition-duration-fast);
+          width: 120px;
+          height: 80px;
+
+          &:hover {
+            border-color: var(--el-color-primary);
+          }
+        }
+
+        .watermark-upload-placeholder {
+          width: 100%;
+          height: 100%;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          color: #8c939d;
+          font-size: 12px;
+          gap: 8px;
+        }
+
+        .watermark-uploader-icon {
+          font-size: 24px;
+        }
+
+        .watermark-preview {
+          width: 100%;
+          height: 100%;
+          display: block;
+          object-fit: contain;
+        }
+      }
+
+      .watermark-upload-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+    }
+
     .form-tip {
       font-size: 12px;
       color: #909399;
@@ -274,21 +494,24 @@ onMounted(() => {
     }
   }
 
-  .form-actions {
-    display: flex;
-    gap: 10px;
-    padding-top: 20px;
-    border-top: 1px solid #ebeef5;
-    max-width: 800px;
-  }
-
   .preview-card {
     .preview-container {
       display: flex;
-      gap: 40px;
-      justify-content: center;
-      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 20px;
       padding: 20px 0;
+
+      .preview-section {
+        flex: 1;
+        min-width: 200px;
+
+        .preview-title {
+          font-size: 14px;
+          color: #606266;
+          margin-bottom: 10px;
+          text-align: center;
+        }
+      }
 
       .preview-sidebar {
         width: 200px;
@@ -365,6 +588,47 @@ onMounted(() => {
             background-color: rgba(255, 255, 255, 0.1);
             border-radius: 4px;
           }
+        }
+      }
+
+      .preview-watermark-container {
+        width: 200px;
+        height: 150px;
+        background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        overflow: hidden;
+
+        &::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          background-image: linear-gradient(45deg, transparent 30%, rgba(255, 255, 255, 0.3) 50%, transparent 70%);
+          background-size: 20px 20px;
+          pointer-events: none;
+        }
+
+        .preview-watermark-image {
+          max-width: 80px;
+          max-height: 80px;
+          object-fit: contain;
+          position: relative;
+          z-index: 1;
+        }
+
+        .preview-watermark-text {
+          font-size: 24px;
+          color: rgba(0, 0, 0, 0.15);
+          font-weight: bold;
+          text-align: center;
+          position: relative;
+          z-index: 1;
         }
       }
     }

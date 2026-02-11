@@ -26,4 +26,7 @@ CREATE TABLE IF NOT EXISTS `sys_config` (
 INSERT INTO `sys_config` VALUES
 (1, 'system.logo', NULL, 'image', '系统Logo', 'system', '系统左上角显示的Logo图片', 1, 1, 1, 'admin', NOW(), NULL, NULL, 0),
 (2, 'system.name', 'WMS管理系统', 'string', '系统名称', 'system', '系统显示名称', 1, 2, 1, 'admin', NOW(), NULL, NULL, 0),
-(3, 'system.short_name', 'WMS', 'string', '系统简称', 'system', '侧边栏折叠时显示的简称', 1, 3, 1, 'admin', NOW(), NULL, NULL, 0);
+(3, 'system.short_name', 'WMS', 'string', '系统简称', 'system', '侧边栏折叠时显示的简称', 1, 3, 1, 'admin', NOW(), NULL, NULL, 0),
+(4, 'system.watermark.enabled', '0', 'boolean', '启用水印', 'system', '是否启用系统水印', 1, 4, 1, 'admin', NOW(), NULL, NULL, 0),
+(5, 'system.watermark.text', 'WMS管理系统', 'string', '水印文字', 'system', '水印显示的文字内容', 1, 5, 1, 'admin', NOW(), NULL, NULL, 0),
+(6, 'system.watermark.image', NULL, 'image', '水印图片', 'system', '水印显示的图片（优先使用图片）', 1, 6, 1, 'admin', NOW(), NULL, NULL, 0);
