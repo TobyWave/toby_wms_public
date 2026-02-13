@@ -60,7 +60,15 @@ public class JwtUtils {
 
     public Long getUserIdFromToken(String token) {
         Claims claims = parseToken(token);
-        return claims.get("userId", Long.class);
+        Object userIdObj = claims.get("userId");
+        if (userIdObj instanceof Long) {
+            return (Long) userIdObj;
+        } else if (userIdObj instanceof String) {
+            return Long.parseLong((String) userIdObj);
+        } else if (userIdObj instanceof Integer) {
+            return ((Integer) userIdObj).longValue();
+        }
+        throw new RuntimeException("无效的userId类型");
     }
 
     public Date getExpirationDateFromToken(String token) {

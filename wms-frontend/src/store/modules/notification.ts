@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import type { Notification, NotificationType } from '@/types/notification'
 import * as notificationApi from '@/modules/notification/api/notification'
 import { wsClient } from '@/utils/websocket'
+import { useExportStore } from './export'
 
 type FilterType = NotificationType | 'all' | 'unread' | 'urgent'
 
@@ -136,6 +137,7 @@ export const useNotificationStore = defineStore('notification', () => {
     try {
       const count = await notificationApi.getUnreadCount() as number
       unreadCount.value = count
+      console.log('[Notification Store] Fetched unread count:', count)
     } catch (error) {
       console.error('Failed to fetch unread count:', error)
     }
@@ -222,72 +224,97 @@ export const useNotificationStore = defineStore('notification', () => {
   const connectWebSocket = () => {
     // 检查是否已有活跃连接
     if (wsClient.connected) {
-      console.log('WebSocket already connected')
+      console.log('[Notification Store] WebSocket already connected')
       wsConnected.value = true
       return
     }
 
     const token = localStorage.getItem('token')
     if (!token) {
-      console.warn('No token found, skipping WebSocket connection')
+      console.warn('[Notification Store] No token found')
       return
     }
 
-    const wsUrl = `${import.meta.env.VITE_API_URL || 'http://localhost:8080'}/ws/notifications`
-
-    // 获取用户ID
-    let userId = '1'
+    // 获取 userId（用户ID，后端现在使用userId作为Principal）
+    let userId: string | null = null
     const userInfoStr = localStorage.getItem('userInfo')
     if (userInfoStr) {
       try {
         const userInfo = JSON.parse(userInfoStr)
-        userId = userInfo.id || '1'
+        userId = userInfo.id || null
+        console.log('[Notification Store] Using userId:', userId)
       } catch (e) {
-        console.warn('Failed to parse userInfo from localStorage')
+        console.error('[Notification Store] Failed to parse userInfo')
+        return
       }
     }
 
-    console.log('Connecting to WebSocket:', wsUrl)
+    if (!userId) {
+      console.error('[Notification Store] No userId available')
+      return
+    }
+
+    const wsUrl = `${import.meta.env.VITE_API_URL || 'http://localhost:8080'}/ws/notifications`
+    console.log('[Notification Store] Connecting to WebSocket:', wsUrl, 'with userId:', userId)
 
     wsClient.connect({
       url: wsUrl,
       token: token || undefined,
       onConnect: () => {
-        console.log('Notification WebSocket connected')
+        console.log('[Notification Store] WebSocket connected')
         wsConnected.value = true
 
-        // 订阅个人通知队列
+        // 订阅个人通知队列 - 使用 userId
         try {
           wsClient.subscribe(`/user/${userId}/queue/notifications`, (message) => {
-            console.log('Received notification:', message)
+            console.log('[Notification Store] Received notification:', message)
             try {
               addNotification(message as Notification)
             } catch (e) {
-              console.error('Failed to add notification:', e)
+              console.error('[Notification Store] Failed to add notification:', e)
             }
           })
 
-          // 订阅未读数量更新
+          // 订阅未读数量更新 - 使用 userId
           wsClient.subscribe(`/user/${userId}/queue/unread-count`, (message) => {
-            console.log('Received unread count:', message)
+            console.log('[Notification Store] Received unread count:', message)
             if (typeof message === 'object' && 'count' in message) {
               unreadCount.value = (message as { count: number }).count
             }
           })
+
+          // 连接成功后获取一次未读数量
+          fetchUnreadCount()
+
+          // 订阅导出任务更新
+          try {
+            console.log('[Notification Store] Calling exportStore.subscribeExportTasks()')
+            const exportStore = useExportStore()
+            exportStore.subscribeExportTasks()
+          } catch (e) {
+            console.error('[Notification Store] Failed to subscribe to export tasks:', e)
+          }
         } catch (e) {
-          console.error('Failed to subscribe to WebSocket topics:', e)
+          console.error('[Notification Store] Failed to subscribe to WebSocket topics:', e)
         }
       },
       onDisconnect: () => {
-        console.log('WebSocket disconnected')
+        console.log('[Notification Store] WebSocket disconnected')
         wsConnected.value = false
+        // 断开导出任务订阅
+        try {
+          const exportStore = useExportStore()
+          exportStore.unsubscribeExportTasks()
+        } catch (e) {
+          console.error('[Notification Store] Failed to unsubscribe export tasks:', e)
+        }
       },
       onError: (error) => {
-        console.error('WebSocket connection error:', error)
+        console.error('[Notification Store] WebSocket connection error:', error)
         wsConnected.value = false
       }
     }).catch((error) => {
-      console.error('Failed to connect WebSocket:', error)
+      console.error('[Notification Store] Failed to connect WebSocket:', error)
       wsConnected.value = false
       // 不抛出错误，允许应用继续运行
     })

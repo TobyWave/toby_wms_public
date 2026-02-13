@@ -8,7 +8,9 @@
       "Bash(wms-backend/src/main/resources/db/migration/*.sql)",
       "Bash(dir:*)",
       "Bash(mvn clean compile:*)",
-      "Bash(grep:*)"
+      "Bash(grep:*)",
+      "Bash(mvn compile:*)",
+      "Bash(node:*)"
     ]
   }
 }

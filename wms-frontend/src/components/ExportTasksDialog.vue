@@ -142,7 +142,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
-  refresh: [] // 添加 refresh 事件，用于通知父组件更新计数
 }>()
 
 const dialogVisible = ref(props.visible)
@@ -152,6 +151,8 @@ watch(() => props.visible, (val) => {
   dialogVisible.value = val
   if (val) {
     loadTasks()
+    // 打开时刷新角标数量
+    refreshPendingCountOnOpen()
   }
 })
 
@@ -174,9 +175,6 @@ const queryForm = ref<ExportTaskQueryRequest>({
 const tasks = ref<ExportTaskResponse[]>([])
 const total = ref(0)
 const loading = ref(false)
-
-// 轮询定时器
-let pollTimer: number | null = null
 
 // 获取导出模式描述
 const getExportModeDesc = (mode: string) => {
@@ -206,32 +204,11 @@ const loadTasks = async () => {
     const response = await menuApi.getExportTasks(queryForm.value) as any
     tasks.value = response.records || []
     total.value = response.total || 0
-
-    // 检查是否有处理中的任务，决定是否启动轮询
-    checkPollingNeeded()
   } catch (error) {
     console.error('加载大数据导出失败:', error)
     ElMessage.error('加载大数据导出失败')
   } finally {
     loading.value = false
-  }
-}
-
-// 检查是否需要轮询
-const checkPollingNeeded = () => {
-  const hasProcessing = tasks.value.some(
-    task => task.status === 'processing' || task.status === 'pending'
-  )
-
-  if (hasProcessing && !pollTimer && dialogVisible.value) {
-    // 启动轮询，每3秒刷新一次
-    pollTimer = window.setInterval(() => {
-      loadTasks()
-    }, 3000)
-  } else if (!hasProcessing && pollTimer) {
-    // 停止轮询
-    clearInterval(pollTimer)
-    pollTimer = null
   }
 }
 
@@ -278,8 +255,13 @@ const handleDownload = async (task: ExportTaskResponse) => {
 
     ElMessage.success('文件下载成功')
 
-    // 通知父组件刷新计数（下载成功后应该从待处理计数中移除）
-    emit('refresh')
+    // 刷新任务列表
+    loadTasks()
+
+    // 刷新角标数量
+    const { useExportStore } = await import('@/store/modules/export')
+    const exportStore = useExportStore()
+    await exportStore.refreshPendingCount()
   } catch (error) {
     console.error('下载文件失败:', error)
     ElMessage.error('文件下载失败')
@@ -301,9 +283,14 @@ const handleDelete = async (task: ExportTaskResponse) => {
 
     await menuApi.deleteExportTask(task.id)
     ElMessage.success('删除成功')
+
+    // 刷新任务列表
     loadTasks()
-    // 通知父组件刷新计数（删除任务后应该刷新计数）
-    emit('refresh')
+
+    // 刷新角标数量
+    const { useExportStore } = await import('@/store/modules/export')
+    const exportStore = useExportStore()
+    await exportStore.refreshPendingCount()
   } catch (error: any) {
     if (error !== 'cancel') {
       console.error('删除任务失败:', error)
@@ -312,24 +299,25 @@ const handleDelete = async (task: ExportTaskResponse) => {
   }
 }
 
+// 打开时刷新角标数量
+const refreshPendingCountOnOpen = async () => {
+  try {
+    const { useExportStore } = await import('@/store/modules/export')
+    const exportStore = useExportStore()
+    await exportStore.refreshPendingCount()
+  } catch (error) {
+    console.error('刷新角标数量失败:', error)
+  }
+}
+
 // 关闭对话框
 const handleClose = () => {
   dialogVisible.value = false
-  // 清理定时器
-  if (pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = null
-  }
-  // 通知父组件刷新计数
-  emit('refresh')
 }
 
-// 组件卸载时清理定时器
+// 组件卸载时清理
 onUnmounted(() => {
-  if (pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = null
-  }
+  // 不再需要清理定时器
 })
 </script>
 

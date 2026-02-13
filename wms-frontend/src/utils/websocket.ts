@@ -17,6 +17,7 @@ export interface WebSocketConfig {
 export class WebSocketClient {
   private client: Client | null = null
   private subscriptions: Map<string, any> = new Map()
+  private pendingSubscriptions: Array<{destination: string, callback: (message: any) => void}> = []
 
   /**
    * 连接WebSocket
@@ -45,13 +46,22 @@ export class WebSocketClient {
           heartbeatIncoming: 4000,
           heartbeatOutgoing: 4000,
           debug: (str) => {
-            // 只在开发环境输出调试信息
-            if (import.meta.env.DEV) {
-              console.log('[WebSocket STOMP]', str)
-            }
+            // 始终输出 STOMP 协议调试信息，用于诊断消息传递问题
+            console.log('[WebSocket STOMP]', str)
           },
           onConnect: () => {
             console.log('[WebSocket] Connected successfully')
+
+            // 处理待订阅列表
+            if (this.pendingSubscriptions.length > 0) {
+              console.log(`[WebSocket] Processing ${this.pendingSubscriptions.length} pending subscriptions`)
+              const pending = [...this.pendingSubscriptions]
+              this.pendingSubscriptions = []
+              pending.forEach(({ destination, callback }) => {
+                this.subscribe(destination, callback)
+              })
+            }
+
             config.onConnect?.()
             resolve()
           },
@@ -70,6 +80,7 @@ export class WebSocketClient {
           },
           onWebSocketClose: (evt) => {
             console.log('[WebSocket] Connection closed:', evt)
+            // 自动重连逻辑由 STOMP 客户端处理（reconnectDelay: 5000）
           }
         })
 
@@ -95,26 +106,36 @@ export class WebSocketClient {
    * 订阅消息
    */
   subscribe(destination: string, callback: (message: any) => void): () => void {
+    // 如果未连接，添加到待订阅列表
     if (!this.client || !this.client.connected) {
-      console.warn('WebSocket not connected')
+      console.warn(`[WebSocket] Not connected, queuing subscription to: ${destination}`)
+      this.pendingSubscriptions.push({ destination, callback })
       return () => {}
     }
 
+    console.log(`[WebSocket] ========== Subscribing to: ${destination} ==========`)
     const subscription = this.client.subscribe(destination, (message) => {
+      console.log(`[WebSocket] ========== Received message from ${destination} ==========`)
+      console.log('[WebSocket] Message body:', message.body)
       try {
         const body = JSON.parse(message.body)
+        console.log(`[WebSocket] Parsed body:`, body)
         callback(body)
       } catch (error) {
         // 如果解析失败，直接返回原始body
+        console.warn(`[WebSocket] Failed to parse message from ${destination}, using raw body:`, message.body)
         callback(message.body)
       }
     })
 
     // 保存订阅以便后续清理
     this.subscriptions.set(destination, subscription)
+    console.log(`[WebSocket] Subscription added for: ${destination}, total subscriptions: ${this.subscriptions.size}`)
+    console.log(`[WebSocket] ========== Subscription complete for ${destination} ==========`)
 
     // 返回取消订阅函数
     return () => {
+      console.log(`[WebSocket] Unsubscribing from: ${destination}`)
       subscription.unsubscribe()
       this.subscriptions.delete(destination)
     }

@@ -56,6 +56,9 @@ public class AsyncExportService {
     @Autowired
     private ExportConfig exportConfig;
 
+    @Autowired
+    private WebSocketService webSocketService;
+
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     /**
@@ -76,8 +79,12 @@ public class AsyncExportService {
 
         exportTaskMapper.insert(task);
 
+        // 获取当前用户ID，传递给异步方法
+        Long userId = getCurrentUserId();
+        log.info("Export task created: taskId={}, username={}, userId={}", task.getId(), username, userId);
+
         // 异步执行导出
-        executeExportAsync(task.getId(), request, username);
+        executeExportAsync(task.getId(), request, username, userId);
 
         return task.getId();
     }
@@ -86,8 +93,8 @@ public class AsyncExportService {
      * 异步执行导出
      */
     @Async("exportExecutor")
-    public void executeExportAsync(Long taskId, CreateExportTaskRequest request, String username) {
-        log.info("开始异步导出任务: taskId={}, taskName={}", taskId, request.getTaskName());
+    public void executeExportAsync(Long taskId, CreateExportTaskRequest request, String username, Long userId) {
+        log.info("开始异步导出任务: taskId={}, taskName={}, userId={}", taskId, request.getTaskName(), userId);
 
         SysExportTask task = exportTaskMapper.selectById(taskId);
         if (task == null) {
@@ -110,6 +117,38 @@ public class AsyncExportService {
             task.setEndTime(LocalDateTime.now());
             exportTaskMapper.updateById(task);
 
+            // 推送任务完成通知
+            try {
+                if (userId != null) {
+                    log.info("Preparing to send export completion notification: userId={}, taskId={}", userId, task.getId());
+                    log.info("webSocketService is null: {}", webSocketService == null);
+                    ExportTaskResponse taskResponse = convertToResponse(task);
+                    int pendingCount = getPendingCount(username);
+
+                    // 推送任务完成消息（包含待下载数量）
+                    ExportTaskWebSocketMessage wsMessage = new ExportTaskWebSocketMessage(
+                            "task_completed",
+                            taskResponse,
+                            pendingCount,
+                            "导出任务已完成"
+                    );
+                    log.info("About to call sendExportTaskToUser");
+                    webSocketService.sendExportTaskToUser(userId, wsMessage);
+                    log.info("Called sendExportTaskToUser, about to call sendExportPendingCountToUser");
+
+                    // 单独推送待下载数量更新（通过专门通道）
+                    webSocketService.sendExportPendingCountToUser(userId, pendingCount);
+                    log.info("Called sendExportPendingCountToUser");
+
+                    log.info("Export task completed notification sent: userId={}, taskId={}, pendingCount={}",
+                        userId, task.getId(), pendingCount);
+                } else {
+                    log.warn("Cannot send export completion notification: userId is null");
+                }
+            } catch (Exception e) {
+                log.error("Failed to send WebSocket notification for task completion", e);
+            }
+
             log.info("异步导出任务完成: taskId={}, filePath={}", taskId, filePath);
 
         } catch (Exception e) {
@@ -118,6 +157,22 @@ public class AsyncExportService {
             task.setErrorMessage(e.getMessage());
             task.setEndTime(LocalDateTime.now());
             exportTaskMapper.updateById(task);
+
+            // 推送任务失败通知
+            try {
+                if (userId != null) {
+                    ExportTaskResponse taskResponse = convertToResponse(task);
+                    ExportTaskWebSocketMessage wsMessage = new ExportTaskWebSocketMessage(
+                            "task_failed",
+                            taskResponse,
+                            null,
+                            "导出任务失败: " + e.getMessage()
+                    );
+                    webSocketService.sendExportTaskToUser(userId, wsMessage);
+                }
+            } catch (Exception ex) {
+                log.error("Failed to send WebSocket notification for task failure", ex);
+            }
         }
     }
 
@@ -556,6 +611,17 @@ public class AsyncExportService {
 
         // 删除任务记录
         exportTaskMapper.deleteById(taskId);
+
+        // 推送更新后的待下载数量
+        try {
+            Long userId = getCurrentUserId();
+            if (userId != null) {
+                int pendingCount = getPendingCount(username);
+                webSocketService.sendExportPendingCountToUser(userId, pendingCount);
+            }
+        } catch (Exception e) {
+            log.error("Failed to send WebSocket notification for task deletion", e);
+        }
     }
 
     /**
@@ -648,5 +714,50 @@ public class AsyncExportService {
             task.setDownloaded(1);
             exportTaskMapper.updateById(task);
         }
+    }
+
+    /**
+     * 从Spring Security上下文获取当前登录用户ID
+     * 支持 LoginUser 和 UsernamePasswordAuthenticationToken（WebSocket 连接）
+     */
+    private Long getCurrentUserId() {
+        org.springframework.security.core.Authentication authentication =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null) {
+            log.debug("getCurrentUserId: authentication.getClass={}, principal.getClass={}, name={}, details={}",
+                authentication.getClass().getSimpleName(),
+                authentication.getPrincipal() != null ? authentication.getPrincipal().getClass().getSimpleName() : "null",
+                authentication.getName(),
+                authentication.getDetails());
+
+            // 支持 LoginUser（HTTP 请求）
+            if (authentication.getPrincipal() instanceof com.example.wms.security.LoginUser) {
+                com.example.wms.security.LoginUser loginUser =
+                    (com.example.wms.security.LoginUser) authentication.getPrincipal();
+                Long userId = loginUser.getUserId();
+                log.debug("getCurrentUserId: Found LoginUser, userId={}", userId);
+                return userId;
+            }
+            // 支持 UsernamePasswordAuthenticationToken（WebSocket 连接）
+            // WebSocketAuthChannelInterceptor 将 userId 存储在 details 或 name 中
+            if (authentication.getDetails() instanceof Long) {
+                Long userId = (Long) authentication.getDetails();
+                log.debug("getCurrentUserId: Found userId in details, userId={}", userId);
+                return userId;
+            }
+            // 从 Principal 的 name 获取（现在是 userId 字符串）
+            if (authentication.getName() != null) {
+                try {
+                    Long userId = Long.parseLong(authentication.getName());
+                    log.debug("getCurrentUserId: Parsed userId from name, userId={}", userId);
+                    return userId;
+                } catch (NumberFormatException e) {
+                    log.warn("getCurrentUserId: Cannot parse name as Long: {}", authentication.getName());
+                }
+            }
+        }
+        // 如果无法获取，返回null（推送将被跳过）
+        log.warn("getCurrentUserId: Unable to get userId, returning null");
+        return null;
     }
 }

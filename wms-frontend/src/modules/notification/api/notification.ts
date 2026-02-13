@@ -31,7 +31,7 @@ export const getNotifications = async (params: {
       total: number
       current: number
       size: number
-    }>('/notifications/page', params)
+    }>('/sys/notifications/page', params)
   } catch (error) {
     console.warn('后端API调用失败，使用模拟数据')
     // 返回模拟数据格式
@@ -58,7 +58,7 @@ export const getUnreadCount = async () => {
   }
 
   try {
-    return await request.get<number>('/notifications/unread-count')
+    return await request.get<number>('/sys/notifications/unread-count')
   } catch (error) {
     console.warn('获取未读数量失败，使用模拟数据')
     return mockNotifications.filter(n => !n.isRead).length
@@ -67,13 +67,13 @@ export const getUnreadCount = async () => {
 
 // 根据ID获取通知
 export const getNotificationById = (id: string | number) => {
-  return request.post<Notification>('/notifications/get-by-id', { notificationId: id })
+  return request.post<Notification>('/sys/notifications/get-by-id', { notificationId: id })
 }
 
 // 标记为已读
 export const markAsRead = async (id: string | number) => {
   try {
-    return await request.post(`/notifications/${id}/read`, {})
+    return await request.post(`/sys/notifications/${id}/read`, {})
   } catch (error) {
     console.warn('标记已读失败，仅更新本地状态')
     return {}
@@ -83,7 +83,7 @@ export const markAsRead = async (id: string | number) => {
 // 全部标记为已读
 export const markAllAsRead = async () => {
   try {
-    return await request.post('/notifications/read-all', {})
+    return await request.post('/sys/notifications/read-all', {})
   } catch (error) {
     console.warn('全部标记已读失败，仅更新本地状态')
     return {}
@@ -93,7 +93,7 @@ export const markAllAsRead = async () => {
 // 删除通知
 export const deleteNotification = async (id: string | number) => {
   try {
-    return await request.post('/notifications/delete', { notificationId: id })
+    return await request.post('/sys/notifications/delete', { notificationId: id })
   } catch (error) {
     console.warn('删除通知失败，仅更新本地状态')
     return {}
@@ -103,7 +103,7 @@ export const deleteNotification = async (id: string | number) => {
 // 批量删除通知
 export const batchDeleteNotifications = async (ids: (string | number)[]) => {
   try {
-    return await request.post('/notifications/batch-delete', { notificationIds: ids })
+    return await request.post('/sys/notifications/batch-delete', { notificationIds: ids })
   } catch (error) {
     console.warn('批量删除失败，仅更新本地状态')
     return {}
@@ -117,12 +117,12 @@ export const getStatistics = () => {
     unread: number
     actionable: number
     read: number
-  }>('/notifications/statistics')
+  }>('/sys/notifications/statistics')
 }
 
 // 删除所有已读通知
 export const deleteAllReadNotifications = () => {
-  return request.post('/notifications/delete-all-read', {})
+  return request.post('/sys/notifications/delete-all-read', {})
 }
 
 // 创建通知（管理员/系统调用）
@@ -160,7 +160,7 @@ export const createNotification = (data: {
     }
   }
 
-  return request.post<{ id: number }>('/notifications/internal/create', {
+  return request.post<{ id: number }>('/sys/notifications/internal/create', {
     ...data,
     userId
   })

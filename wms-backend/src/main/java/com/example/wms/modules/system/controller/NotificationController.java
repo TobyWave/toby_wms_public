@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -23,8 +24,9 @@ import java.util.Map;
  */
 @Tag(name = "通知管理", description = "通知管理接口")
 @RestController
-@RequestMapping("/api/notifications")
+@RequestMapping("/api/sys/notifications")
 @SecurityRequirement(name = "Bearer")
+@Slf4j
 public class NotificationController {
 
     @Autowired
@@ -32,12 +34,29 @@ public class NotificationController {
 
     /**
      * 从Spring Security上下文获取当前登录用户ID
+     * 支持 LoginUser 和 UsernamePasswordAuthenticationToken（WebSocket 连接）
      */
     private Long getCurrentUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.getPrincipal() instanceof LoginUser) {
-            LoginUser loginUser = (LoginUser) authentication.getPrincipal();
-            return loginUser.getUserId();
+        if (authentication != null) {
+            // 支持 LoginUser（HTTP 请求）
+            if (authentication.getPrincipal() instanceof LoginUser) {
+                LoginUser loginUser = (LoginUser) authentication.getPrincipal();
+                return loginUser.getUserId();
+            }
+            // 支持 UsernamePasswordAuthenticationToken（WebSocket 连接）
+            // WebSocketAuthChannelInterceptor 将 userId 存储在 details 中
+            if (authentication.getDetails() instanceof Long) {
+                return (Long) authentication.getDetails();
+            }
+            // 从 Principal 的 name 获取（现在是 userId 字符串）
+            if (authentication.getName() != null) {
+                try {
+                    return Long.parseLong(authentication.getName());
+                } catch (NumberFormatException e) {
+                    // 忽略解析错误
+                }
+            }
         }
         // 如果无法获取，返回默认值（不应该发生，因为所有接口都需要认证）
         return 1L;
@@ -125,6 +144,26 @@ public class NotificationController {
     public Result<NotificationResponse> createNotification(@Valid @RequestBody NotificationCreateRequest request) {
         // TODO: 添加系统内部调用验证
         System.out.println("========== Debug: createNotification userId = " + request.getUserId());
+        NotificationResponse response = notificationService.createNotification(request);
+        return Result.success(response);
+    }
+
+    @Operation(summary = "创建测试通知")
+    @PostMapping("/test/create")
+    public Result<NotificationResponse> createTestNotification() {
+        Long userId = getCurrentUserId();
+        NotificationCreateRequest request = new NotificationCreateRequest();
+        request.setUserId(userId);
+        request.setType("info");
+        request.setTitle("测试通知");
+        request.setContent("这是一条测试通知，用于验证 WebSocket 推送功能。");
+        request.setPriority("normal");
+        request.setCategory("informational");
+        request.setLink("/notifications");
+        request.setLinkText("查看详情");
+        request.setLinkType("custom");
+        request.setLinkTarget("current");
+
         NotificationResponse response = notificationService.createNotification(request);
         return Result.success(response);
     }

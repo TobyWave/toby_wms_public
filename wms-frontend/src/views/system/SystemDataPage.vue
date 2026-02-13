@@ -1752,11 +1752,16 @@ const handleExecuteExport = async () => {
     // 最大同步导出行数（超过此数量使用异步导出）
     const maxSyncRows = 5000
 
-    if (totalCount > maxSyncRows) {
-      // 数据量大，使用异步导出
+    // 判断是否使用异步导出：
+    // 1. 选择"全部数据"时，强制使用异步导出
+    // 2. 选择"当前页"或"选中行"但数据量超过5000时，使用异步导出
+    const useAsyncExport = exportForm.exportMode === 'all' || totalCount > maxSyncRows
+
+    if (useAsyncExport) {
+      // 使用异步导出
       await executeAsyncExport(menuId, exportSql, filteredParams, selectedIds)
     } else {
-      // 数据量小，使用同步导出
+      // 使用同步导出
       await executeSyncExport(menuId, exportSql, filteredParams, selectedIds)
     }
   } catch (error: any) {
@@ -1832,19 +1837,27 @@ const executeSyncExport = async (menuId: string, exportSql: string, params: Reco
 
 // 异步导出
 const executeAsyncExport = async (menuId: string, exportSql: string, params: Record<string, any>, selectedIds?: string[]) => {
+  console.log('[SystemDataPage] executeAsyncExport called')
   const taskName = `${menuConfig.value.pageName}_${exportForm.exportMode}_${new Date().getTime()}`
+  console.log('[SystemDataPage] Creating export task:', taskName)
 
-  await menuApi.createExportTask({
-    taskName,
-    menuId,
-    exportMode: exportForm.exportMode,
-    selectedIds,
-    includeDetailTables: exportForm.includeDetailTables,
-    exportSql,
-    params: Object.keys(params).length > 0 ? params : undefined,
-    sortField: pagination.sortField,
-    sortOrder: pagination.sortOrder
-  })
+  try {
+    const taskId = await menuApi.createExportTask({
+      taskName,
+      menuId,
+      exportMode: exportForm.exportMode,
+      selectedIds,
+      includeDetailTables: exportForm.includeDetailTables,
+      exportSql,
+      params: Object.keys(params).length > 0 ? params : undefined,
+      sortField: pagination.sortField,
+      sortOrder: pagination.sortOrder
+    }) as any
+    console.log('[SystemDataPage] Export task created with ID:', taskId)
+  } catch (error) {
+    console.error('[SystemDataPage] Failed to create export task:', error)
+    throw error
+  }
 
   showExportDialog.value = false
 
@@ -1853,27 +1866,14 @@ const executeAsyncExport = async (menuId: string, exportSql: string, params: Rec
     duration: 3000
   })
 
-  // 询问是否跳转到大数据导出管理页面
-  try {
-    await ElMessageBox.confirm(
-      '大数据导出已创建，是否前往大数据导出管理页面查看进度？',
-      '大数据导出已创建',
-      {
-        confirmButtonText: '前往',
-        cancelButtonText: '稍后再说',
-        type: 'info'
-      }
-    )
-
-    // 打开大数据导出管理弹窗
-    if (props.openExportTasks) {
-      props.openExportTasks()
-    } else {
-      // 如果没有提供回调，则使用路由跳转（兼容性处理）
-      await router.push('/system/export-tasks')
-    }
-  } catch {
-    // 用户选择稍后再说
+  // 直接打开大数据导出中心（不再弹出确认框）
+  if (props.openExportTasks) {
+    console.log('[SystemDataPage] Opening export tasks via callback')
+    props.openExportTasks()
+  } else {
+    console.log('[SystemDataPage] Dispatching open-export-center event')
+    // 如果没有提供回调，则触发打开导出中心事件
+    window.dispatchEvent(new CustomEvent('open-export-center'))
   }
 }
 

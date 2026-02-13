@@ -60,14 +60,8 @@
           </el-menu>
         </div>
         <div class="header-right">
-          <!-- 大数据导出管理 -->
-          <el-tooltip content="大数据导出" placement="bottom">
-            <el-badge :value="pendingExportCount" :hidden="pendingExportCount === 0" class="export-badge">
-              <div class="header-action-icon" @click="showExportTasksDialog = true">
-                <el-icon :size="20"><Download /></el-icon>
-              </div>
-            </el-badge>
-          </el-tooltip>
+          <!-- 大数据导出中心 -->
+          <ExportCenter />
 
           <!-- 通知中心 -->
           <NotificationCenter />
@@ -93,19 +87,12 @@
       </el-header>
       <!-- 标签页和内容区域 -->
       <el-main class="main-content">
-        <MainView ref="mainViewRef" :openExportTasks="() => showExportTasksDialog = true" />
+        <MainView ref="mainViewRef" />
       </el-main>
     </el-container>
 
     <!-- 修改密码对话框 -->
     <PasswordDialog v-if="showPasswordDialog" @close="showPasswordDialog = false" />
-
-    <!-- 大数据导出管理对话框 -->
-    <ExportTasksDialog
-      :visible="showExportTasksDialog"
-      @close="showExportTasksDialog = false"
-      @refresh="fetchPendingExportCount"
-    />
   </el-container>
 </template>
 <script setup lang="ts">
@@ -114,34 +101,40 @@ import { useRouter } from 'vue-router'
 import { useUserStore } from '@/store/modules/user'
 import { useLocaleStore } from '@/store/modules/locale'
 import { useSystemConfigStore } from '@/store/modules/systemConfig'
+import { useNotificationStore } from '@/store/modules/notification'
 import MainView from '@/components/MainView.vue'
 import SidebarMenuItem from './SidebarMenuItem.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
+import ExportCenter from '@/components/ExportCenter.vue'
 import PasswordDialog from '@/components/PasswordDialog.vue'
-import ExportTasksDialog from '@/components/ExportTasksDialog.vue'
 import { ElMessageBox } from 'element-plus'
-import { Download } from '@element-plus/icons-vue'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
-import { menuApi } from '@/modules/system/api/menu'
 
 const router = useRouter()
 const userStore = useUserStore()
 const localeStore = useLocaleStore()
 const systemConfigStore = useSystemConfigStore()
+const notificationStore = useNotificationStore()
 const mainViewRef = ref()
+
+// 修改密码对话框
+const showPasswordDialog = ref(false)
 
 // 初始化时加载语言列表
 onMounted(async () => {
   await localeStore.loadAvailableLanguages()
   await systemConfigStore.loadPublicConfigs()
-  // 启动大数据导出轮询
-  startPolling()
+
+  // 连接通知 WebSocket（包含导出任务订阅）
+  if (userStore.isLogin) {
+    notificationStore.connectWebSocket()
+  }
 })
 
-// 组件卸载时清理定时器
+// 组件卸载时清理
 onUnmounted(() => {
-  stopPolling()
+  notificationStore.disconnectWebSocket()
 })
 
 const isCollapse = ref(false)
@@ -293,45 +286,6 @@ const localizedMenuList = computed(() => {
 const localizedTopMenuList = computed(() => {
   return addLocalizedNames(topMenuList.value)
 })
-
-// 修改密码对话框
-const showPasswordDialog = ref(false)
-// 大数据导出对话框
-const showExportTasksDialog = ref(false)
-
-// 未下载大数据导出数量
-const pendingExportCount = ref(0)
-// 轮询定时器
-let pollTimer: number | null = null
-
-// 获取未下载任务数量
-const fetchPendingExportCount = async () => {
-  try {
-    const count = await menuApi.getPendingExportCount() as any
-    pendingExportCount.value = count || 0
-  } catch (error) {
-    console.error('获取未下载任务数量失败:', error)
-  }
-}
-
-// 启动轮询
-const startPolling = () => {
-  // 立即获取一次
-  fetchPendingExportCount()
-
-  // 每30秒轮询一次
-  pollTimer = window.setInterval(() => {
-    fetchPendingExportCount()
-  }, 30000)
-}
-
-// 停止轮询
-const stopPolling = () => {
-  if (pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = null
-  }
-}
 
 const handleCommand = async (command: string) => {
   switch (command) {
@@ -544,33 +498,6 @@ const handleCommand = async (command: string) => {
         display: flex;
         align-items: center;
         gap: 16px;
-        .export-badge {
-          position: relative;
-          :deep(.el-badge__content) {
-            background-color: #f56c6c !important;
-            border-color: #f56c6c !important;
-            height: 16px !important;
-            line-height: 16px !important;
-            padding: 0 4px !important;
-            font-size: 11px !important;
-            min-width: 16px !important;
-            position: absolute !important;
-            top: 0 !important;
-            right: 2px !important;
-            transform: none !important;
-          }
-        }
-        .header-action-icon {
-          font-size: 20px;
-          cursor: pointer;
-          padding: 8px;
-          border-radius: 4px;
-          transition: all 0.3s;
-          &:hover {
-            color: #409eff;
-            background-color: #f5f5f5;
-          }
-        }
         .language-dropdown {
           .language-selector {
             display: flex;

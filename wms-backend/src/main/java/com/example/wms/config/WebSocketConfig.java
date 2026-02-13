@@ -27,6 +27,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         config.enableSimpleBroker("/topic", "/queue");
         // 设置客户端发送消息的前缀
         config.setApplicationDestinationPrefixes("/app");
+        // 设置用户目标前缀，这是 convertAndSendToUser 正常工作所必需的
+        config.setUserDestinationPrefix("/user");
     }
 
     @Override
@@ -40,6 +42,12 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void configureClientInboundChannel(@NonNull ChannelRegistration registration) {
         // 注册认证拦截器
+        registration.interceptors(authChannelInterceptor);
+    }
+
+    @Override
+    public void configureClientOutboundChannel(@NonNull ChannelRegistration registration) {
+        // 同样注册拦截器到出站通道，用于记录消息发送
         registration.interceptors(authChannelInterceptor);
     }
 }

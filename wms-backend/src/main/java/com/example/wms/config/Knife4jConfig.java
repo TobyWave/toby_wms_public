@@ -7,6 +7,7 @@ import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.security.SecurityScheme.Type;
 import org.springdoc.core.models.GroupedOpenApi;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -29,7 +30,7 @@ public class Knife4jConfig {
                                         .type(Type.HTTP)
                                         .scheme("bearer")
                                         .bearerFormat("JWT")
-                                        .description("请输入JWT Token，格式：Bearer {token}")));
+                                        .description("请输入JWT Token，无需添加 Bearer 前缀")));
     }
 
     @Bean
@@ -62,5 +63,21 @@ public class Knife4jConfig {
                 .group("04-库存管理")
                 .pathsToMatch("/api/inventory/**")
                 .build();
+    }
+
+    /**
+     * 自定义 OpenAPI 配置，修复 Swagger 发送 bearer 请求头而不是 Authorization 的问题
+     */
+    @Bean
+    public OpenApiCustomizer openApiCustomizer() {
+        return openApi -> {
+            openApi.getComponents().getSecuritySchemes().forEach((name, scheme) -> {
+                if ("Bearer".equals(name)) {
+                    // 使用 HTTP bearer 认证类型，确保 Swagger 发送 Authorization: Bearer <token>
+                    scheme.setType(Type.HTTP);
+                    scheme.setScheme("bearer");
+                }
+            });
+        };
     }
 }

@@ -734,11 +734,10 @@ const toggleSound = () => {
 
 // 组件挂载时初始化
 onMounted(async () => {
-  // 初始化通知数据
+  // 只在用户已登录时初始化
   if (userStore.isLogin) {
+    // WebSocket 已在 layout/index.vue 中连接，这里只需获取通知数据
     await fetchNotifications()
-    // 连接 WebSocket 实时接收通知
-    notificationStore.connectWebSocket()
   }
 })
 
