@@ -63,17 +63,6 @@ const routes: RouteRecordRaw[] = [
           requiresAuth: true
         }
       },
-      // 大数据导出管理页面
-      {
-        path: 'system/export-tasks',
-        name: 'ExportTaskManagement',
-        component: () => import('@/modules/system/views/export/ExportTaskManagement.vue'),
-        meta: {
-          title: '大数据导出',
-          icon: 'Download',
-          requiresAuth: true
-        }
-      },
       // 系统配置管理页面
       {
         path: 'system/config',

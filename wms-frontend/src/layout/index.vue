@@ -1,5 +1,7 @@
 <template>
   <el-container class="layout-container">
+    <!-- 系统水印 -->
+    <Watermark />
     <el-aside :width="isCollapse ? '64px' : '200px'" class="sidebar">
       <div class="logo">
         <img v-if="!isCollapse && systemConfigStore.logoUrl"
@@ -104,6 +106,7 @@ import SidebarMenuItem from './SidebarMenuItem.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
 import PasswordDialog from '@/components/PasswordDialog.vue'
+import Watermark from '@/components/Watermark.vue'
 import { ElMessageBox } from 'element-plus'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 

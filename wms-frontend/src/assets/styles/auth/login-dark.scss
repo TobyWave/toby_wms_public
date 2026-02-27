@@ -1,0 +1,379 @@
+@import '@/assets/styles/variables.scss';
+@import '@/assets/styles/auth/animations.scss';
+
+// ========== 主容器 ==========
+.login-container {
+  display: grid;
+  grid-template-columns: 55fr 45fr;
+  min-height: 100vh;
+  background: $energy-gradient;
+}
+
+// ========== 左侧视觉区 ==========
+.left-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 60px 80px;
+  overflow: hidden;
+
+  // 品牌内容
+  .brand-content {
+    position: relative;
+    z-index: 2;
+    margin-bottom: 60px;
+
+    .brand-title {
+      font-size: 48px;
+      font-weight: 700;
+      color: #FFFFFF;
+      margin: 0 0 16px 0;
+      letter-spacing: -0.02em;
+      text-shadow: 0 2px 20px rgba(0, 240, 255, 0.3);
+    }
+
+    .brand-subtitle {
+      font-size: 18px;
+      color: rgba(255, 255, 255, 0.8);
+      margin: 0 0 8px 0;
+      font-weight: 400;
+    }
+
+    .brand-subtitle-en {
+      font-size: 12px;
+      color: rgba(0, 240, 255, 0.9);
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      margin: 0;
+      font-weight: 500;
+    }
+  }
+
+  // 电池图形
+  .battery-graphic {
+    position: relative;
+    z-index: 2;
+    width: 400px;
+    max-width: 100%;
+    height: auto;
+    opacity: 0.9;
+  }
+}
+
+// ========== 右侧登录区 ==========
+.right-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  background: linear-gradient(135deg,
+    rgba(10, 22, 40, 0.6) 0%,
+    rgba(15, 39, 68, 0.8) 100%);
+  position: relative;
+
+  // 背景装饰
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(ellipse at top right, rgba(0, 240, 255, 0.05), transparent 50%);
+    pointer-events: none;
+  }
+}
+
+// ========== 登录卡片 ==========
+.login-card {
+  position: relative;
+  width: 440px;
+  max-width: 100%;
+  padding: 48px;
+  background: rgba(10, 22, 40, 0.9);
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  border-radius: 24px;
+  box-shadow:
+    0 20px 60px rgba(0, 0, 0, 0.5),
+    0 0 40px rgba(0, 240, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(20px);
+  animation: cardEntrance 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+
+  // 顶部发光边框效果
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 20px;
+    right: 20px;
+    height: 1px;
+    background: linear-gradient(90deg,
+      transparent,
+      rgba(0, 240, 255, 0.5),
+      transparent);
+  }
+}
+
+// ========== 卡片头部 ==========
+.card-header {
+  text-align: center;
+  margin-bottom: 40px;
+
+  .logo-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    margin-bottom: 20px;
+    background: $btn-gradient;
+    border-radius: 16px;
+    box-shadow: 0 4px 20px rgba(0, 240, 255, 0.3);
+  }
+
+  .battery-logo {
+    width: 36px;
+    height: 36px;
+  }
+
+  h2 {
+    font-size: 26px;
+    font-weight: 600;
+    color: #FFFFFF;
+    margin: 0 0 8px 0;
+  }
+
+  .subtitle {
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.5);
+    letter-spacing: 2px;
+    margin: 0;
+  }
+}
+
+// ========== 登录表单 ==========
+.login-form {
+  .el-form-item {
+    margin-bottom: 24px;
+  }
+}
+
+// ========== 输入框样式覆盖 ==========
+:deep(.el-input) {
+  .el-input__wrapper {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 12px;
+    padding: 0 16px;
+    box-shadow: none;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+    &:hover {
+      border-color: rgba(0, 240, 255, 0.4);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    &.is-focus {
+      border-color: #00F0FF;
+      background: rgba(255, 255, 255, 0.08);
+      box-shadow:
+        0 0 0 3px rgba(0, 240, 255, 0.12),
+        0 4px 20px rgba(0, 240, 255, 0.1);
+    }
+  }
+
+  .el-input__inner {
+    color: #FFFFFF;
+    font-size: 15px;
+    height: 48px;
+
+    &::placeholder {
+      color: rgba(255, 255, 255, 0.4);
+    }
+  }
+
+  .el-input__prefix {
+    color: rgba(0, 240, 255, 0.7);
+
+    .el-icon {
+      font-size: 18px;
+    }
+  }
+
+  .el-input__suffix {
+    .el-icon {
+      color: rgba(255, 255, 255, 0.5);
+    }
+  }
+}
+
+// ========== 登录按钮 ==========
+.login-btn {
+  width: 100%;
+  height: 48px;
+  font-size: 16px;
+  font-weight: 500;
+  color: #0A1628;
+  background: $btn-gradient;
+  border: none;
+  border-radius: 12px;
+  box-shadow: 0 4px 15px rgba(0, 240, 255, 0.25);
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+  &:hover:not(:disabled) {
+    background: $btn-hover-gradient;
+    transform: translateY(-2px) scale(1.01);
+    box-shadow: 0 8px 25px rgba(0, 240, 255, 0.35);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(0) scale(0.99);
+  }
+
+  &:disabled,
+  &.is-disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  // Loading 状态
+  &.is-loading {
+    &:before {
+      background: rgba(10, 22, 40, 0.1);
+    }
+  }
+}
+
+// ========== 表单验证错误样式 ==========
+:deep(.el-form-item.is-error) {
+  .el-input__wrapper {
+    border-color: rgba(255, 107, 53, 0.5) !important;
+    box-shadow: 0 0 0 3px rgba(255, 107, 53, 0.1) !important;
+  }
+
+  .el-form-item__error {
+    color: #FF6B35;
+    font-size: 12px;
+  }
+}
+
+// ========== 响应式设计 ==========
+
+// 平板端 (768px - 1199px)
+@media (max-width: 1199px) {
+  .login-container {
+    grid-template-columns: 1fr;
+    grid-template-rows: 32vh 1fr;
+  }
+
+  .left-panel {
+    padding: 40px 60px;
+
+    .brand-content {
+      .brand-title {
+        font-size: 36px;
+      }
+
+      .brand-subtitle {
+        font-size: 16px;
+      }
+    }
+
+    .battery-graphic {
+      width: 280px;
+    }
+  }
+
+  .right-panel {
+    padding: 30px;
+  }
+
+  .login-card {
+    width: 400px;
+    padding: 40px;
+  }
+}
+
+// 移动端 (< 768px)
+@media (max-width: 767px) {
+  .login-container {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .left-panel {
+    min-height: 25vh;
+    padding: 24px 30px;
+
+    .brand-content {
+      .brand-title {
+        font-size: 24px;
+      }
+
+      .brand-subtitle {
+        font-size: 14px;
+      }
+
+      .brand-subtitle-en {
+        font-size: 10px;
+        letter-spacing: 2px;
+      }
+    }
+
+    .battery-graphic {
+      display: none;
+    }
+  }
+
+  .right-panel {
+    padding: 24px;
+  }
+
+  .login-card {
+    width: 100%;
+    padding: 32px 24px;
+    border-radius: 20px;
+  }
+
+  .card-header {
+    margin-bottom: 32px;
+
+    .logo-icon {
+      width: 56px;
+      height: 56px;
+    }
+
+    h2 {
+      font-size: 22px;
+    }
+
+    .subtitle {
+      font-size: 12px;
+    }
+  }
+
+  .login-form {
+    .el-form-item {
+      margin-bottom: 20px;
+    }
+  }
+
+  :deep(.el-input) {
+    .el-input__wrapper {
+      padding: 0 14px;
+    }
+
+    .el-input__inner {
+      height: 46px;
+      font-size: 14px;
+    }
+  }
+
+  .login-btn {
+    height: 46px;
+    font-size: 15px;
+  }
+}

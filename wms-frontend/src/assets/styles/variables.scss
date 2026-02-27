@@ -15,3 +15,30 @@ $border-color-lighter: #EBEEF5;
 $border-color-extra-light: #F2F6FC;
 
 $background-color-base: #F5F7FA;
+
+// ========== 新能源行业主题配色 ==========
+// 主色系
+$energy-dark: #0A1628;        // 深空蓝 - 背景主色
+$energy-blue: #1E3A5F;        // 科技蓝 - 渐变辅助
+$energy-cyan: #00F0FF;        // 荧光青 - 强调色、光效
+$energy-green: #00D9A5;       // 能量绿 - 成功状态
+$energy-orange: #FF6B35;      // 警告橙 - 警告状态
+
+// 渐变
+$energy-gradient: linear-gradient(135deg, #0A1628 0%, #1E3A5F 50%, #0F2744 100%);
+$btn-gradient: linear-gradient(135deg, #00D9A5 0%, #00F0FF 100%);
+$btn-hover-gradient: linear-gradient(135deg, #00E8B8 0%, #20FAFF 100%);
+
+// 玻璃态效果
+$glass-bg: rgba(255, 255, 255, 0.05);
+$glass-border: rgba(255, 255, 255, 0.1);
+$glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+
+// 光效
+$glow-cyan: 0 0 20px rgba(0, 240, 255, 0.3);
+$glow-green: 0 0 20px rgba(0, 217, 165, 0.3);
+
+// 响应式断点
+$breakpoint-mobile: 767px;
+$breakpoint-tablet: 768px;
+$breakpoint-desktop: 1200px;
