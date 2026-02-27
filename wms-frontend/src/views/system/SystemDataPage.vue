@@ -910,7 +910,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage, ElMessageBox, ElLoading, type FormInstance, type FormRules } from 'element-plus'
 import { menuApi, type Menu } from '@/modules/system/api/menu'
 import { dictApi, type DictItem } from '@/modules/system/api/dict'
 import { useUserStore } from '@/store/modules/user'
@@ -1746,77 +1746,21 @@ const handleExecuteExport = async () => {
       })
     }
 
-    // 先查询数据总量，决定使用同步还是异步导出
-    const totalCount = await getTotalCount(exportSql, filteredParams, exportForm.exportMode, selectedIds)
-
-    // 最大同步导出行数（超过此数量使用异步导出）
-    const maxSyncRows = 5000
-
-    // 判断是否使用异步导出：
-    // 1. 选择"全部数据"时，强制使用异步导出
-    // 2. 选择"当前页"或"选中行"但数据量超过5000时，使用异步导出
-    const useAsyncExport = exportForm.exportMode === 'all' || totalCount > maxSyncRows
-
-    if (useAsyncExport) {
-      // 使用异步导出
-      await executeAsyncExport(menuId, exportSql, filteredParams, selectedIds)
+    // 根据导出模式选择导出方式
+    // - current 和 selected 模式：使用小数据量导出（前端生成Excel）
+    // - all 模式：使用大数据量导出（后端使用SXSSFWorkbook生成Excel）
+    if (exportForm.exportMode === 'current' || exportForm.exportMode === 'selected') {
+      await executeSmallDataExport(menuId, exportSql, filteredParams, selectedIds)
     } else {
-      // 使用同步导出
-      await executeSyncExport(menuId, exportSql, filteredParams, selectedIds)
+      await executeLargeDataExport(menuId, exportSql, filteredParams, selectedIds)
     }
   } catch (error: any) {
     ElMessage.error(error.message || '导出失败')
   }
 }
 
-// 查询数据总量
-const getTotalCount = async (exportSql: string, params: Record<string, any>, exportMode: string, selectedIds?: string[]): Promise<number> => {
-  try {
-    // 对于 current 模式，直接返回分页大小
-    if (exportMode === 'current') {
-      return pagination.size || 20
-    }
-
-    // 对于 selected 模式，直接返回选中行数
-    if (exportMode === 'selected' && selectedIds) {
-      return selectedIds.length
-    }
-
-    // 构建计数SQL（仅用于 all 模式）
-    let countSql = exportSql.replace(/^SELECT[\s\S]+?FROM/i, 'SELECT COUNT(*) AS total FROM')
-
-    // 处理动态参数
-    if (Object.keys(params).length > 0) {
-      const whereClause = Object.entries(params)
-        .map(([key, value]) => `${key} = '${value}'`)
-        .join(' AND ')
-      if (whereClause) {
-        countSql += (countSql.toUpperCase().includes(' WHERE ') ? ` AND ${whereClause}` : ` WHERE ${whereClause}`)
-      }
-    }
-
-    // 执行查询
-    const result = await menuApi.queryDynamicData({
-      menuId: getMenuId()!,
-      sql: countSql,
-      pageNum: 1,
-      pageSize: 1
-    }) as any
-
-    // COUNT 查询返回的数据在 records[0].total 中
-    if (result.records && result.records.length > 0 && result.records[0].total !== undefined) {
-      return Number(result.records[0].total) || 0
-    }
-
-    return 0
-  } catch {
-    // 如果查询失败，返回一个较大的数，走异步导出
-    return 10001
-  }
-}
-
-// 同步导出
-const executeSyncExport = async (menuId: string, exportSql: string, params: Record<string, any>, selectedIds?: string[]) => {
+// 小数据量同步导出（前端生成Excel）
+const executeSmallDataExport = async (menuId: string, exportSql: string, params: Record<string, any>, selectedIds?: string[]) => {
   const result = await menuApi.exportPageData({
     menuId,
     exportMode: exportForm.exportMode,
@@ -1835,15 +1779,18 @@ const executeSyncExport = async (menuId: string, exportSql: string, params: Reco
   ElMessage.success('导出成功')
 }
 
-// 异步导出
-const executeAsyncExport = async (menuId: string, exportSql: string, params: Record<string, any>, selectedIds?: string[]) => {
-  console.log('[SystemDataPage] executeAsyncExport called')
-  const taskName = `${menuConfig.value.pageName}_${exportForm.exportMode}_${new Date().getTime()}`
-  console.log('[SystemDataPage] Creating export task:', taskName)
+// 大数据量同步导出（后端使用SXSSFWorkbook生成Excel）
+const executeLargeDataExport = async (menuId: string, exportSql: string, params: Record<string, any>, selectedIds?: string[]) => {
+  // 显示 loading 提示
+  const loadingInstance = ElLoading.service({
+    lock: true,
+    text: '正在导出数据，请稍候...',
+    background: 'rgba(0, 0, 0, 0.7)'
+  })
 
   try {
-    const taskId = await menuApi.createExportTask({
-      taskName,
+    // 调用后端同步导出接口（使用 SXSSFWorkbook）
+    const blob = await menuApi.exportLargeData({
       menuId,
       exportMode: exportForm.exportMode,
       selectedIds,
@@ -1853,27 +1800,24 @@ const executeAsyncExport = async (menuId: string, exportSql: string, params: Rec
       sortField: pagination.sortField,
       sortOrder: pagination.sortOrder
     }) as any
-    console.log('[SystemDataPage] Export task created with ID:', taskId)
-  } catch (error) {
-    console.error('[SystemDataPage] Failed to create export task:', error)
+
+    // 下载文件
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${menuConfig.value.pageName}_${new Date().getTime()}.xlsx`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    window.URL.revokeObjectURL(url)
+
+    showExportDialog.value = false
+    ElMessage.success('导出成功')
+  } catch (error: any) {
+    ElMessage.error(error.message || '导出失败')
     throw error
-  }
-
-  showExportDialog.value = false
-
-  ElMessage.success({
-    message: '大数据导出已创建，请在大数据导出管理中查看进度',
-    duration: 3000
-  })
-
-  // 直接打开大数据导出中心（不再弹出确认框）
-  if (props.openExportTasks) {
-    console.log('[SystemDataPage] Opening export tasks via callback')
-    props.openExportTasks()
-  } else {
-    console.log('[SystemDataPage] Dispatching open-export-center event')
-    // 如果没有提供回调，则触发打开导出中心事件
-    window.dispatchEvent(new CustomEvent('open-export-center'))
+  } finally {
+    loadingInstance.close()
   }
 }
 

@@ -60,9 +60,6 @@
           </el-menu>
         </div>
         <div class="header-right">
-          <!-- 大数据导出中心 -->
-          <ExportCenter />
-
           <!-- 通知中心 -->
           <NotificationCenter />
 
@@ -106,7 +103,6 @@ import MainView from '@/components/MainView.vue'
 import SidebarMenuItem from './SidebarMenuItem.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
-import ExportCenter from '@/components/ExportCenter.vue'
 import PasswordDialog from '@/components/PasswordDialog.vue'
 import { ElMessageBox } from 'element-plus'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'

@@ -281,10 +281,9 @@ export interface DataExportResponse {
 }
 
 /**
- * 创建大数据导出请求
+ * 大数据量同步导出请求
  */
-export interface CreateExportTaskRequest {
-  taskName: string
+export interface LargeDataExportRequest {
   menuId: string
   exportMode: 'current' | 'selected' | 'all'
   selectedIds?: string[]
@@ -293,39 +292,6 @@ export interface CreateExportTaskRequest {
   params?: Record<string, any>
   sortField?: string
   sortOrder?: 'ASC' | 'DESC'
-}
-
-/**
- * 大数据导出响应
- */
-export interface ExportTaskResponse {
-  id: number
-  taskName: string
-  menuId: number
-  menuName?: string
-  exportMode: string
-  totalCount: number
-  exportedCount: number
-  status: string
-  statusDesc: string
-  filePath?: string
-  errorMessage?: string
-  createdBy?: string
-  createdTime?: string
-  startTime?: string
-  endTime?: string
-  progress: number
-  downloadUrl?: string
-}
-
-/**
- * 大数据导出查询请求
- */
-export interface ExportTaskQueryRequest {
-  pageNum?: number
-  pageSize?: number
-  status?: string
-  taskName?: string
 }
 
 /**
@@ -514,52 +480,19 @@ export const menuApi = {
   },
 
   /**
-   * 导出页面数据
+   * 导出页面数据（小数据量）
    */
   exportPageData: (data: DataExportRequest) => {
     return request.post<DataExportResponse>('/sys/menu/export-data', data)
   },
 
   /**
-   * 创建大数据导出
+   * 大数据量同步导出（使用 SXSSFWorkbook）
    */
-  createExportTask: (data: CreateExportTaskRequest) => {
-    return request.post<number>('/sys/export/create', data)
-  },
-
-  /**
-   * 查询大数据导出详情
-   */
-  getExportTask: (taskId: number) => {
-    return request.post<ExportTaskResponse>('/sys/export/get-by-id', { taskId })
-  },
-
-  /**
-   * 分页查询大数据导出
-   */
-  getExportTasks: (data: ExportTaskQueryRequest) => {
-    return request.post<PageResult<ExportTaskResponse>>('/sys/export/page', data)
-  },
-
-  /**
-   * 删除大数据导出
-   */
-  deleteExportTask: (taskId: number) => {
-    return request.post('/sys/export/delete', { taskId })
-  },
-
-  /**
-   * 下载导出文件
-   */
-  downloadExportFile: (taskId: number) => {
-    return `/api/sys/export/download/${taskId}`
-  },
-
-  /**
-   * 获取未下载任务数量
-   */
-  getPendingExportCount: () => {
-    return request.get<number>('/sys/export/pending-count')
+  exportLargeData: (data: LargeDataExportRequest) => {
+    return request.post<Blob>('/sys/menu/export-large-data', data, {
+      responseType: 'blob'
+    })
   }
 }
 

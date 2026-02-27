@@ -282,4 +282,13 @@ public class MenuController {
         return Result.success(response);
     }
 
+    @Operation(summary = "大数据量同步导出（使用SXSSFWorkbook）")
+    @PostMapping("/export-large-data")
+    @Log(module = "菜单管理", businessType = BusinessType.OTHER, description = "大数据量同步导出")
+    public void exportLargeData(
+            @Valid @RequestBody com.example.wms.modules.system.dto.LargeDataExportRequest request,
+            jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
+        menuService.exportLargeData(request, response);
+    }
+
 }

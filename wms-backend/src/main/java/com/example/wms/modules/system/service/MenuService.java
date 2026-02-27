@@ -2350,5 +2350,323 @@ public class MenuService {
         return true;
     }
 
-}
+    /**
+     * 大数据量同步导出（使用 SXSSFWorkbook 流式写入）
+     * @param request 导出请求
+     * @param response HTTP响应
+     */
+    public void exportLargeData(com.example.wms.modules.system.dto.LargeDataExportRequest request,
+                                 jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
+        SysMenu menu = menuMapper.selectById(request.getMenuId());
+        if (menu == null) {
+            throw new BusinessException("菜单不存在");
+        }
 
+        try {
+            // 解析菜单配置
+            MenuConfigDO config = null;
+            if (StringUtils.hasText(menu.getConfigJson())) {
+                config = objectMapper.readValue(menu.getConfigJson(), MenuConfigDO.class);
+            }
+
+            // 解析 i18nJson 用于获取本地化列名
+            com.fasterxml.jackson.databind.JsonNode i18nRoot = null;
+            if (StringUtils.hasText(menu.getI18nJson())) {
+                try {
+                    i18nRoot = objectMapper.readTree(menu.getI18nJson());
+                } catch (Exception e) {
+                    log.warn("Failed to parse i18nJson for menu: {}", menu.getId(), e);
+                }
+            }
+
+            // 获取主键字段名
+            String primaryKeyField = "id";
+            if (config != null && config.getColumnList() != null) {
+                for (ColumnConfigDO column : config.getColumnList()) {
+                    if (column.getIsPrimaryKey() != null && column.getIsPrimaryKey()) {
+                        primaryKeyField = column.getField();
+                        break;
+                    }
+                }
+            }
+
+            // 构建主表查询SQL
+            String masterSql = request.getExportSql();
+            if (!StringUtils.hasText(masterSql)) {
+                masterSql = menu.getSqlText();
+            }
+
+            // 根据导出模式处理SQL
+            String finalMasterSql = masterSql;
+            if ("selected".equals(request.getExportMode()) && request.getSelectedIds() != null && !request.getSelectedIds().isEmpty()) {
+                String idsStr = request.getSelectedIds().stream()
+                    .map(String::valueOf)
+                    .collect(java.util.stream.Collectors.joining(","));
+                String upperSql = masterSql.toUpperCase();
+                String whereClause = upperSql.contains(" WHERE ")
+                    ? " AND " + primaryKeyField + " IN (" + idsStr + ")"
+                    : " WHERE " + primaryKeyField + " IN (" + idsStr + ")";
+                finalMasterSql = masterSql + whereClause;
+            }
+
+            // 处理动态参数
+            if (request.getParams() != null && !request.getParams().isEmpty()) {
+                finalMasterSql = buildDynamicSql(finalMasterSql, request.getParams());
+            }
+
+            // 添加排序
+            if (StringUtils.hasText(request.getSortField())) {
+                boolean isValidSortField = false;
+                if (config != null && config.getColumnList() != null) {
+                    for (ColumnConfigDO column : config.getColumnList()) {
+                        if (request.getSortField().equals(column.getField())) {
+                            isValidSortField = true;
+                            break;
+                        }
+                    }
+                }
+                if (isValidSortField) {
+                    String sortOrder = StringUtils.hasText(request.getSortOrder()) ? request.getSortOrder() : "ASC";
+                    finalMasterSql += " ORDER BY " + request.getSortField() + " " + sortOrder;
+                }
+            } else {
+                finalMasterSql += " ORDER BY " + primaryKeyField + " DESC";
+            }
+
+            // 设置响应头
+            String fileName = java.net.URLEncoder.encode(menu.getPageName() + "_" + java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss")) + ".xlsx", "UTF-8");
+            response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''" + fileName);
+
+            // 使用 SXSSFWorkbook 进行流式写入
+            try (org.apache.poi.xssf.streaming.SXSSFWorkbook workbook = new org.apache.poi.xssf.streaming.SXSSFWorkbook()) {
+                // 导出主表数据
+                exportMasterSheet(workbook, menu, config, finalMasterSql, i18nRoot);
+
+                // 导出从表数据
+                if (request.getIncludeDetailTables() != null && request.getIncludeDetailTables()
+                    && config != null && config.getDetailTables() != null && !config.getDetailTables().isEmpty()) {
+                    exportDetailSheets(workbook, menu, config, primaryKeyField, i18nRoot, masterSql);
+                }
+
+                // 写入响应输出流
+                workbook.write(response.getOutputStream());
+                response.getOutputStream().flush();
+            }
+
+        } catch (Exception e) {
+            log.error("导出大数据失败: menuId={}, error={}", request.getMenuId(), e.getMessage(), e);
+            throw new BusinessException("导出失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 导出主表数据
+     */
+    private void exportMasterSheet(org.apache.poi.xssf.streaming.SXSSFWorkbook workbook, SysMenu menu,
+                                     MenuConfigDO config, String sql,
+                                     com.fasterxml.jackson.databind.JsonNode i18nRoot) {
+        org.apache.poi.ss.usermodel.Sheet sheet = workbook.createSheet(menu.getPageName());
+
+        // 创建表头样式
+        org.apache.poi.ss.usermodel.CellStyle headerStyle = createHeaderStyle(workbook);
+
+        // 创建列配置
+        List<ColumnConfigDO> columns = config != null && config.getColumnList() != null ? config.getColumnList() : new java.util.ArrayList<>();
+
+        // 写入表头（使用本地化列名）
+        org.apache.poi.ss.usermodel.Row headerRow = sheet.createRow(0);
+        for (int i = 0; i < columns.size(); i++) {
+            org.apache.poi.ss.usermodel.Cell cell = headerRow.createCell(i);
+            ColumnConfigDO column = columns.get(i);
+
+            // 尝试从i18n配置中获取列标签
+            String columnLabel = column.getField();
+            if (i18nRoot != null && i18nRoot.has("columns")) {
+                com.fasterxml.jackson.databind.JsonNode columnsNode = i18nRoot.get("columns");
+                if (columnsNode != null && columnsNode.has(column.getField())) {
+                    com.fasterxml.jackson.databind.JsonNode columnNode = columnsNode.get(column.getField());
+                    if (columnNode != null && columnNode.has("label")) {
+                        com.fasterxml.jackson.databind.JsonNode labelNode = columnNode.get("label");
+                        if (labelNode.has("zh-CN")) {
+                            columnLabel = labelNode.get("zh-CN").asText();
+                        } else if (labelNode.has("en-US")) {
+                            columnLabel = labelNode.get("en-US").asText();
+                        }
+                    }
+                }
+            }
+
+            cell.setCellValue(columnLabel);
+            cell.setCellStyle(headerStyle);
+        }
+
+        // 分批查询数据并写入（每批5000条）
+        int batchSize = 5000;
+        int offset = 0;
+
+        while (true) {
+            String limitSql = sql + " LIMIT " + batchSize + " OFFSET " + offset;
+            List<Map<String, Object>> batchData = jdbcTemplate.queryForList(limitSql);
+
+            if (batchData.isEmpty()) {
+                break;
+            }
+
+            // 写入数据行
+            for (Map<String, Object> row : batchData) {
+                org.apache.poi.ss.usermodel.Row dataRow = sheet.createRow(sheet.getLastRowNum() + 1);
+                for (int i = 0; i < columns.size(); i++) {
+                    org.apache.poi.ss.usermodel.Cell cell = dataRow.createCell(i);
+                    Object value = row.get(columns.get(i).getField());
+                    setCellValue(cell, value);
+                }
+            }
+
+            offset += batchSize;
+
+            if (batchData.size() < batchSize) {
+                break;
+            }
+        }
+
+        // 设置固定列宽
+        for (int i = 0; i < columns.size(); i++) {
+            int fieldLength = columns.get(i).getField() != null ? columns.get(i).getField().length() : 10;
+            int columnWidth = Math.max(15, Math.min(50, fieldLength * 2));
+            sheet.setColumnWidth(i, columnWidth * 256);
+        }
+    }
+
+    /**
+     * 导出从表数据
+     */
+    private void exportDetailSheets(org.apache.poi.xssf.streaming.SXSSFWorkbook workbook, SysMenu menu,
+                                      MenuConfigDO config, String primaryKeyField,
+                                      com.fasterxml.jackson.databind.JsonNode i18nRoot, String masterSql) {
+        if (config.getDetailTables() == null) {
+            return;
+        }
+
+        for (int detailTableIndex = 0; detailTableIndex < config.getDetailTables().size(); detailTableIndex++) {
+            DetailTableConfigDO detailTable = config.getDetailTables().get(detailTableIndex);
+            org.apache.poi.ss.usermodel.Sheet sheet = workbook.createSheet(
+                detailTable.getTableLabel() != null ? detailTable.getTableLabel() : detailTable.getTableName());
+
+            List<ColumnConfigDO> columns = detailTable.getColumnList() != null ? detailTable.getColumnList() : new java.util.ArrayList<>();
+
+            // 写入表头
+            org.apache.poi.ss.usermodel.Row headerRow = sheet.createRow(0);
+            org.apache.poi.ss.usermodel.CellStyle headerStyle = createHeaderStyle(workbook);
+            for (int i = 0; i < columns.size(); i++) {
+                org.apache.poi.ss.usermodel.Cell cell = headerRow.createCell(i);
+                ColumnConfigDO column = columns.get(i);
+
+                String columnLabel = column.getField();
+                if (i18nRoot != null && i18nRoot.has("detailTables")) {
+                    com.fasterxml.jackson.databind.JsonNode detailTablesNode = i18nRoot.get("detailTables");
+                    if (detailTablesNode != null && detailTablesNode.has(String.valueOf(detailTableIndex))) {
+                        com.fasterxml.jackson.databind.JsonNode detailTableI18n = detailTablesNode.get(String.valueOf(detailTableIndex));
+                        if (detailTableI18n != null && detailTableI18n.has("columns")) {
+                            com.fasterxml.jackson.databind.JsonNode detailColumnsNode = detailTableI18n.get("columns");
+                            if (detailColumnsNode != null && detailColumnsNode.has(column.getField())) {
+                                com.fasterxml.jackson.databind.JsonNode columnNode = detailColumnsNode.get(column.getField());
+                                if (columnNode != null && columnNode.has("label")) {
+                                    com.fasterxml.jackson.databind.JsonNode labelNode = columnNode.get("label");
+                                    if (labelNode.has("zh-CN")) {
+                                        columnLabel = labelNode.get("zh-CN").asText();
+                                    } else if (labelNode.has("en-US")) {
+                                        columnLabel = labelNode.get("en-US").asText();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                cell.setCellValue(columnLabel);
+                cell.setCellStyle(headerStyle);
+            }
+
+            // 分批查询主表数据
+            int batchSize = 5000;
+            int offset = 0;
+
+            while (true) {
+                String masterIdSql = masterSql + " LIMIT " + batchSize + " OFFSET " + offset;
+                List<Map<String, Object>> masterBatch = jdbcTemplate.queryForList(masterIdSql);
+
+                if (masterBatch.isEmpty()) {
+                    break;
+                }
+
+                // 查询从表数据
+                for (Map<String, Object> masterRow : masterBatch) {
+                    Object masterKeyValue = masterRow.get(primaryKeyField);
+                    if (masterKeyValue == null) continue;
+
+                    String detailSql = detailTable.getSqlText();
+                    String upperSql = detailSql.toUpperCase();
+                    String whereClause = upperSql.contains(" WHERE ")
+                        ? " AND " + detailTable.getForeignKey() + " = " + masterKeyValue
+                        : " WHERE " + detailTable.getForeignKey() + " = " + masterKeyValue;
+                    detailSql = detailSql + whereClause;
+
+                    List<Map<String, Object>> detailRows = jdbcTemplate.queryForList(detailSql);
+
+                    for (Map<String, Object> row : detailRows) {
+                        org.apache.poi.ss.usermodel.Row dataRow = sheet.createRow(sheet.getLastRowNum() + 1);
+                        for (int i = 0; i < columns.size(); i++) {
+                            org.apache.poi.ss.usermodel.Cell cell = dataRow.createCell(i);
+                            Object value = row.get(columns.get(i).getField());
+                            setCellValue(cell, value);
+                        }
+                    }
+                }
+
+                offset += batchSize;
+
+                if (masterBatch.size() < batchSize) {
+                    break;
+                }
+            }
+
+            // 设置固定列宽
+            for (int i = 0; i < columns.size(); i++) {
+                int fieldLength = columns.get(i).getField() != null ? columns.get(i).getField().length() : 10;
+                int columnWidth = Math.max(15, Math.min(50, fieldLength * 2));
+                sheet.setColumnWidth(i, columnWidth * 256);
+            }
+        }
+    }
+
+    /**
+     * 创建表头样式
+     */
+    private org.apache.poi.ss.usermodel.CellStyle createHeaderStyle(org.apache.poi.xssf.streaming.SXSSFWorkbook workbook) {
+        org.apache.poi.ss.usermodel.CellStyle style = workbook.createCellStyle();
+        org.apache.poi.ss.usermodel.Font font = workbook.createFont();
+        font.setBold(true);
+        style.setFont(font);
+        style.setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.GREY_25_PERCENT.getIndex());
+        style.setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND);
+        style.setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+        return style;
+    }
+
+    /**
+     * 设置单元格值
+     */
+    private void setCellValue(org.apache.poi.ss.usermodel.Cell cell, Object value) {
+        if (value == null) {
+            cell.setCellValue("");
+        } else if (value instanceof Number) {
+            cell.setCellValue(((Number) value).doubleValue());
+        } else if (value instanceof Boolean) {
+            cell.setCellValue((Boolean) value);
+        } else {
+            cell.setCellValue(String.valueOf(value));
+        }
+    }
+
+}

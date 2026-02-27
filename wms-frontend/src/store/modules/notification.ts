@@ -3,7 +3,6 @@ import { ref, computed } from 'vue'
 import type { Notification, NotificationType } from '@/types/notification'
 import * as notificationApi from '@/modules/notification/api/notification'
 import { wsClient } from '@/utils/websocket'
-import { useExportStore } from './export'
 
 type FilterType = NotificationType | 'all' | 'unread' | 'urgent'
 
@@ -285,15 +284,6 @@ export const useNotificationStore = defineStore('notification', () => {
 
           // 连接成功后获取一次未读数量
           fetchUnreadCount()
-
-          // 订阅导出任务更新
-          try {
-            console.log('[Notification Store] Calling exportStore.subscribeExportTasks()')
-            const exportStore = useExportStore()
-            exportStore.subscribeExportTasks()
-          } catch (e) {
-            console.error('[Notification Store] Failed to subscribe to export tasks:', e)
-          }
         } catch (e) {
           console.error('[Notification Store] Failed to subscribe to WebSocket topics:', e)
         }
@@ -301,13 +291,6 @@ export const useNotificationStore = defineStore('notification', () => {
       onDisconnect: () => {
         console.log('[Notification Store] WebSocket disconnected')
         wsConnected.value = false
-        // 断开导出任务订阅
-        try {
-          const exportStore = useExportStore()
-          exportStore.unsubscribeExportTasks()
-        } catch (e) {
-          console.error('[Notification Store] Failed to unsubscribe export tasks:', e)
-        }
       },
       onError: (error) => {
         console.error('[Notification Store] WebSocket connection error:', error)

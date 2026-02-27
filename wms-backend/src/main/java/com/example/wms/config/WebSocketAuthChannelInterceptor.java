@@ -37,13 +37,14 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
 
         if (accessor == null) {
+            logger.warn("Message accessor is null, returning message as-is");
             return message;
         }
 
         // 记录所有命令类型，用于调试
         StompCommand command = accessor.getCommand();
         if (command != null) {
-            logger.debug("WebSocket command: {}", command);
+            logger.info("WebSocket command: {}", command);
         }
 
         // 只在 CONNECT 命令时进行认证

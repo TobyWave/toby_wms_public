@@ -1,9 +1,12 @@
 package com.example.wms.config;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.lang.NonNull;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
@@ -13,7 +16,10 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
  */
 @Configuration
 @EnableWebSocketMessageBroker
+@EnableScheduling
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
+
+    private static final Logger log = LoggerFactory.getLogger(WebSocketConfig.class);
 
     private final WebSocketAuthChannelInterceptor authChannelInterceptor;
 
@@ -45,9 +51,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registration.interceptors(authChannelInterceptor);
     }
 
-    @Override
-    public void configureClientOutboundChannel(@NonNull ChannelRegistration registration) {
-        // 同样注册拦截器到出站通道，用于记录消息发送
-        registration.interceptors(authChannelInterceptor);
-    }
+    // 暂时禁用出站拦截器，看看是否影响消息发送
+    // @Override
+    // public void configureClientOutboundChannel(@NonNull ChannelRegistration registration) {
+    //     // 同样注册拦截器到出站通道，用于记录消息发送
+    //     registration.interceptors(authChannelInterceptor);
+    // }
 }
