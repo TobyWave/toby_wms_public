@@ -2269,7 +2269,9 @@ const getDictionaryTagType = (field: string, value: any) => {
 
 /**
  * 替换API参数中的模板变量
- * 支持格式: #{field} 替换为实际值
+ * 支持格式:
+ *   - #{field} 替换为单行数据的字段值（取第一个元素）
+ *   - #{fields} 替换为所有行的字段值数组（多选模式）
  * @param templateParams 模板参数字符串 (JSON格式)
  * @param data 数据对象 (单行或数组)
  * @returns 替换后的参数对象
@@ -2283,10 +2285,24 @@ const replaceApiTemplateParams = (templateParams: string, data: any): any => {
     // 解析JSON模板
     let templateStr = templateParams
 
-    // 如果data是数组，取第一个元素用于模板替换(单行模式)
-    const rowData = Array.isArray(data) && data.length > 0 ? data[0] : data
+    // 判断是否为数组（多选模式）
+    const isArray = Array.isArray(data) && data.length > 0
+    const rowData = isArray ? data[0] : data
 
-    // 替换 #{field} 格式的占位符
+    // 先处理多选占位符 #{fields} 格式（必须在单行占位符之前处理）
+    if (isArray && typeof rowData === 'object') {
+      templateStr = templateStr.replace(/\#\{(\w+)s\}/g, (match, field) => {
+        // 提取所有行的该字段值
+        const values = data.map((item: any) => item[field]).filter((v: any) => v !== undefined && v !== null)
+        if (values.length > 0) {
+          // 返回 JSON 数组字符串
+          return JSON.stringify(values)
+        }
+        return match
+      })
+    }
+
+    // 再处理单选占位符 #{field} 格式
     if (rowData && typeof rowData === 'object') {
       templateStr = templateStr.replace(/\#\{(\w+)\}/g, (match, field) => {
         const value = rowData[field]

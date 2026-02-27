@@ -69,43 +69,43 @@ public class ScheduledTaskController {
 
     // ==================== 任务控制 ====================
 
-    @Operation(summary = "启动定时任务")
-    @PostMapping("/start")
-    @Log(module = "定时任务管理", businessType = BusinessType.OTHER, description = "启动定时任务")
-    public Result<Void> startTask(@Valid @RequestBody TaskIdRequest request) {
-        scheduledTaskService.startTask(request.getTaskId());
+    @Operation(summary = "批量启动定时任务")
+    @PostMapping("/start-batch")
+    @Log(module = "定时任务管理", businessType = BusinessType.OTHER, description = "批量启动定时任务")
+    public Result<Void> startTasks(@Valid @RequestBody TaskIdsRequest request) {
+        scheduledTaskService.batchStartTasks(request.getTaskIdList());
         return Result.success();
     }
 
-    @Operation(summary = "停止定时任务")
-    @PostMapping("/stop")
-    @Log(module = "定时任务管理", businessType = BusinessType.OTHER, description = "停止定时任务")
-    public Result<Void> stopTask(@Valid @RequestBody TaskIdRequest request) {
-        scheduledTaskService.stopTask(request.getTaskId());
+    @Operation(summary = "批量停止定时任务")
+    @PostMapping("/stop-batch")
+    @Log(module = "定时任务管理", businessType = BusinessType.OTHER, description = "批量停止定时任务")
+    public Result<Void> stopTasks(@Valid @RequestBody TaskIdsRequest request) {
+        scheduledTaskService.batchStopTasks(request.getTaskIdList());
         return Result.success();
     }
 
-    @Operation(summary = "暂停定时任务")
-    @PostMapping("/pause")
-    @Log(module = "定时任务管理", businessType = BusinessType.OTHER, description = "暂停定时任务")
-    public Result<Void> pauseTask(@Valid @RequestBody TaskIdRequest request) {
-        scheduledTaskService.pauseTask(request.getTaskId());
+    @Operation(summary = "批量暂停定时任务")
+    @PostMapping("/pause-batch")
+    @Log(module = "定时任务管理", businessType = BusinessType.OTHER, description = "批量暂停定时任务")
+    public Result<Void> pauseTasks(@Valid @RequestBody TaskIdsRequest request) {
+        scheduledTaskService.batchPauseTasks(request.getTaskIdList());
         return Result.success();
     }
 
-    @Operation(summary = "恢复定时任务")
-    @PostMapping("/resume")
-    @Log(module = "定时任务管理", businessType = BusinessType.OTHER, description = "恢复定时任务")
-    public Result<Void> resumeTask(@Valid @RequestBody TaskIdRequest request) {
-        scheduledTaskService.resumeTask(request.getTaskId());
+    @Operation(summary = "批量恢复定时任务")
+    @PostMapping("/resume-batch")
+    @Log(module = "定时任务管理", businessType = BusinessType.OTHER, description = "批量恢复定时任务")
+    public Result<Void> resumeTasks(@Valid @RequestBody TaskIdsRequest request) {
+        scheduledTaskService.batchResumeTasks(request.getTaskIdList());
         return Result.success();
     }
 
-    @Operation(summary = "立即执行一次任务")
-    @PostMapping("/execute-now")
-    @Log(module = "定时任务管理", businessType = BusinessType.OTHER, description = "立即执行任务")
-    public Result<Void> executeNow(@Valid @RequestBody TaskIdRequest request) {
-        scheduledTaskService.executeNow(request.getTaskId());
+    @Operation(summary = "批量立即执行任务")
+    @PostMapping("/execute-now-batch")
+    @Log(module = "定时任务管理", businessType = BusinessType.OTHER, description = "批量立即执行任务")
+    public Result<Void> executeNowBatch(@Valid @RequestBody TaskIdsRequest request) {
+        scheduledTaskService.batchExecuteNow(request.getTaskIdList());
         return Result.success();
     }
 

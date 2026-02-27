@@ -171,113 +171,217 @@ public class ScheduledTaskService {
     }
 
     /**
-     * 启动任务
+     * 批量启动任务
      */
     @Transactional
-    public void startTask(Long taskId) {
-        SysScheduledTask task = scheduledTaskMapper.selectById(taskId);
-        if (task == null) {
-            throw new BusinessException("任务不存在");
+    public void batchStartTasks(List<Long> taskIdList) {
+        if (taskIdList == null || taskIdList.isEmpty()) {
+            throw new BusinessException("任务ID列表不能为空");
         }
 
-        if (task.getStatus() == 1) {
-            throw new BusinessException("任务已在运行中");
+        int successCount = 0;
+        int skipCount = 0;
+
+        for (Long taskId : taskIdList) {
+            try {
+                SysScheduledTask task = scheduledTaskMapper.selectById(taskId);
+                if (task == null) {
+                    log.warn("任务不存在，跳过: taskId={}", taskId);
+                    skipCount++;
+                    continue;
+                }
+
+                if (task.getStatus() == 1) {
+                    log.warn("任务已在运行中，跳过: taskId={}, taskName={}", taskId, task.getTaskName());
+                    skipCount++;
+                    continue;
+                }
+
+                // 启动任务
+                taskManager.startTask(task);
+
+                // 更新任务状态
+                task.setStatus(1);
+                scheduledTaskMapper.updateById(task);
+
+                successCount++;
+                log.info("任务已启动: {}", task.getTaskName());
+            } catch (Exception e) {
+                log.error("启动任务失败: taskId={}", taskId, e);
+            }
         }
 
-        // 启动任务
-        taskManager.startTask(task);
-
-        // 更新任务状态
-        task.setStatus(1);
-        scheduledTaskMapper.updateById(task);
-
-        log.info("任务已启动: {}", task.getTaskName());
+        log.info("批量启动任务完成: 成功={}, 跳过={}", successCount, skipCount);
     }
 
     /**
-     * 停止任务
+     * 批量停止任务
      */
     @Transactional
-    public void stopTask(Long taskId) {
-        SysScheduledTask task = scheduledTaskMapper.selectById(taskId);
-        if (task == null) {
-            throw new BusinessException("任务不存在");
+    public void batchStopTasks(List<Long> taskIdList) {
+        if (taskIdList == null || taskIdList.isEmpty()) {
+            throw new BusinessException("任务ID列表不能为空");
         }
 
-        // 停止任务
-        taskManager.stopTask(taskId);
+        int successCount = 0;
+        int skipCount = 0;
 
-        // 更新任务状态
-        task.setStatus(0);
-        scheduledTaskMapper.updateById(task);
+        for (Long taskId : taskIdList) {
+            try {
+                SysScheduledTask task = scheduledTaskMapper.selectById(taskId);
+                if (task == null) {
+                    log.warn("任务不存在，跳过: taskId={}", taskId);
+                    skipCount++;
+                    continue;
+                }
 
-        log.info("任务已停止: {}", task.getTaskName());
+                if (task.getStatus() == 0) {
+                    log.warn("任务已停止，跳过: taskId={}, taskName={}", taskId, task.getTaskName());
+                    skipCount++;
+                    continue;
+                }
+
+                // 停止任务
+                taskManager.stopTask(taskId);
+
+                // 更新任务状态
+                task.setStatus(0);
+                scheduledTaskMapper.updateById(task);
+
+                successCount++;
+                log.info("任务已停止: {}", task.getTaskName());
+            } catch (Exception e) {
+                log.error("停止任务失败: taskId={}", taskId, e);
+            }
+        }
+
+        log.info("批量停止任务完成: 成功={}, 跳过={}", successCount, skipCount);
     }
 
     /**
-     * 暂停任务
+     * 批量暂停任务
      */
     @Transactional
-    public void pauseTask(Long taskId) {
-        SysScheduledTask task = scheduledTaskMapper.selectById(taskId);
-        if (task == null) {
-            throw new BusinessException("任务不存在");
+    public void batchPauseTasks(List<Long> taskIdList) {
+        if (taskIdList == null || taskIdList.isEmpty()) {
+            throw new BusinessException("任务ID列表不能为空");
         }
 
-        if (task.getStatus() != 1) {
-            throw new BusinessException("任务未在运行中");
+        int successCount = 0;
+        int skipCount = 0;
+
+        for (Long taskId : taskIdList) {
+            try {
+                SysScheduledTask task = scheduledTaskMapper.selectById(taskId);
+                if (task == null) {
+                    log.warn("任务不存在，跳过: taskId={}", taskId);
+                    skipCount++;
+                    continue;
+                }
+
+                if (task.getStatus() != 1) {
+                    log.warn("任务未在运行中，跳过: taskId={}, taskName={}", taskId, task.getTaskName());
+                    skipCount++;
+                    continue;
+                }
+
+                // 暂停任务
+                taskManager.pauseTask(taskId);
+
+                // 更新任务状态
+                task.setStatus(2);
+                scheduledTaskMapper.updateById(task);
+
+                successCount++;
+                log.info("任务已暂停: {}", task.getTaskName());
+            } catch (Exception e) {
+                log.error("暂停任务失败: taskId={}", taskId, e);
+            }
         }
 
-        // 暂停任务
-        taskManager.pauseTask(taskId);
-
-        // 更新任务状态
-        task.setStatus(2);
-        scheduledTaskMapper.updateById(task);
-
-        log.info("任务已暂停: {}", task.getTaskName());
+        log.info("批量暂停任务完成: 成功={}, 跳过={}", successCount, skipCount);
     }
 
     /**
-     * 恢复任务
+     * 批量恢复任务
      */
     @Transactional
-    public void resumeTask(Long taskId) {
-        SysScheduledTask task = scheduledTaskMapper.selectById(taskId);
-        if (task == null) {
-            throw new BusinessException("任务不存在");
+    public void batchResumeTasks(List<Long> taskIdList) {
+        if (taskIdList == null || taskIdList.isEmpty()) {
+            throw new BusinessException("任务ID列表不能为空");
         }
 
-        if (task.getStatus() != 2) {
-            throw new BusinessException("任务未在暂停状态");
+        int successCount = 0;
+        int skipCount = 0;
+
+        for (Long taskId : taskIdList) {
+            try {
+                SysScheduledTask task = scheduledTaskMapper.selectById(taskId);
+                if (task == null) {
+                    log.warn("任务不存在，跳过: taskId={}", taskId);
+                    skipCount++;
+                    continue;
+                }
+
+                if (task.getStatus() != 2) {
+                    log.warn("任务未在暂停状态，跳过: taskId={}, taskName={}", taskId, task.getTaskName());
+                    skipCount++;
+                    continue;
+                }
+
+                // 恢复任务
+                taskManager.resumeTask(task);
+
+                // 更新任务状态
+                task.setStatus(1);
+                scheduledTaskMapper.updateById(task);
+
+                successCount++;
+                log.info("任务已恢复: {}", task.getTaskName());
+            } catch (Exception e) {
+                log.error("恢复任务失败: taskId={}", taskId, e);
+            }
         }
 
-        // 恢复任务
-        taskManager.resumeTask(task);
-
-        // 更新任务状态
-        task.setStatus(1);
-        scheduledTaskMapper.updateById(task);
-
-        log.info("任务已恢复: {}", task.getTaskName());
+        log.info("批量恢复任务完成: 成功={}, 跳过={}", successCount, skipCount);
     }
 
     /**
-     * 立即执行一次任务
+     * 批量立即执行任务
      */
-    public void executeNow(Long taskId) {
-        SysScheduledTask task = scheduledTaskMapper.selectById(taskId);
-        if (task == null) {
-            throw new BusinessException("任务不存在");
+    @Transactional
+    public void batchExecuteNow(List<Long> taskIdList) {
+        if (taskIdList == null || taskIdList.isEmpty()) {
+            throw new BusinessException("任务ID列表不能为空");
         }
 
-        // 创建执行日志
-        Long logId = createExecutionLog(task);
+        int successCount = 0;
+        int failCount = 0;
 
-        // 执行任务
-        executeTask(task, logId);
+        for (Long taskId : taskIdList) {
+            try {
+                SysScheduledTask task = scheduledTaskMapper.selectById(taskId);
+                if (task == null) {
+                    log.warn("任务不存在，跳过: taskId={}", taskId);
+                    failCount++;
+                    continue;
+                }
 
-        log.info("立即执行任务完成: {}", task.getTaskName());
+                // 创建执行日志
+                Long logId = createExecutionLog(task);
+
+                // 执行任务
+                executeTask(task, logId);
+
+                successCount++;
+                log.info("立即执行任务完成: {}", task.getTaskName());
+            } catch (Exception e) {
+                failCount++;
+                log.error("立即执行任务失败: taskId={}", taskId, e);
+            }
+        }
+
+        log.info("批量立即执行任务完成: 成功={}, 失败={}", successCount, failCount);
     }
 
     // ==================== 执行日志管理 ====================
