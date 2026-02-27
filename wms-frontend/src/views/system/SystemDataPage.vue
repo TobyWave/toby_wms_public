@@ -943,6 +943,7 @@ const menuConfig = ref<any>(null)
 const tableData = ref<any[]>([])
 const dictionary = ref<Record<string, any[]>>({})
 const selectedRows = ref<any[]>([])
+const currentRow = ref<any>(null) // 当前点击的行（用于工具栏操作按钮）
 const isInitialized = ref(false) // 标记是否已经初始化，防止重复加载
 
 // 从表相关状态
@@ -1582,6 +1583,7 @@ const handleCurrentChange = (current: number) => {
 
 // 单击行 - 用于主从表页面加载从表数据
 const handleRowClick = (row: any) => {
+  currentRow.value = row
   currentMasterRow.value = row
 
   // 如果有从表配置，加载从表数据
@@ -1666,14 +1668,18 @@ const handleButtonClick = async (btn: any) => {
           return
         }
 
-        // 确定传递的数据 (工具栏按钮：多选优先，支持批量操作)
+        // 确定传递的数据 (工具栏按钮：多选优先，单选次之)
         let dataToPass: any = null
         if (selectedRows.value.length > 0) {
           // 多选: 传递数组（批量操作）
           dataToPass = selectedRows.value
+        } else if (currentRow.value) {
+          // 单选: 传递当前点击的行
+          dataToPass = currentRow.value
         } else {
-          // 未选择: 传递null (使用配置的默认参数)
-          dataToPass = null
+          // 未选择任何行
+          ElMessage.warning('请先选择一行数据')
+          return
         }
 
         // 执行自定义操作
@@ -1686,10 +1692,8 @@ const handleButtonClick = async (btn: any) => {
           ElMessage.success('操作成功')
         }
 
-        // 刷新数据（如果有选择行的话）
-        if (selectedRows.value.length > 0) {
-          getPageData()
-        }
+        // 刷新数据
+        getPageData()
       } catch (error: any) {
         ElMessage.error(error.message || t('message.operationFailed'))
       }
@@ -2270,8 +2274,7 @@ const getDictionaryTagType = (field: string, value: any) => {
 /**
  * 替换API参数中的模板变量
  * 支持格式:
- *   - #{field} 替换为单行数据的字段值（取第一个元素）
- *   - #{fields} 替换为所有行的字段值数组（多选模式）
+ *   - #{fields} 替换为所有行的字段值数组（多选模式），单行时生成单元素数组
  * @param templateParams 模板参数字符串 (JSON格式)
  * @param data 数据对象 (单行或数组)
  * @returns 替换后的参数对象
@@ -2289,21 +2292,29 @@ const replaceApiTemplateParams = (templateParams: string, data: any): any => {
     const isArray = Array.isArray(data) && data.length > 0
     const rowData = isArray ? data[0] : data
 
-    // 先处理多选占位符 #{fields} 格式（必须在单行占位符之前处理）
-    if (isArray && typeof rowData === 'object') {
+    // 如果有有效数据，进行占位符替换
+    if (rowData && typeof rowData === 'object') {
+      // 先处理多选占位符 #{fields} 格式（必须在单行占位符之前处理）
+      // 支持：多选时 [1,2,3]，单行时 [1]
       templateStr = templateStr.replace(/\#\{(\w+)s\}/g, (match, field) => {
-        // 提取所有行的该字段值
-        const values = data.map((item: any) => item[field]).filter((v: any) => v !== undefined && v !== null)
+        let values: any[]
+        if (isArray) {
+          // 多选：提取所有行的该字段值
+          values = data.map((item: any) => item[field]).filter((v: any) => v !== undefined && v !== null)
+        } else {
+          // 单行：生成单元素数组
+          const value = rowData[field]
+          values = (value !== undefined && value !== null) ? [value] : []
+        }
         if (values.length > 0) {
           // 返回 JSON 数组字符串
           return JSON.stringify(values)
         }
+        // 无数据时保持占位符，让后续 JSON.parse 失败从而返回空对象
         return match
       })
-    }
 
-    // 再处理单选占位符 #{field} 格式
-    if (rowData && typeof rowData === 'object') {
+      // 再处理单选占位符 #{field} 格式（非 #{fields} 的其他占位符）
       templateStr = templateStr.replace(/\#\{(\w+)\}/g, (match, field) => {
         const value = rowData[field]
         if (value !== undefined && value !== null) {
@@ -2315,6 +2326,7 @@ const replaceApiTemplateParams = (templateParams: string, data: any): any => {
 
     return JSON.parse(templateStr)
   } catch (error) {
+    console.error('replaceApiTemplateParams error:', error, 'templateParams:', templateParams, 'data:', data)
     return {}
   }
 }
