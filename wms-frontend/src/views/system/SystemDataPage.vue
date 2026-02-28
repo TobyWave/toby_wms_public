@@ -552,8 +552,8 @@
             <el-upload
               :disabled="col.isReadonly || dialogMode === 'view'"
               :show-file-list="true"
-              :on-remove="(file) => handleFileRemove(col.field, file)"
-              :on-change="(file) => handleFileChange(col.field, file)"
+              :on-remove="(file: any) => handleFileRemove(col.field, file)"
+              :on-change="(file: any) => handleFileChange(col.field, file)"
               :file-list="getFileList(col.field)"
               :auto-upload="false"
               class="file-upload-control"
@@ -574,8 +574,8 @@
             <el-upload
               :disabled="col.isReadonly || dialogMode === 'view'"
               :show-file-list="true"
-              :on-remove="(file) => handleImageRemove(col.field, file)"
-              :on-change="(file) => handleImageChange(col.field, file)"
+              :on-remove="(file: any) => handleImageRemove(col.field, file)"
+              :on-change="(file: any) => handleImageChange(col.field, file)"
               :file-list="getImageFileList(col.field)"
               :auto-upload="false"
               list-type="picture-card"
@@ -664,8 +664,8 @@
             <el-upload
               :disabled="detailDialogMode === 'view'"
               :show-file-list="true"
-              :on-remove="(file) => handleDetailFileRemove(col.field, file)"
-              :on-change="(file) => handleDetailFileChange(col.field, file)"
+              :on-remove="(file: any) => handleDetailFileRemove(col.field, file)"
+              :on-change="(file: any) => handleDetailFileChange(col.field, file)"
               :file-list="getDetailFileList(col.field)"
               :auto-upload="false"
               class="file-upload-control"
@@ -686,8 +686,8 @@
             <el-upload
               :disabled="detailDialogMode === 'view'"
               :show-file-list="true"
-              :on-remove="(file) => handleDetailImageRemove(col.field, file)"
-              :on-change="(file) => handleDetailImageChange(col.field, file)"
+              :on-remove="(file: any) => handleDetailImageRemove(col.field, file)"
+              :on-change="(file: any) => handleDetailImageChange(col.field, file)"
               :file-list="getDetailImageFileList(col.field)"
               :auto-upload="false"
               list-type="picture-card"
@@ -909,7 +909,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted, onUnmounted, computed, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox, ElLoading, type FormInstance, type FormRules } from 'element-plus'
 import { menuApi, type Menu } from '@/modules/system/api/menu'
 import { dictApi, type DictItem } from '@/modules/system/api/dict'
@@ -932,7 +932,6 @@ const props = defineProps<{
 }>()
 
 const route = useRoute()
-const router = useRouter()
 const userStore = useUserStore()
 const localeStore = useLocaleStore()
 const { t } = useI18n()

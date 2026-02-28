@@ -215,11 +215,12 @@ const configs = ref<SysConfig[]>([])
 // 加载配置
 const loadConfigs = async () => {
   try {
-    const allConfigs = await configApi.getAllConfigs() as SysConfig[]
+    const response = await configApi.getAllConfigs() as any
+    const allConfigs: SysConfig[] = response.data || response
     configs.value = allConfigs
 
     // 提取配置值
-    const configMap = allConfigs.reduce((acc, config) => {
+    const configMap = allConfigs.reduce((acc: Record<string, SysConfig>, config: SysConfig) => {
       acc[config.configKey] = config
       return acc
     }, {} as Record<string, SysConfig>)
@@ -364,7 +365,7 @@ const handleWatermarkUpload = async (options: any) => {
 }
 
 // 水印类型切换
-const handleWatermarkTypeChange = (useImage: boolean) => {
+const handleWatermarkTypeChange = () => {
   // 切换类型时的处理
 }
 

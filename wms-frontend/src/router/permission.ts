@@ -29,7 +29,7 @@ router.beforeEach(async (to, _from, next) => {
         try {
           await userStore.getMenus()
           // 异步预加载菜单配置，不阻塞路由
-          userStore.preloadMenuConfigsAsync?.().catch(err => {
+          userStore.preloadMenuConfigsAsync?.().catch((err: unknown) => {
             console.warn('菜单配置预加载失败:', err)
           })
         } catch (error) {

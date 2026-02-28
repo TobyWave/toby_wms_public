@@ -20,7 +20,8 @@ export const useSystemConfigStore = defineStore('systemConfig', () => {
    */
   const loadPublicConfigs = async () => {
     try {
-      const data = await configApi.getPublicConfigs()
+      const response = await configApi.getPublicConfigs() as any
+      const data = response.data || response
       configs.value = data
 
       // 提取常用配置

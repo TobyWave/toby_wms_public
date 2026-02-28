@@ -144,7 +144,7 @@ export const useUserStore = defineStore('user', () => {
     }
 
     // 防止并发重复请求同一菜单配置
-    if (menuConfigPromises[menuId]) {
+    if (menuConfigPromises[menuId] !== undefined) {
       return menuConfigPromises[menuId]
     }
 

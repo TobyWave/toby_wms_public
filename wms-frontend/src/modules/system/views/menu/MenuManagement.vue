@@ -2653,7 +2653,7 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       sortNumber: 1,
       pageType: '',
       pageValue: '',
-      sqlText: `-- 新增${tableLabel}\nINSERT INTO ${tableName} (\n    ${fieldsStr}\n)\nVALUES (\n    ${valuesStr}\n);`,
+      sqlText: `INSERT INTO ${tableName} (\n    ${fieldsStr}\n)\nVALUES (\n    ${valuesStr}\n);`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -2668,7 +2668,7 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       sortNumber: 2,
       pageType: '',
       pageValue: '',
-      sqlText: `-- 更新${tableLabel}\nUPDATE ${tableName}\nSET\n    ${setStr}\nWHERE id = #{id};`,
+      sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\nWHERE id = #{id};`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -2683,7 +2683,7 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       sortNumber: 3,
       pageType: '',
       pageValue: '',
-      sqlText: `-- 查看${tableLabel}\nSELECT * FROM ${tableName}\nWHERE id = #{id};`,
+      sqlText: `SELECT * FROM ${tableName}\nWHERE id = #{id};`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -2698,7 +2698,7 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       sortNumber: 4,
       pageType: '',
       pageValue: '',
-      sqlText: `-- 删除${tableLabel}\nDELETE FROM ${tableName}\nWHERE id = #{id};`,
+      sqlText: `DELETE FROM ${tableName}\nWHERE id = #{id};`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -2713,7 +2713,7 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       sortNumber: 5,
       pageType: '',
       pageValue: '',
-      sqlText: `-- 软删除${tableLabel}\nUPDATE ${tableName}\nSET deleted = 1\nWHERE id = #{id};`,
+      sqlText: `UPDATE ${tableName}\nSET deleted = 1\nWHERE id = #{id};`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -2728,7 +2728,7 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       sortNumber: 6,
       pageType: '',
       pageValue: '',
-      sqlText: `-- 导出${tableLabel}\nSELECT * FROM ${tableName};`,
+      sqlText: `SELECT * FROM ${tableName};`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -2963,8 +2963,7 @@ const generateDetailButtonSql = (tableIndex: number, button: any) => {
 INSERT INTO ${tableName} (${primaryKeyField}, 字段1, 字段2)
 VALUES (#{${primaryKeyField}}, #{字段1}, #{字段2});`
       }
-      return `-- 新增${table.tableLabel}
-INSERT INTO ${tableName} (${primaryKeyField}, ${columnNames.join(', ')})
+      return `INSERT INTO ${tableName} (${primaryKeyField}, ${columnNames.join(', ')})
 VALUES (#{${primaryKeyField}}, ${columnNames.map((col: string) => `#{${col}}`).join(', ')});`
 
     case 'ButtonType_EditButton':
@@ -2980,8 +2979,7 @@ UPDATE ${tableName}
 SET 字段1 = #{字段1}, 字段2 = #{字段2}
 WHERE ${primaryKeyField} = #{${primaryKeyField}};`
       }
-      return `-- 更新${table.tableLabel}
-UPDATE ${tableName}
+      return `UPDATE ${tableName}
 SET ${columnNames.map((col: string) => `${col} = #{${col}}`).join(',\n    ')}
 WHERE ${primaryKeyField} = #{${primaryKeyField}};`
 
@@ -2991,8 +2989,7 @@ WHERE ${primaryKeyField} = #{${primaryKeyField}};`
         return `-- ❌ 删除${table.tableLabel}
 -- ⚠️ 错误：未在从表列配置中勾选主键字段！`
       }
-      return `-- 删除${table.tableLabel}
-DELETE FROM ${tableName}
+      return `DELETE FROM ${tableName}
 WHERE ${primaryKeyField} = #{${primaryKeyField}};`
 
     case 'ButtonType_ViewButton':
@@ -3001,8 +2998,7 @@ WHERE ${primaryKeyField} = #{${primaryKeyField}};`
         return `-- ❌ 查看${table.tableLabel}详情
 -- ⚠️ 错误：未在从表列配置中勾选主键字段！`
       }
-      return `-- 查看${table.tableLabel}详情
-SELECT *
+      return `SELECT *
 FROM ${tableName}
 WHERE ${primaryKeyField} = #{${primaryKeyField}};`
 
@@ -3576,7 +3572,7 @@ const generateDefaultButtons = () => {
       sortNumber: 1,
       pageType: '',
       pageValue: '',
-      sqlText: `-- 新增${menuForm.pageName}\nINSERT INTO ${tableName} (\n    ${addFieldsStr}\n)\nVALUES (\n    ${addValuesStr}\n);`,
+      sqlText: `INSERT INTO ${tableName} (\n    ${addFieldsStr}\n)\nVALUES (\n    ${addValuesStr}\n);`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -3591,7 +3587,7 @@ const generateDefaultButtons = () => {
       sortNumber: 2,
       pageType: '',
       pageValue: '',
-      sqlText: `-- 更新${menuForm.pageName}\nUPDATE ${tableName}\nSET\n    ${setStr}\n${whereStr}`,
+      sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\n${whereStr}`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -3606,7 +3602,7 @@ const generateDefaultButtons = () => {
       sortNumber: 3,
       pageType: '',
       pageValue: '',
-      sqlText: `-- 查看${menuForm.pageName}\nSELECT * FROM ${tableName}\n${whereStr}`,
+      sqlText: `SELECT * FROM ${tableName}\n${whereStr}`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -3621,7 +3617,7 @@ const generateDefaultButtons = () => {
       sortNumber: 4,
       pageType: '',
       pageValue: '',
-      sqlText: `-- 删除${menuForm.pageName}\nDELETE FROM ${tableName}\n${whereStr}`,
+      sqlText: `DELETE FROM ${tableName}\n${whereStr}`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -3636,7 +3632,7 @@ const generateDefaultButtons = () => {
       sortNumber: 5,
       pageType: '',
       pageValue: '',
-      sqlText: `-- 软删除${menuForm.pageName}\nUPDATE ${tableName}\nSET deleted = 1\n${whereStr}`,
+      sqlText: `UPDATE ${tableName}\nSET deleted = 1\n${whereStr}`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -3651,7 +3647,7 @@ const generateDefaultButtons = () => {
       sortNumber: 6,
       pageType: '',
       pageValue: '',
-      sqlText: `-- 导出${menuForm.pageName}\nSELECT * FROM ${tableName};`,
+      sqlText: `SELECT * FROM ${tableName};`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -3800,71 +3796,48 @@ const generateButtonSql = (button: any) => {
       // 新增SQL
       if (!primaryKeyColumn) {
         // 没有配置主键，提示错误
-        return `-- ❌ 新增${menuForm.pageName}
--- ⚠️ 错误：未在列配置中勾选主键字段！
---
--- 请先在"列配置"中找到主键字段（如 id、t_id 等），
--- 在"列表属性"中勾选"主键"复选框，然后重新生成按钮SQL。
---
--- 为什么需要主键？
--- 主键字段用于自动生成雪花ID，确保数据的唯一性。`
+        return `-- 请先配置主键`
       }
 
       if (columnNames.length === 0) {
         // 如果没有配置字段，返回默认SQL模板
-        return `-- 新增${menuForm.pageName}
--- 提示: 请在列配置中勾选"新增"字段，将自动生成对应的SQL
-INSERT INTO ${tableName} (${primaryKeyField}, 字段1, 字段2, 字段3)
+        return `INSERT INTO ${tableName} (${primaryKeyField}, 字段1, 字段2, 字段3)
 VALUES (#{${primaryKeyField}}, #{字段1}, #{字段2}, #{字段3});`
       }
-      return `-- 新增${menuForm.pageName}
-INSERT INTO ${tableName} (${primaryKeyField}, ${columnNames.join(', ')})
+      return `INSERT INTO ${tableName} (${primaryKeyField}, ${columnNames.join(', ')})
 VALUES (#{${primaryKeyField}}, ${columnNames.map(col => `#{${col}}`).join(', ')});`
 
     case 'ButtonType_EditButton':
       // 编辑SQL
       if (!primaryKeyColumn) {
         // 没有配置主键，提示错误
-        return `-- ❌ 更新${menuForm.pageName}
--- ⚠️ 错误：未在列配置中勾选主键字段！
---
--- 请先在"列配置"中找到主键字段（如 id、t_id 等），
--- 在"列表属性"中勾选"主键"复选框，然后重新生成按钮SQL。`
+        return `-- 请先配置主键`
       }
 
       if (columnNames.length === 0) {
         // 如果没有配置字段，返回默认SQL模板
-        return `-- 更新${menuForm.pageName}
--- 提示: 请在列配置中勾选"编辑"字段，将自动生成对应的SQL
-UPDATE ${tableName}
+        return `UPDATE ${tableName}
 SET 字段1 = #{字段1}, 字段2 = #{字段2}
 WHERE ${primaryKeyField} = #{${primaryKeyField}};`
       }
-      return `-- 更新${menuForm.pageName}
-UPDATE ${tableName}
+      return `UPDATE ${tableName}
 SET ${columnNames.map(col => `${col} = #{${col}}`).join(',\n    ')}
 WHERE ${primaryKeyField} = #{${primaryKeyField}};`
 
     case 'ButtonType_DeleteButton':
       // 删除SQL
       if (!primaryKeyColumn) {
-        return `-- ❌ 删除${menuForm.pageName}
--- ⚠️ 错误：未在列配置中勾选主键字段！
---
--- 请先在"列配置"中找到主键字段并勾选"主键"复选框。`
+        return `-- 请先配置主键`
       }
-      return `-- 删除${menuForm.pageName}
-DELETE FROM ${tableName}
+      return `DELETE FROM ${tableName}
 WHERE ${primaryKeyField} = #{${primaryKeyField}};`
 
     case 'ButtonType_ViewButton':
       // 查看详情SQL
       if (!primaryKeyColumn) {
-        return `-- ❌ 查看${menuForm.pageName}详情
--- ⚠️ 错误：未在列配置中勾选主键字段！`
+        return `-- 请先配置主键`
       }
-      return `-- 查看${menuForm.pageName}详情
-SELECT *
+      return `SELECT *
 FROM ${tableName}
 WHERE ${primaryKeyField} = #{${primaryKeyField}};`
 

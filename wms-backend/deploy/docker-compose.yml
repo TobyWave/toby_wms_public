@@ -22,6 +22,7 @@ services:
     volumes:
       - ./config:/opt/wms/config:ro
       - ./logs:/opt/wms/logs
+      - ./uploads:/opt/wms/uploads
     depends_on:
       - mysql
       - redis
