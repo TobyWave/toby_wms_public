@@ -178,6 +178,13 @@ public class MenuController {
         return Result.success(response);
     }
 
+    @Operation(summary = "获取树形数据")
+    @PostMapping("/tree-data")
+    public Result<List<TreeDataResponse>> getTreeData(@Valid @RequestBody TreeDataRequest request) {
+        List<TreeDataResponse> response = menuService.getTreeData(request);
+        return Result.success(response);
+    }
+
     @Operation(summary = "根据SQL生成列配置")
     @PostMapping("/generate-columns")
     public Result<List<Map<String, Object>>> generateColumnsFromSql(

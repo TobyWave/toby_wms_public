@@ -29,6 +29,11 @@ public class MenuConfigDO {
     private List<DetailTableConfigDO> detailTables;
 
     /**
+     * 树配置（树表关联页面使用，配置主表的树形数据）
+     */
+    private TreeTableConfigDO treeConfig;
+
+    /**
      * 国际化配置（JSON格式）
      */
     private String i18nJson;

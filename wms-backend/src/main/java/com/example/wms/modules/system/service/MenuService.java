@@ -14,6 +14,7 @@ import com.example.wms.modules.system.dto.config.MenuConfigDO;
 import com.example.wms.modules.system.dto.config.ColumnConfigDO;
 import com.example.wms.modules.system.dto.config.ButtonConfigDO;
 import com.example.wms.modules.system.dto.config.DetailTableConfigDO;
+import com.example.wms.modules.system.dto.config.TreeTableConfigDO;
 import com.example.wms.modules.system.mapper.MenuMapper;
 import com.example.wms.modules.system.mapper.ButtonMapper;
 import com.example.wms.modules.system.mapper.MenuArchiveMapper;
@@ -660,7 +661,10 @@ public class MenuService {
         String sql;
 
         // 1. 从表查询（最安全，从后端配置获取）
-        if (request.getDetailTableIndex() != null && request.getMasterKeyValue() != null) {
+        // 两种模式：
+        // a) 主从表模式：需要 masterKeyValue 来构建外键条件
+        // b) 树表关联模式：使用 params 中的条件（如 linkField）
+        if (request.getDetailTableIndex() != null) {
             // 从菜单配置中获取从表配置
             if (!StringUtils.hasText(menu.getConfigJson())) {
                 throw new BusinessException("菜单配置为空，无法获取从表配置");
@@ -681,17 +685,35 @@ public class MenuService {
                 if (!StringUtils.hasText(detailTable.getSqlText())) {
                     throw new BusinessException("从表SQL配置为空");
                 }
-                if (!StringUtils.hasText(detailTable.getForeignKey())) {
-                    throw new BusinessException("从表外键配置为空");
-                }
 
                 // 构建从表查询SQL
                 sql = detailTable.getSqlText();
-                String upperSql = sql.toUpperCase();
-                String whereClause = upperSql.contains(" WHERE ")
-                    ? " AND " + detailTable.getForeignKey() + " = " + request.getMasterKeyValue()
-                    : " WHERE " + detailTable.getForeignKey() + " = " + request.getMasterKeyValue();
-                sql = sql + whereClause;
+
+                // 使用 masterKeyValue 构建外键条件
+                // 支持两种模式：
+                // 1. 主从表模式：使用 foreignKey 字段
+                // 2. 树表关联模式：使用 linkField 字段
+                if (request.getMasterKeyValue() != null) {
+                    // 优先使用 linkField（树表关联模式），其次使用 foreignKey（主从表模式）
+                    String linkField = detailTable.getLinkField();
+                    String foreignKey = detailTable.getForeignKey();
+
+                    if (!StringUtils.hasText(linkField) && !StringUtils.hasText(foreignKey)) {
+                        throw new BusinessException("从表关联字段配置为空（linkField 或 foreignKey）");
+                    }
+
+                    // 使用 linkField 或 foreignKey（优先 linkField）
+                    String keyField = StringUtils.hasText(linkField) ? linkField : foreignKey;
+
+                    String upperSql = sql.toUpperCase();
+                    String whereClause = upperSql.contains(" WHERE ")
+                        ? " AND " + keyField + " = '" + request.getMasterKeyValue() + "'"
+                        : " WHERE " + keyField + " = '" + request.getMasterKeyValue() + "'";
+                    sql = sql + whereClause;
+                }
+
+                // 使用 buildDynamicSql 处理其他 params 条件（如搜索条件）
+                sql = buildDynamicSql(sql, request.getParams());
 
             } catch (JsonProcessingException e) {
                 throw new BusinessException("菜单配置解析失败");
@@ -2666,6 +2688,304 @@ public class MenuService {
             cell.setCellValue((Boolean) value);
         } else {
             cell.setCellValue(String.valueOf(value));
+        }
+    }
+
+    /**
+     * 获取树形数据
+     * 用于树表关联页面的左侧树数据获取
+     * @param request 树数据请求
+     * @return 树形数据列表
+     */
+    public List<TreeDataResponse> getTreeData(TreeDataRequest request) {
+        SysMenu menu = menuMapper.selectById(request.getMenuId());
+        if (menu == null) {
+            throw new BusinessException("菜单不存在");
+        }
+
+        // 检查菜单配置
+        if (!StringUtils.hasText(menu.getConfigJson())) {
+            throw new BusinessException("菜单配置为空");
+        }
+
+        // 解析配置
+        MenuConfigDO config;
+        try {
+            config = objectMapper.readValue(menu.getConfigJson(), MenuConfigDO.class);
+        } catch (JsonProcessingException e) {
+            throw new BusinessException("菜单配置解析失败");
+        }
+
+        // 获取主表的树配置（树表关联页面使用主表作为树）
+        TreeTableConfigDO treeTableConfig = config.getTreeConfig();
+        if (treeTableConfig == null) {
+            throw new BusinessException("树配置为空，请确认主表配置了treeConfig");
+        }
+
+        // 检查必要字段
+        if (!StringUtils.hasText(treeTableConfig.getValueField())) {
+            throw new BusinessException("树的值字段配置为空");
+        }
+        if (!StringUtils.hasText(treeTableConfig.getLabelField())) {
+            throw new BusinessException("树的显示字段配置为空");
+        }
+
+        // 构建SQL - 使用主表的SQL
+        String sql = menu.getSqlText();
+        if (!StringUtils.hasText(sql)) {
+            throw new BusinessException("树SQL配置为空");
+        }
+
+        // 应用查询参数（可选）
+        if (request.getParams() != null && !request.getParams().isEmpty()) {
+            sql = buildDynamicSql(sql, request.getParams());
+        }
+
+        // 执行SQL查询
+        List<Map<String, Object>> rawData = jdbcTemplate.queryForList(sql);
+
+        // 构建树形结构 - 根据配置选择分组模式或父子关系模式
+        if (treeTableConfig.isGroupMode()) {
+            return buildGroupedTreeStructure(rawData, treeTableConfig);
+        } else {
+            return buildTreeStructure(rawData, treeTableConfig);
+        }
+    }
+
+    /**
+     * 构建分组模式的树形结构
+     * 适用于按状态值等字段分组的场景
+     * @param rawData 原始数据列表
+     * @param config 树配置
+     * @return 树形数据列表
+     */
+    private List<TreeDataResponse> buildGroupedTreeStructure(List<Map<String, Object>> rawData, TreeTableConfigDO config) {
+        if (rawData == null || rawData.isEmpty()) {
+            return new java.util.ArrayList<>();
+        }
+
+        log.info("[buildGroupedTreeStructure] 原始数据数量: {}, config: {}", rawData.size(), config);
+
+        String groupField = config.getGroupField();
+        String valueField = config.getValueField();
+        String labelField = config.getLabelField();
+
+        // 解析分组标签映射（处理中文输入法的智能引号）
+        Map<String, String> groupLabelMap = new java.util.HashMap<>();
+        if (StringUtils.hasText(config.getGroupLabels())) {
+            try {
+                // 将智能引号转换为普通引号
+                String normalizedLabels = normalizeSmartQuotes(config.getGroupLabels());
+                @SuppressWarnings("unchecked")
+                Map<String, String> map = objectMapper.readValue(normalizedLabels, Map.class);
+                groupLabelMap.putAll(map);
+                log.info("[buildGroupedTreeStructure] 分组标签映射: {}", groupLabelMap);
+            } catch (JsonProcessingException e) {
+                log.warn("[buildGroupedTreeStructure] 解析分组标签失败: {}", config.getGroupLabels(), e);
+            }
+        }
+
+        // 按分组字段分组数据
+        Map<String, List<Map<String, Object>>> groupedData = new java.util.LinkedHashMap<>();
+        for (Map<String, Object> row : rawData) {
+            Object groupValueObj = row.get(groupField);
+            String groupValue = groupValueObj != null ? String.valueOf(groupValueObj) : "";
+
+            // 跳过已经在分组中的虚拟父节点（如果有的话）
+            if (isVirtualGroupNode(row, valueField)) {
+                continue;
+            }
+
+            groupedData.computeIfAbsent(groupValue, k -> new java.util.ArrayList<>()).add(row);
+        }
+
+        log.info("[buildGroupedTreeStructure] 分组结果: {}", groupedData.keySet());
+
+        // 为每个分组创建根节点
+        List<TreeDataResponse> rootNodes = new java.util.ArrayList<>();
+        for (Map.Entry<String, List<Map<String, Object>>> entry : groupedData.entrySet()) {
+            String groupValue = entry.getKey();
+            List<Map<String, Object>> groupRows = entry.getValue();
+
+            // 创建分组根节点
+            TreeDataResponse groupNode = new TreeDataResponse();
+            String groupId = "GROUP_" + groupValue;
+            groupNode.setId(groupId);
+
+            // 使用映射的标签或默认标签
+            String groupLabel = groupLabelMap.getOrDefault(groupValue, groupValue);
+            groupNode.setLabel(groupLabel);
+
+            // 创建子节点列表
+            List<TreeDataResponse> children = new java.util.ArrayList<>();
+
+            // 为该分组下的每条数据创建子节点
+            for (Map<String, Object> row : groupRows) {
+                TreeDataResponse childNode = new TreeDataResponse();
+
+                Object valueObj = row.get(valueField);
+                String value = valueObj != null ? String.valueOf(valueObj) : "";
+
+                childNode.setId(value);
+
+                // 获取标签字段的值
+                Object labelObj = row.get(labelField);
+                String label = labelObj != null ? String.valueOf(labelObj) : value;
+                childNode.setLabel(label);
+
+                log.info("[buildGroupedTreeStructure] 子节点: id={}, label={}, row={}", value, label, row);
+
+                // 保存原始数据
+                Map<String, Object> nodeData = new java.util.HashMap<>();
+                nodeData.putAll(row);
+                childNode.setData(nodeData);
+
+                childNode.setLevel(1);
+                children.add(childNode);
+            }
+
+            groupNode.setChildren(children);
+            groupNode.setData(createGroupNodeData(groupField, groupValue, groupLabel));
+            groupNode.setLevel(0);
+            rootNodes.add(groupNode);
+        }
+
+        log.info("[buildGroupedTreeStructure] 最终根节点数量: {}", rootNodes.size());
+        return rootNodes;
+    }
+
+    /**
+     * 判断是否为虚拟分组节点
+     */
+    private boolean isVirtualGroupNode(Map<String, Object> row, String valueField) {
+        Object valueObj = row.get(valueField);
+        if (valueObj == null) return false;
+        String value = String.valueOf(valueObj);
+        return value.startsWith("GROUP_");
+    }
+
+    /**
+     * 创建分组节点的数据对象
+     */
+    private Map<String, Object> createGroupNodeData(String groupField, String groupValue, String groupLabel) {
+        Map<String, Object> data = new java.util.HashMap<>();
+        data.put(groupField, groupValue);
+        data.put("_isGroupNode", true);
+        data.put("_groupLabel", groupLabel);
+        return data;
+    }
+
+    /**
+     * 将智能引号转换为普通引号（处理中文输入法输入的引号）
+     * 中文输入法的智能引号: "" '' （全角/半角智能引号）
+     * 标准JSON引号: " "
+     */
+    private String normalizeSmartQuotes(String input) {
+        if (input == null) {
+            return null;
+        }
+        // 将中文智能引号替换为标准ASCII引号
+        return input
+                // 中文智能双引号
+                .replace("\u201C", "\"")  // "
+                .replace("\u201D", "\"")  // "
+                // 中文智能单引号
+                .replace("\u2018", "'")   // '
+                .replace("\u2019", "'");  // '
+    }
+
+    /**
+     * 构建树形结构（父子关系模式）
+     * @param rawData 原始数据列表
+     * @param config 树配置
+     * @return 树形数据列表
+     */
+    private List<TreeDataResponse> buildTreeStructure(List<Map<String, Object>> rawData, TreeTableConfigDO config) {
+        if (rawData == null || rawData.isEmpty()) {
+            return new java.util.ArrayList<>();
+        }
+
+        // 创建ID到节点的映射
+        Map<String, TreeDataResponse> nodeMap = new java.util.HashMap<>();
+        List<TreeDataResponse> rootNodes = new java.util.ArrayList<>();
+
+        String parentField = config.getParentField();
+        String valueField = config.getValueField();
+        String labelField = config.getLabelField();
+
+        // 第一遍：创建所有节点
+        for (Map<String, Object> row : rawData) {
+            TreeDataResponse node = new TreeDataResponse();
+
+            Object valueObj = row.get(valueField);
+            if (valueObj == null) {
+                continue;
+            }
+
+            node.setId(String.valueOf(valueObj));
+
+            Object labelObj = row.get(labelField);
+            node.setLabel(labelObj != null ? String.valueOf(labelObj) : "");
+
+            // 保存原始数据
+            node.setData(row);
+            node.setChildren(new java.util.ArrayList<>());
+
+            nodeMap.put(node.getId(), node);
+        }
+
+        // 第二遍：建立父子关系
+        for (Map<String, Object> row : rawData) {
+            Object valueObj = row.get(valueField);
+            if (valueObj == null) {
+                continue;
+            }
+
+            String nodeId = String.valueOf(valueObj);
+            TreeDataResponse node = nodeMap.get(nodeId);
+
+            if (node == null) {
+                continue;
+            }
+
+            // 获取父节点ID
+            Object parentIdObj = StringUtils.hasText(parentField) ? row.get(parentField) : null;
+
+            if (parentIdObj != null && !String.valueOf(parentIdObj).equals("0") &&
+                !String.valueOf(parentIdObj).equals(nodeId)) {
+                String parentId = String.valueOf(parentIdObj);
+                TreeDataResponse parent = nodeMap.get(parentId);
+
+                if (parent != null) {
+                    parent.getChildren().add(node);
+                } else {
+                    // 父节点不存在，作为根节点
+                    rootNodes.add(node);
+                }
+            } else {
+                // 没有父节点或父节点为空，作为根节点
+                rootNodes.add(node);
+            }
+        }
+
+        // 设置节点层级
+        setNodeLevel(rootNodes, 0);
+
+        return rootNodes;
+    }
+
+    /**
+     * 递归设置节点层级
+     */
+    private void setNodeLevel(List<TreeDataResponse> nodes, int level) {
+        if (nodes == null || nodes.isEmpty()) {
+            return;
+        }
+        for (TreeDataResponse node : nodes) {
+            node.setLevel(level);
+            if (node.getChildren() != null && !node.getChildren().isEmpty()) {
+                setNodeLevel(node.getChildren(), level + 1);
+            }
         }
     }
 

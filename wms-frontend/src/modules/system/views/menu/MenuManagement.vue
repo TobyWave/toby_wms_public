@@ -172,6 +172,7 @@
                       <el-option label="菜单目录" value="directory" />
                       <el-option label="简单页面" value="simple" />
                       <el-option label="主从表页面" value="master_detail" />
+                      <el-option label="树表关联页面" value="tree_table" />
                     </el-select>
                   </el-form-item>
                 </el-col>
@@ -201,8 +202,27 @@
                 </template>
               </el-alert>
 
+              <!-- 树表关联页面提示 -->
+              <el-alert
+                v-if="menuForm.pageType === 'tree_table'"
+                title="树表关联页面配置说明"
+                type="info"
+                :closable="false"
+                style="margin-bottom: 16px;"
+              >
+                <template #default>
+                  <p>树表关联页面由左侧树和右侧列表组成：</p>
+                  <ul>
+                    <li>主表配置为左侧树（在"树配置"标签页配置树字段和SQL）</li>
+                    <li>从表配置为右侧列表（需要配置关联字段 linkField）</li>
+                    <li>点击左侧树节点时，右侧列表会根据关联字段加载数据</li>
+                  </ul>
+                </template>
+              </el-alert>
+
               <!-- 配置切换标签页 - 双层嵌套结构 -->
-              <el-tabs v-else v-model="activeConfigTab"   class="config-tabs" type="border-card" @tab-remove="removeTab">
+              <!-- 注意：只有 directory 类型不显示配置Tabs -->
+              <el-tabs v-if="menuForm.pageType !== 'directory'" v-model="activeConfigTab" class="config-tabs" type="border-card" @tab-remove="removeTab">
                 <!-- 主表配置 Tab (固定,不可关闭) -->
                 <el-tab-pane name="master">
                   <template #label>
@@ -279,6 +299,96 @@
                             内嵌页面将以iframe形式展示，可以加载外部网站或内部页面
                           </div>
                         </div>
+                      </el-form-item>
+                    </el-tab-pane>
+
+                    <!-- 树配置（仅树表关联页面显示） -->
+                    <el-tab-pane v-if="menuForm.pageType === 'tree_table'" label="树配置" name="tree">
+                      <el-divider content-position="left">树形数据配置（左侧数据树）</el-divider>
+
+                      <el-form-item label="树模式">
+                        <el-radio-group v-model="treeMode">
+                          <el-radio value="parent">父子关系模式</el-radio>
+                          <el-radio value="group">分组模式</el-radio>
+                        </el-radio-group>
+                        <div style="color: #909399; font-size: 12px; margin-top: 4px;">
+                          父子关系模式：使用 parent_id 字段构建真正的树形结构<br>
+                          分组模式：按指定字段的值进行分组（如按 status 分为启用/禁用）
+                        </div>
+                      </el-form-item>
+
+                      <!-- 父子关系模式配置 -->
+                      <template v-if="treeMode === 'parent'">
+                        <el-form-item label="父级字段" prop="treeConfig.parentField">
+                          <el-input v-model="menuForm.treeConfig.parentField" placeholder="如: parent_id" />
+                          <div style="color: #909399; font-size: 12px; margin-top: 4px;">
+                            用于标识节点的父级关系，通常为 parent_id
+                          </div>
+                        </el-form-item>
+                      </template>
+
+                      <!-- 分组模式配置 -->
+                      <template v-if="treeMode === 'group'">
+                        <el-form-item label="分组字段" prop="treeConfig.groupField">
+                          <el-input v-model="menuForm.treeConfig.groupField" placeholder="如: status" />
+                          <div style="color: #909399; font-size: 12px; margin-top: 4px;">
+                            按此字段的值进行分组，每个值创建一个根节点
+                          </div>
+                        </el-form-item>
+
+                        <el-form-item label="分组标签映射">
+                          <el-input
+                            v-model="menuForm.treeConfig.groupLabels"
+                            type="textarea"
+                            :rows="2"
+                            placeholder='如: {"0": "禁用", "1": "启用"}'
+                          />
+                          <div style="color: #909399; font-size: 12px; margin-top: 4px;">
+                            JSON格式，为分组值指定显示标签（可选）
+                          </div>
+                        </el-form-item>
+                      </template>
+
+                      <el-form-item label="显示字段" prop="treeConfig.labelField">
+                        <el-input v-model="menuForm.treeConfig.labelField" placeholder="如: name, title" />
+                        <div style="color: #909399; font-size: 12px; margin-top: 4px;">
+                          树节点显示的文本字段
+                        </div>
+                      </el-form-item>
+
+                      <el-form-item label="值字段" prop="treeConfig.valueField">
+                        <el-input v-model="menuForm.treeConfig.valueField" placeholder="如: id, code" />
+                        <div style="color: #909399; font-size: 12px; margin-top: 4px;">
+                          树节点的唯一标识字段，用于与右侧列表关联
+                        </div>
+                      </el-form-item>
+
+                      <el-form-item label="默认展开">
+                        <el-switch v-model="menuForm.treeConfig.defaultExpandAll" />
+                        <span style="margin-left: 12px; color: #909399; font-size: 12px;">
+                          是否默认展开所有树节点
+                        </span>
+                      </el-form-item>
+
+                      <el-form-item label="高亮当前">
+                        <el-switch v-model="menuForm.treeConfig.highlightCurrent" />
+                        <span style="margin-left: 12px; color: #909399; font-size: 12px;">
+                          是否高亮当前选中的树节点
+                        </span>
+                      </el-form-item>
+
+                      <el-form-item label="显示复选框">
+                        <el-switch v-model="menuForm.treeConfig.showCheckbox" />
+                        <span style="margin-left: 12px; color: #909399; font-size: 12px;">
+                          是否在树节点前显示复选框
+                        </span>
+                      </el-form-item>
+
+                      <el-form-item label="父子关联">
+                        <el-switch v-model="menuForm.treeConfig.checkStrictly" />
+                        <span style="margin-left: 12px; color: #909399; font-size: 12px;">
+                          开启后父子节点不互相关联
+                        </span>
                       </el-form-item>
                     </el-tab-pane>
 
@@ -492,8 +602,8 @@
                   </el-tabs>
                 </el-tab-pane>
 
-                <!-- 添加从表按钮 (仅主从表页面显示) -->
-                <template v-if="menuForm.pageType === 'master_detail'">
+                <!-- 添加从表按钮 (仅主从表页面和树表关联页面显示) -->
+                <template v-if="menuForm.pageType === 'master_detail' || menuForm.pageType === 'tree_table'">
                   <el-tab-pane v-if="detailTables.length === 0" name="add-detail">
                     <template #label>
                       <el-button type="primary" size="small" @click="addDetailTable">
@@ -527,6 +637,31 @@
                       <el-form-item label="从表名称">
                         <el-input v-model="detailTable.tableLabel" placeholder="如: 订单明细" style="width: 300px;" />
                       </el-form-item>
+
+                      <!-- 树表关联页面：关联字段配置（右侧列表关联左侧树） -->
+                      <template v-if="menuForm.pageType === 'tree_table'">
+                        <el-divider content-position="left">关联配置（右侧列表）</el-divider>
+
+                        <el-form-item label="关联字段" prop="linkField">
+                          <el-input v-model="detailTable.linkField" placeholder="如: category_id（用于关联左侧树节点的值字段）" />
+                          <div style="color: #909399; font-size: 12px; margin-top: 4px;">
+                            点击左侧树节点时，使用此字段值作为查询条件：WHERE {{ detailTable.linkField || 'category_id' }} = {选中的树节点ID}
+                          </div>
+                        </el-form-item>
+                      </template>
+
+                      <!-- 主从表页面：关联主表配置 -->
+                      <template v-else-if="menuForm.pageType === 'master_detail'">
+                        <el-divider content-position="left">关联配置</el-divider>
+
+                        <el-form-item label="主表主键" prop="masterKey">
+                          <el-input v-model="detailTable.masterKey" placeholder="如: id" />
+                        </el-form-item>
+
+                        <el-form-item label="从表外键" prop="foreignKey">
+                          <el-input v-model="detailTable.foreignKey" placeholder="如: order_id" />
+                        </el-form-item>
+                      </template>
                     </el-tab-pane>
 
                     <!-- 数据库配置 -->
@@ -789,7 +924,7 @@
                 </el-tab-pane>
 
                 <!-- 添加从表按钮 (Tab后) -->
-                <template v-if="menuForm.pageType === 'master_detail' && detailTables.length > 0">
+                <template v-if="(menuForm.pageType === 'master_detail' || menuForm.pageType === 'tree_table') && detailTables.length > 0">
                   <el-tab-pane name="add-detail-tab">
                     <template #label>
                       <el-button type="primary" size="small" @click="addDetailTable">
@@ -1361,10 +1496,26 @@ const menuForm = reactive({
   configJson: '',
   i18nJson: '',
   tableName: '',
-  pageType: 'simple' as 'simple' | 'master_detail' | 'directory',
+  pageType: 'simple' as 'simple' | 'master_detail' | 'directory' | 'tree_table',
   status: 1,
-  changeDescription: ''
+  changeDescription: '',
+  // 树表关联页面的主表树配置
+  treeConfig: {
+    parentField: 'parent_id',
+    labelField: 'name',
+    valueField: 'id',
+    defaultExpandAll: true,
+    highlightCurrent: true,
+    showCheckbox: false,
+    checkStrictly: false,
+    // 分组模式字段
+    groupField: '',
+    groupLabels: ''
+  }
 })
+
+// 树模式选择（parent=父子关系, group=分组模式）
+const treeMode = ref('parent')
 
 // 加载状态
 const isLoadingConfig = ref(false)
@@ -1835,7 +1986,7 @@ const handleNodeClick = (data: Menu) => {
       configJson: data.configJson || '',
       i18nJson: (data as any).i18nJson || '',
       tableName: (data as any).tableName || '',
-      pageType: (data as any).pageType || 'simple' as 'simple' | 'master_detail' | 'directory',
+      pageType: (data as any).pageType || 'simple' as 'simple' | 'master_detail' | 'directory' | 'tree_table',
       status: (data as any).status ?? 1
     })
 
@@ -1878,6 +2029,24 @@ const parseColumnConfig = (configJson: string | undefined) => {
     columnList.value = columns.map((col: any) => ({
       ...col
     }))
+
+    // 解析主表树配置（树表关联页面）
+    if (config.treeConfig) {
+      menuForm.treeConfig = {
+        ...menuForm.treeConfig,
+        ...config.treeConfig
+      }
+      // 根据 treeConfig 推断 treeMode
+      // 如果有 groupField，则是分组模式；否则是父子关系模式
+      if (config.treeConfig.groupField) {
+        treeMode.value = 'group'
+      } else {
+        treeMode.value = 'parent'
+      }
+    } else {
+      // 没有 treeConfig 时，重置为默认值
+      treeMode.value = 'parent'
+    }
 
     // 解析主表表格设置
     if (config.enableCheckbox !== undefined || config.enablePagination !== undefined) {
@@ -1925,7 +2094,24 @@ const parseColumnConfig = (configJson: string | undefined) => {
         enablePagination: table.enablePagination,
         defaultPageSize: table.defaultPageSize,
         sortField: table.sortField,
-        sortOrder: table.sortOrder
+        sortOrder: table.sortOrder,
+        // 树形配置（用于树表关联页面的第一个从表）
+        treeConfig: table.treeConfig || {
+          parentField: 'parent_id',
+          labelField: 'name',
+          valueField: 'id',
+          showIcon: false,
+          iconField: 'icon',
+          defaultExpandAll: true,
+          highlightCurrent: true,
+          showCheckbox: false,
+          checkStrictly: false
+        },
+        // 关联字段（用于树表关联页面的第二个从表或主从表页面）
+        linkField: table.linkField || '',
+        // 主从表关联字段
+        masterKey: table.masterKey || '',
+        foreignKey: table.foreignKey || ''
       }
 
       // 解析从表列配置
@@ -2228,6 +2414,30 @@ const handleSaveMenu = async () => {
       // 保存列配置和按钮配置到JSON
       const configToSave: any = {}
 
+      // 树表关联页面：保存主表的树配置
+      if (menuForm.pageType === 'tree_table') {
+        // 根据 treeMode 构建正确的 treeConfig
+        const treeConfigToSave: any = {
+          labelField: menuForm.treeConfig.labelField,
+          valueField: menuForm.treeConfig.valueField,
+          defaultExpandAll: menuForm.treeConfig.defaultExpandAll,
+          highlightCurrent: menuForm.treeConfig.highlightCurrent,
+          showCheckbox: menuForm.treeConfig.showCheckbox,
+          checkStrictly: menuForm.treeConfig.checkStrictly
+        }
+
+        if (treeMode.value === 'parent') {
+          // 父子关系模式：使用 parentField
+          treeConfigToSave.parentField = menuForm.treeConfig.parentField
+        } else {
+          // 分组模式：使用 groupField 和 groupLabels
+          treeConfigToSave.groupField = menuForm.treeConfig.groupField
+          treeConfigToSave.groupLabels = menuForm.treeConfig.groupLabels
+        }
+
+        configToSave.treeConfig = treeConfigToSave
+      }
+
       // 保存主表表格设置
       if (masterTableSettings.value) {
         configToSave.enableCheckbox = masterTableSettings.value.enableCheckbox
@@ -2262,7 +2472,9 @@ const handleSaveMenu = async () => {
           enablePagination: table.enablePagination,
           defaultPageSize: table.defaultPageSize,
           sortField: table.sortField,
-          sortOrder: table.sortOrder
+          sortOrder: table.sortOrder,
+          // 树表关联页面：保存关联字段
+          linkField: table.linkField || ''
         }))
       }
 
@@ -2328,7 +2540,7 @@ const resetForm = () => {
     configJson: '',
     i18nJson: '',
     tableName: '',
-    pageType: 'simple' as 'simple' | 'master_detail',
+    pageType: 'simple' as 'simple' | 'master_detail' | 'directory' | 'tree_table',
     enableCheckbox: 0,
     status: 1
   })
@@ -2375,7 +2587,24 @@ const addDetailTable = () => {
     sqlText: '',
     activeTab: 'info',
     columnList: [],
-    buttonList: []
+    buttonList: [],
+    enableCheckbox: 0,
+    enablePagination: 1,
+    defaultPageSize: 10,
+    sortField: '',
+    sortOrder: 'ASC',
+    // 树配置（用于树表关联页面的第一个从表）
+    treeConfig: {
+      parentField: 'parent_id',
+      labelField: 'name',
+      valueField: 'id',
+      defaultExpandAll: true,
+      highlightCurrent: true,
+      showCheckbox: false,
+      checkStrictly: false
+    },
+    // 关联字段
+    linkField: ''
   }
   detailTables.value.push(newDetailTable)
   activeDetailTabIndex.value = detailTables.value.length - 1

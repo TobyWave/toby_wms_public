@@ -32,8 +32,8 @@
 
     <!-- 实际内容 -->
     <div v-else class="page-content">
-      <!-- 查询和按钮区域 -->
-      <el-card shadow="never" class="search-card" v-if="hasAnySearchColumns || buttonBarButtons.length > 0">
+      <!-- 查询和按钮区域（树表关联页面不显示） -->
+      <el-card v-if="menuConfig?.pageType !== 'tree_table' && (hasAnySearchColumns || buttonBarButtons.length > 0)" shadow="never" class="search-card">
         <div class="search-form-wrapper" ref="searchFormContainerRef">
           <el-form :inline="true" :model="searchForm" class="search-form" ref="searchFormRef">
             <!-- 普通查询条件（自动换行） -->
@@ -245,8 +245,8 @@
         </template>
       </el-drawer>
 
-    <!-- 数据表格 -->
-    <el-card shadow="never" class="table-card">
+    <!-- 数据表格（树表关联页面不显示） -->
+    <el-card v-if="menuConfig?.pageType !== 'tree_table'" shadow="never" class="table-card">
       <el-table
         :data="tableData"
         v-loading="loading"
@@ -352,7 +352,7 @@
     </el-card>
 
     <!-- 从表区域 (主从表页面) - 使用Tab控件 -->
-    <el-tabs v-if="detailTablesConfig.length > 0" v-model="activeDetailTabIndex" type="border-card" class="detail-tables-tabs">
+    <el-tabs v-if="menuConfig?.pageType === 'master_detail' && detailTablesConfig.length > 0" v-model="activeDetailTabIndex" type="border-card" class="detail-tables-tabs">
       <el-tab-pane
         v-for="(detailTable, dtIndex) in detailTablesConfig"
         :key="dtIndex"
@@ -443,6 +443,230 @@
         />
       </el-tab-pane>
     </el-tabs>
+
+    <!-- 树表关联页面布局 -->
+    <el-row v-if="menuConfig?.pageType === 'tree_table'" :gutter="16" class="tree-table-layout">
+      <!-- 左侧树 -->
+      <el-col :span="4">
+        <el-card shadow="never" class="tree-card">
+          <template #header>
+            <div class="card-header">
+              <span>{{ leftTreeConfig?.tableLabel || '树形数据' }}</span>
+            </div>
+          </template>
+          <el-tree
+            ref="treeRef"
+            :data="treeData"
+            :props="treeProps"
+            :node-key="treeNodeKey"
+            :default-expand-all="isTreeExpandAll"
+            :highlight-current="isTreeHighlightCurrent"
+            @node-click="handleTreeNodeClick"
+            v-loading="treeLoading"
+          >
+            <template #default="{ node, data }">
+              <span class="custom-tree-node">
+                <span>{{ node.label }}</span>
+              </span>
+            </template>
+          </el-tree>
+        </el-card>
+      </el-col>
+
+      <!-- 右侧列表 -->
+      <el-col :span="20">
+        <el-card shadow="never" class="table-card">
+          <!-- 查询和按钮区域 -->
+          <div class="search-form-wrapper" ref="rightSearchFormContainerRef" v-if="rightHasAnySearchColumns || rightButtonBarButtons.length > 0">
+            <el-form :inline="true" :model="rightSearchForm" class="search-form" ref="rightSearchFormRef">
+              <!-- 普通查询条件（自动换行） -->
+              <template v-for="col in rightNormalSearchColumns" :key="col.field">
+                <el-form-item
+                  :label="getColumnLabelForForm(col)"
+                  :class="col.controlTypeCode === 'ControlType_Date' || col.controlTypeCode === 'ControlType_DateTime' ? 'date-range-item' : ''"
+                >
+                  <!-- 日期范围选择器 -->
+                  <el-date-picker
+                    v-if="col.controlTypeCode === 'ControlType_Date'"
+                    v-model="rightSearchForm[col.field]"
+                    type="daterange"
+                    :start-placeholder="t('common.startDate')"
+                    :end-placeholder="t('common.endDate')"
+                    clearable
+                    value-format="YYYY-MM-DD"
+                    style="width: 220px"
+                  />
+                  <!-- 日期时间范围选择器 -->
+                  <el-date-picker
+                    v-else-if="col.controlTypeCode === 'ControlType_DateTime'"
+                    v-model="rightSearchForm[col.field]"
+                    type="datetimerange"
+                    :start-placeholder="t('common.startDate')"
+                    :end-placeholder="t('common.endDate')"
+                    clearable
+                    value-format="YYYY-MM-DD HH:mm:ss"
+                    style="width: 360px"
+                  />
+                  <!-- 下拉框（仅当配置了数据源时才显示选项） -->
+                  <el-select
+                    v-else-if="(col.controlTypeCode === 'ControlType_Select') && col.dataSource"
+                    v-model="rightSearchForm[col.field]"
+                    :placeholder="t('message.selectPlaceholder', { field: getColumnLabelForForm(col) })"
+                    clearable
+                    style="width: 190px"
+                  >
+                    <el-option
+                      v-for="item in getDictionaryData(col.field)"
+                      :key="item.id"
+                      :label="item.text"
+                      :value="item.id"
+                    />
+                  </el-select>
+                  <!-- 多选下拉框 -->
+                  <el-select
+                    v-else-if="col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource"
+                    v-model="rightSearchForm[col.field]"
+                    :placeholder="t('message.selectPlaceholder', { field: getColumnLabelForForm(col) })"
+                    clearable
+                    multiple
+                    collapse-tags
+                    collapse-tags-tooltip
+                    style="width: 190px"
+                  >
+                    <el-option
+                      v-for="item in getDictionaryData(col.field)"
+                      :key="item.id"
+                      :label="item.text"
+                      :value="item.id"
+                    />
+                  </el-select>
+                  <!-- 数字输入框 -->
+                  <el-input-number
+                    v-else-if="col.controlTypeCode === 'ControlType_Number'"
+                    v-model="rightSearchForm[col.field]"
+                    :placeholder="t('message.inputPlaceholder', { field: getColumnLabelForForm(col) })"
+                    clearable
+                  />
+                  <!-- 文本框（兜底） -->
+                  <el-input
+                    v-else
+                    v-model="rightSearchForm[col.field]"
+                    :placeholder="t('message.inputPlaceholder', { field: getColumnLabelForForm(col) })"
+                    clearable
+                  />
+                </el-form-item>
+              </template>
+            </el-form>
+
+            <!-- 右侧按钮组 -->
+            <div class="search-actions">
+              <!-- 查询和重置按钮 -->
+              <el-button @click="handleRightReset">
+                <el-icon><Refresh /></el-icon>
+                {{ t('common.refresh') }}
+              </el-button>
+              <el-button type="primary" @click="handleRightSearch">
+                <el-icon><Search /></el-icon>
+                {{ t('common.search') }}
+              </el-button>
+            </div>
+          </div>
+
+          <!-- 按钮栏（显示在查询条件下方） -->
+          <div class="button-bar" v-if="rightButtonBarButtons.length > 0">
+            <el-button
+              v-for="btn in rightButtonBarButtons"
+              :key="btn.id || btn.buttonCode"
+              :type="getButtonType(btn.typeCode)"
+              :icon="btn.icon"
+              @click="handleRightButtonClick(btn)"
+            >
+              {{ getButtonLabel(btn) }}
+            </el-button>
+          </div>
+
+          <!-- 数据表格 -->
+          <el-table
+            :data="rightTableData"
+            v-loading="rightTableLoading"
+            border
+            stripe
+            highlight-current-row
+            @row-click="handleRightRowClick"
+            @selection-change="handleRightSelectionChange"
+          >
+            <el-table-column type="selection" width="55" v-if="hasRightBatchOperation" />
+            <el-table-column
+              v-for="col in rightDisplayColumns"
+              :key="col.field"
+              :prop="col.field"
+              :label="getColumnLabel(col)"
+              :width="col.width"
+              :align="'center'"
+              :show-overflow-tooltip="true"
+            >
+              <template #default="{ row }">
+                <!-- 布尔值类型显示为是/否 -->
+                <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
+                  <el-tag :type="row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? 'success' : 'info'">
+                    {{ row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? t('common.yes') : t('common.no') }}
+                  </el-tag>
+                </span>
+                <!-- 下拉框类型且配置了数据源，使用字典映射显示 -->
+                <span v-else-if="(col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource">
+                  <el-tag :type="getDictionaryTagType(col.field, row[col.field])">
+                    {{ getDictionaryLabel(col.field, row[col.field]) }}
+                  </el-tag>
+                </span>
+                <!-- 多选下拉框类型，显示为逗号分隔的标签列表 -->
+                <span v-else-if="col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource">
+                  <el-tag
+                    v-for="(val, idx) in (row[col.field] ? String(row[col.field]).split(',') : [])"
+                    :key="idx"
+                    :type="getDictionaryTagType(col.field, val.trim())"
+                    style="margin-right: 4px; margin-bottom: 4px;"
+                  >
+                    {{ getDictionaryLabel(col.field, val.trim()) }}
+                  </el-tag>
+                  <span v-if="!row[col.field]" class="table-cell-text">{{ row[col.field] }}</span>
+                </span>
+                <!-- 文本类型，使用show-overflow-tooltip -->
+                <span v-else class="table-cell-text">{{ row[col.field] }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('common.operation')" width="240" fixed="right" align="center" v-if="rightRowButtons.length > 0">
+              <template #default="{ row }">
+                <el-button
+                  v-for="btn in rightRowButtons"
+                  :key="btn.id"
+                  :type="getButtonType(btn.typeCode)"
+                  link
+                  size="small"
+                  @click="handleRightRowButtonClick(btn, row)"
+                  class="operation-button"
+                >
+                  <el-icon v-if="btn.icon"><component :is="btn.icon" /></el-icon>
+                  {{ getButtonLabel(btn) }}
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <!-- 分页 -->
+          <el-pagination
+            v-if="isRightTablePaginationEnabled"
+            v-model:current-page="rightPagination.current"
+            v-model:page-size="rightPagination.size"
+            :total="rightPagination.total"
+            :page-sizes="[10, 20, 50, 100]"
+            layout="sizes, prev, pager, next, total"
+            @size-change="handleRightSizeChange"
+            @current-change="handleRightCurrentChange"
+            background
+          />
+        </el-card>
+      </el-col>
+    </el-row>
 
     <!-- 编辑对话框 -->
     <el-dialog
@@ -1031,6 +1255,26 @@ const detailContextMenuVisible = ref<Record<number, boolean>>({})
 const detailContextMenuPosition = ref<Record<number, { x: number; y: number }>>({})
 const detailContextMenuCurrentRow = ref<Record<number, any>>({})
 
+// 树表关联页面状态
+const treeData = ref<any[]>([])
+const treeLoading = ref(false)
+const selectedTreeNode = ref<any>(null)
+const treeRef = ref()
+const rightTableData = ref<any[]>([])
+const rightTableLoading = ref(false)
+const rightSearchForm = reactive<Record<string, any>>({})
+const rightSearchFormContainerRef = ref()
+const rightSearchFormRef = ref()
+const rightSelectedRows = ref<any[]>([])
+const rightCurrentRow = ref<any>(null)
+const rightPagination = reactive({
+  current: 1,
+  size: 10,
+  total: 0,
+  sortField: '',
+  sortOrder: undefined as 'ASC' | 'DESC' | undefined
+})
+
 // 计算属性
 const displayColumns = computed(() => {
   if (!menuConfig.value?.columnList) return []
@@ -1178,6 +1422,131 @@ const detailTablesConfig = computed(() => {
   }))
 })
 
+// 树表关联页面计算属性
+// 左侧树配置（从主表的 treeConfig 读取）
+const leftTreeConfig = computed(() => {
+  if (menuConfig.value?.pageType !== 'tree_table') return null
+  // 返回树配置
+  const config = {
+    treeConfig: menuConfig.value.treeConfig,
+    sqlText: menuConfig.value.sqlText,
+    // 使用菜单名称作为树的标题
+    tableLabel: menuConfig.value.pageName || '树形数据'
+  }
+  console.log('[SystemDataPage] leftTreeConfig computed:', config)
+  return config
+})
+
+// 右侧列表配置（第一个从表）
+const rightTreeConfig = computed(() => {
+  if (menuConfig.value?.pageType !== 'tree_table' || !menuConfig.value?.detailTables) {
+    console.log('[SystemDataPage] rightTreeConfig: null (pageType:', menuConfig.value?.pageType, ', hasDetailTables:', !!menuConfig.value?.detailTables, ')')
+    return null
+  }
+  const config = menuConfig.value.detailTables[0] || null
+  console.log('[SystemDataPage] rightTreeConfig computed:', config)
+  return config
+})
+
+// 树组件属性配置
+// 注意：后端 TreeDataResponse 已经将标签放入 'label' 字段，所以这里固定使用 'label'
+// labelField 只是后端用来从数据库字段获取标签的配置，不是前端数据结构字段
+const treeProps = computed(() => {
+  // 始终返回标准的 label 字段名
+  const props = {
+    children: 'children',
+    label: 'label'
+  }
+  console.log('[SystemDataPage] treeProps computed:', props)
+  return props
+})
+
+// 树节点唯一标识
+const treeNodeKey = computed(() => {
+  const key = leftTreeConfig.value?.treeConfig?.valueField || 'id'
+  console.log('[SystemDataPage] treeNodeKey:', key)
+  return key
+})
+
+// 是否默认展开所有节点
+const isTreeExpandAll = computed(() => {
+  return leftTreeConfig.value?.treeConfig?.defaultExpandAll === true
+})
+
+// 是否高亮当前节点
+const isTreeHighlightCurrent = computed(() => {
+  return leftTreeConfig.value?.treeConfig?.highlightCurrent !== false
+})
+
+// 右侧列表按钮栏按钮
+const rightButtonBarButtons = computed(() => {
+  if (!rightTreeConfig.value?.buttonList) return []
+  const buttons = rightTreeConfig.value.buttonList.filter((btn: any) =>
+    btn.menuPositionCode === 'MenuPosition_ButtonBar' || btn.menuPositionCode === 'ButtonBar'
+  )
+  return buttons.filter((btn: any) => {
+    if (!btn.id) return true
+    return userStore.hasButtonPermission(btn.id)
+  })
+})
+
+// 右侧列表行按钮
+const rightRowButtons = computed(() => {
+  if (!rightTreeConfig.value?.buttonList) return []
+  const buttons = rightTreeConfig.value.buttonList.filter((btn: any) =>
+    btn.menuPositionCode === 'MenuPosition_Row' || btn.menuPositionCode === 'Row'
+  )
+  return buttons.filter((btn: any) => {
+    if (!btn.id) return true
+    return userStore.hasButtonPermission(btn.id)
+  })
+})
+
+// 右侧列表是否支持批量操作
+const hasRightBatchOperation = computed(() => {
+  if (rightTreeConfig.value?.enableCheckbox === 1) {
+    return true
+  }
+  return rightButtonBarButtons.value.some((btn: any) => btn.typeCode === 'ButtonType_BatchEditButton' || btn.typeCode === 'ButtonType_DeleteButton')
+})
+
+// 右侧列表显示列（过滤掉隐藏列）
+const rightDisplayColumns = computed(() => {
+  if (!rightTreeConfig.value?.columnList) return []
+  return rightTreeConfig.value.columnList.filter((col: any) => !col.isHidden)
+})
+
+// 右侧列表可搜索列
+const rightSearchableColumns = computed(() => {
+  if (!rightTreeConfig.value?.columnList) return []
+  return rightTreeConfig.value.columnList.filter((col: any) => col.isSearchable === true)
+})
+
+// 右侧列表普通搜索列（非高级搜索）
+const rightNormalSearchColumns = computed(() => {
+  return rightSearchableColumns.value.filter((col: any) => !col.isAdvancedSearch)
+})
+
+// 右侧列表高级搜索列
+const rightAdvancedSearchColumns = computed(() => {
+  return rightSearchableColumns.value.filter((col: any) => col.isAdvancedSearch === true)
+})
+
+// 右侧列表是否有搜索列
+const rightHasAnySearchColumns = computed(() => {
+  return rightSearchableColumns.value.length > 0
+})
+
+// 右侧列表是否有高级搜索
+const rightHasAdvancedSearch = computed(() => {
+  return rightAdvancedSearchColumns.value.length > 0
+})
+
+// 右侧列表是否启用分页
+const isRightTablePaginationEnabled = computed(() => {
+  return rightTreeConfig.value?.enablePagination !== 0
+})
+
 // 根据URL查找菜单
 const findMenuByUrl = (menus: Menu[], url: string): Menu | null => {
   for (const menu of menus) {
@@ -1252,9 +1621,21 @@ const getPageConfig = async () => {
       if (menu) {
         // 将菜单的名称信息添加到配置中
         menuConfig.value.pageName = menu.pageName || ''
+        // 添加 pageType（从菜单列表中获取）
+        menuConfig.value.pageType = (menu as any).pageType || 'simple'
         // enableCheckbox 等表格配置已从 configJson 中读取，不需要从菜单列表中覆盖
         // 添加 i18nJson
         menuConfig.value.i18nJson = (menu as any).i18nJson || ''
+
+        // 调试输出
+        console.log('[SystemDataPage] menuConfig loaded:', {
+          pageType: menuConfig.value.pageType,
+          pageName: menuConfig.value.pageName,
+          hasDetailTables: !!menuConfig.value.detailTables,
+          detailTablesLength: menuConfig.value.detailTables?.length,
+          hasTreeConfig: !!menuConfig.value.treeConfig,
+          treeConfig: menuConfig.value.treeConfig
+        })
       }
     }
 
@@ -1293,54 +1674,93 @@ const getPageConfig = async () => {
         searchForm[col.field] = ''
       }
     })
+
+    // 树表关联页面：初始化右侧搜索表单
+    if (menuConfig.value?.pageType === 'tree_table') {
+      // 直接初始化，不需要 nextTick（rightSearchableColumns 是 computed，已经可用）
+      rightSearchableColumns.value.forEach((col: any) => {
+        if (col.controlTypeCode === 'ControlType_Date' || col.controlTypeCode === 'ControlType_DateTime') {
+          rightSearchForm[col.field] = []
+        } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
+          rightSearchForm[col.field] = []
+        } else {
+          rightSearchForm[col.field] = ''
+        }
+      })
+
+      // 根据右侧列表配置更新分页大小
+      if (rightTreeConfig.value?.defaultPageSize) {
+        rightPagination.size = rightTreeConfig.value.defaultPageSize
+      }
+    }
   } catch (error) {
+    console.error('[getPageConfig] Error loading page config:', error)
     ElMessage.error(t('message.loadDataFailed'))
   }
 }
 
 // 加载数据字典
 const loadDictionaryData = async () => {
-  if (!menuConfig.value?.columnList) return
+  try {
+    // 收集所有需要加载字典的列
+    let allColumns: any[] = []
 
-  // 只收集控件类型是下拉框且配置了 dataSource 的列
-  const columnsWithDataSource = menuConfig.value.columnList.filter((col: any) =>
-    (col.controlTypeCode === 'ControlType_Select' ||
-     col.controlTypeCode === 'ControlType_MultiSelect' ||
-     col.controlTypeCode === 'DropDownList') && col.dataSource
-  )
-
-  // 收集需要加载的字典（只加载未缓存的）
-  const dictPromises: Promise<void>[] = []
-  for (const col of columnsWithDataSource) {
-    // 如果已经加载过该字段的字典数据，跳过
-    if (dictionary.value[col.field] && dictionary.value[col.field].length > 0) {
-      continue
+    // 主表的列
+    if (menuConfig.value?.columnList) {
+      allColumns = allColumns.concat(menuConfig.value.columnList)
     }
 
-    dictPromises.push(
-      (async () => {
-        try {
-          // dataSource 存储的是字典类型编码
-          const dictCode = col.dataSource
-          const response = await dictApi.getDictItemsByTypeCode(dictCode)
+    // 树表关联页面：右侧列表的列（detailTables[0]）
+    if (menuConfig.value?.pageType === 'tree_table' && menuConfig.value?.detailTables?.[0]?.columnList) {
+      allColumns = allColumns.concat(menuConfig.value.detailTables[0].columnList)
+    }
 
-          // 响应拦截器已经返回 data，直接使用
-          const items: DictItem[] = response as any
+    // 如果没有任何列，直接返回
+    if (allColumns.length === 0) return
 
-          // 转换为 { id, text } 格式，id 为 itemValue，text 为 itemName
-          dictionary.value[col.field] = items.map((item: DictItem) => ({
-            id: item.itemValue,
-            text: item.itemName
-          }))
-        } catch (error) {
-          dictionary.value[col.field] = []
-        }
-      })()
+    // 只收集控件类型是下拉框且配置了 dataSource 的列
+    const columnsWithDataSource = allColumns.filter((col: any) =>
+      (col.controlTypeCode === 'ControlType_Select' ||
+       col.controlTypeCode === 'ControlType_MultiSelect' ||
+       col.controlTypeCode === 'DropDownList') && col.dataSource
     )
-  }
 
-  // 并行加载所有字典数据
-  await Promise.all(dictPromises)
+    // 收集需要加载的字典（只加载未缓存的）
+    const dictPromises: Promise<void>[] = []
+    for (const col of columnsWithDataSource) {
+      // 如果已经加载过该字段的字典数据，跳过
+      if (dictionary.value[col.field] && dictionary.value[col.field].length > 0) {
+        continue
+      }
+
+      dictPromises.push(
+        (async () => {
+          try {
+            // dataSource 存储的是字典类型编码
+            const dictCode = col.dataSource
+            const response = await dictApi.getDictItemsByTypeCode(dictCode)
+
+            // 响应拦截器已经返回 data，直接使用
+            const items: DictItem[] = response as any
+
+            // 转换为 { id, text } 格式，id 为 itemValue，text 为 itemName
+            dictionary.value[col.field] = items.map((item: DictItem) => ({
+              id: item.itemValue,
+              text: item.itemName
+            }))
+          } catch (error) {
+            dictionary.value[col.field] = []
+          }
+        })()
+      )
+    }
+
+    // 并行加载所有字典数据
+    await Promise.all(dictPromises)
+  } catch (error) {
+    // 静默失败，不显示错误消息
+    console.error('[loadDictionaryData] Error:', error)
+  }
 }
 
 // 获取页面数据
@@ -1489,8 +1909,17 @@ const getColumnLabel = (col: any) => {
   const locale = localeStore.locale
 
   // 优先使用 i18n 配置
+  // 1. 主表的列配置
   if (menuConfig.value?.i18nData?.columns?.[col.field]?.label) {
     const i18nLabel = menuConfig.value.i18nData.columns[col.field].label
+    if (i18nLabel[locale]) return i18nLabel[locale]
+    if (i18nLabel['zh-CN']) return i18nLabel['zh-CN']
+    if (i18nLabel['en-US']) return i18nLabel['en-US']
+  }
+
+  // 2. 树表关联页面：右侧列表是从表（detailTables[0]）
+  if (menuConfig.value?.pageType === 'tree_table' && menuConfig.value?.i18nData?.detailTables?.['0']?.columns?.[col.field]?.label) {
+    const i18nLabel = menuConfig.value.i18nData.detailTables['0'].columns[col.field].label
     if (i18nLabel[locale]) return i18nLabel[locale]
     if (i18nLabel['zh-CN']) return i18nLabel['zh-CN']
     if (i18nLabel['en-US']) return i18nLabel['en-US']
@@ -1516,8 +1945,18 @@ const getButtonLabel = (btn: any) => {
 
   // 优先使用 i18n 配置
   const buttonCode = btn.buttonCode || btn.typeCode
+
+  // 1. 主表的按钮配置
   if (menuConfig.value?.i18nData?.buttons?.[buttonCode]?.label) {
     const i18nLabel = menuConfig.value.i18nData.buttons[buttonCode].label
+    if (i18nLabel[locale]) return i18nLabel[locale]
+    if (i18nLabel['zh-CN']) return i18nLabel['zh-CN']
+    if (i18nLabel['en-US']) return i18nLabel['en-US']
+  }
+
+  // 2. 树表关联页面：右侧列表是从表（detailTables[0]）
+  if (menuConfig.value?.pageType === 'tree_table' && menuConfig.value?.i18nData?.detailTables?.['0']?.buttons?.[buttonCode]?.label) {
+    const i18nLabel = menuConfig.value.i18nData.detailTables['0'].buttons[buttonCode].label
     if (i18nLabel[locale]) return i18nLabel[locale]
     if (i18nLabel['zh-CN']) return i18nLabel['zh-CN']
     if (i18nLabel['en-US']) return i18nLabel['en-US']
@@ -3398,14 +3837,331 @@ const isDetailTablePaginationEnabled = (index: number): boolean => {
   return detailTable.enablePagination !== 0
 }
 
+// ==================== 树表关联页面方法 ====================
+
+// 加载左侧树数据
+const loadTreeData = async () => {
+  if (!leftTreeConfig.value) return
+
+  try {
+    treeLoading.value = true
+    const menuId = getMenuId()
+
+    if (!menuId) {
+      ElMessage.error(t('message.loadDataFailed'))
+      return
+    }
+
+    console.log('[SystemDataPage] Loading tree data for menuId:', menuId)
+
+    // 调用获取树数据的接口
+    const result = await menuApi.getTreeData({
+      menuId: menuId || '',
+      params: {}
+    })
+
+    console.log('[SystemDataPage] Tree data loaded:', result)
+    treeData.value = result || []
+  } catch (error) {
+    console.error('[SystemDataPage] Failed to load tree data:', error)
+    ElMessage.error(t('message.loadDataFailed'))
+    treeData.value = []
+  } finally {
+    treeLoading.value = false
+  }
+}
+
+// 处理树节点点击
+const handleTreeNodeClick = (data: any) => {
+  selectedTreeNode.value = data
+  // 加载右侧列表数据
+  loadRightTableData()
+}
+
+// 加载右侧列表数据
+const loadRightTableData = async () => {
+  if (!rightTreeConfig.value || !selectedTreeNode.value) {
+    rightTableData.value = []
+    rightPagination.total = 0
+    return
+  }
+
+  try {
+    rightTableLoading.value = true
+    const menuId = getMenuId()
+
+    if (!menuId) {
+      ElMessage.error(t('message.loadDataFailed'))
+      return
+    }
+
+    // 构建查询参数
+    const query: Record<string, any> = {}
+
+    // 添加搜索条件
+    Object.entries(rightSearchForm).forEach(([key, value]) => {
+      if (!value || (Array.isArray(value) && value.length === 0)) {
+        return
+      }
+
+      // 使用右侧列表的列配置
+      const col = rightSearchableColumns.value.find((c: any) => c.field === key)
+
+      // 日期范围查询处理
+      if ((col?.controlTypeCode === 'ControlType_Date' || col?.controlTypeCode === 'ControlType_DateTime') &&
+          Array.isArray(value) && value.length === 2) {
+        const [startDate, endDate] = value
+        if (startDate && endDate) {
+          query[`${key}_start`] = startDate
+          query[`${key}_end`] = endDate
+        } else if (startDate) {
+          query[`${key}_start`] = startDate
+        } else if (endDate) {
+          query[`${key}_end`] = endDate
+        }
+      }
+      // MultiSelect 类型的查询处理
+      else if (col?.controlTypeCode === 'ControlType_MultiSelect' && Array.isArray(value)) {
+        if (value.length > 0) {
+          query[key] = `IN:${value.join(',')}`
+        }
+      }
+      // 模糊查询
+      else if (col?.isFuzzySearchable) {
+        query[key] = `Fuzzy:${value}`
+      } else {
+        query[key] = value
+      }
+    })
+
+    // 调用动态查询接口获取右侧列表数据
+    // 树表关联模式：使用 masterKeyValue 传递树节点ID，后端使用 linkField 作为外键
+    const result = await menuApi.queryDynamicData({
+      menuId: menuId || '',
+      detailTableIndex: 0, // 右侧列表是第一个从表
+      masterKeyValue: selectedTreeNode.value.id, // 树节点的值
+      pageNum: rightPagination.current,
+      pageSize: rightPagination.size,
+      params: query,
+      sortField: rightTreeConfig.value.sortField || '',
+      sortOrder: rightTreeConfig.value.sortOrder || 'ASC'
+    })
+
+    // 转换数据类型
+    const total = Number((result as any).total || 0)
+    const size = Number((result as any).size || 10)
+    const current = Number((result as any).current || 1)
+
+    // 转换数据:将布尔值转换为数字
+    const records = ((result as any).records || []).map((row: any) => {
+      const convertedRow: any = {}
+      Object.keys(row).forEach(key => {
+        const value = row[key]
+        if (typeof value === 'boolean') {
+          convertedRow[key] = value ? 1 : 0
+        } else {
+          convertedRow[key] = value
+        }
+      })
+      return convertedRow
+    })
+
+    rightTableData.value = records
+    rightPagination.total = total
+    rightPagination.current = current
+    rightPagination.size = size
+  } catch (error) {
+    ElMessage.error(t('message.loadDataFailed'))
+    rightTableData.value = []
+  } finally {
+    rightTableLoading.value = false
+  }
+}
+
+// 右侧列表查询
+const handleRightSearch = () => {
+  rightPagination.current = 1
+  loadRightTableData()
+}
+
+// 右侧列表重置
+const handleRightReset = () => {
+  Object.keys(rightSearchForm).forEach(key => {
+    const col = rightSearchableColumns.value.find((c: any) => c.field === key)
+    if (col?.controlTypeCode === 'ControlType_Date' || col?.controlTypeCode === 'ControlType_DateTime') {
+      rightSearchForm[key] = []
+    } else if (col?.controlTypeCode === 'ControlType_MultiSelect') {
+      rightSearchForm[key] = []
+    } else {
+      rightSearchForm[key] = ''
+    }
+  })
+  rightPagination.current = 1
+  loadRightTableData()
+}
+
+// 右侧列表分页
+const handleRightSizeChange = (size: number) => {
+  rightPagination.size = size
+  rightPagination.current = 1
+  loadRightTableData()
+}
+
+const handleRightCurrentChange = (current: number) => {
+  rightPagination.current = current
+  loadRightTableData()
+}
+
+// 右侧列表行点击
+const handleRightRowClick = (row: any) => {
+  rightCurrentRow.value = row
+}
+
+// 右侧列表选择行
+const handleRightSelectionChange = (rows: any[]) => {
+  rightSelectedRows.value = rows
+}
+
+// 右侧列表按钮点击
+const handleRightButtonClick = async (btn: any) => {
+  currentButton.value = btn
+
+  switch (btn.typeCode) {
+    case 'ButtonType_AddButton':
+      dialogMode.value = 'add'
+      dialogTitle.value = `${t('common.add')} - ${rightTreeConfig.value?.tableLabel || ''}`
+      Object.keys(editForm).forEach(key => delete editForm[key])
+      resetUploadFileLists()
+      // 初始化字段默认值
+      if (menuConfig.value?.columnList) {
+        menuConfig.value.columnList.forEach((col: any) => {
+          if (col.showInAdd === true) {
+            if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+              editForm[col.field] = 0
+            } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
+              editForm[col.field] = []
+            } else {
+              editForm[col.field] = ''
+            }
+          }
+          // 自动填充关联字段值
+          if (rightTreeConfig.value?.linkField && col.field === rightTreeConfig.value.linkField && selectedTreeNode.value) {
+            editForm[col.field] = selectedTreeNode.value.id
+          }
+        })
+      }
+      showEditDialog.value = true
+      break
+
+    case 'ButtonType_OperationButton':
+      try {
+        const menuId = getMenuId()
+        if (!menuId) {
+          ElMessage.error(t('message.loadDataFailed'))
+          return
+        }
+
+        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
+          ElMessage.error('未配置操作API或SQL')
+          return
+        }
+
+        let dataToPass: any = null
+        if (rightSelectedRows.value.length > 0) {
+          dataToPass = rightSelectedRows.value
+        } else if (rightCurrentRow.value) {
+          dataToPass = rightCurrentRow.value
+        } else {
+          ElMessage.warning('请先选择一行数据')
+          return
+        }
+
+        const result = await executeButtonAction(btn, dataToPass, menuId)
+
+        if (result && typeof result === 'object' && result.message) {
+          ElMessage.success(result.message)
+        } else {
+          ElMessage.success('操作成功')
+        }
+
+        loadRightTableData()
+      } catch (error: any) {
+        ElMessage.error(error.message || t('message.operationFailed'))
+      }
+      break
+
+    default:
+      ElMessage.info(t('message.operationFailed'))
+  }
+}
+
+// 右侧列表行按钮点击
+const handleRightRowButtonClick = async (btn: any, row: any) => {
+  currentButton.value = btn
+  currentRow.value = row
+
+  switch (btn.typeCode) {
+    case 'ButtonType_EditButton':
+      dialogMode.value = 'edit'
+      dialogTitle.value = `${t('common.edit')} - ${rightTreeConfig.value?.tableLabel || ''}`
+      Object.keys(editForm).forEach(key => delete editForm[key])
+      Object.assign(editForm, row)
+      showEditDialog.value = true
+      break
+
+    case 'ButtonType_DeleteButton':
+      try {
+        await ElMessageBox.confirm(t('message.deleteConfirm'), t('common.operation'), {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning'
+        })
+
+        const menuId = getMenuId()
+        if (!menuId) {
+          ElMessage.error(t('message.loadDataFailed'))
+          return
+        }
+
+        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
+          ElMessage.error('未配置删除API或SQL')
+          return
+        }
+
+        await executeButtonAction(btn, row, menuId)
+        ElMessage.success(t('message.deleteSuccess'))
+        loadRightTableData()
+      } catch (error: any) {
+        if (error !== 'cancel' && error !== 'close') {
+          ElMessage.error(error.message || t('message.operationFailed'))
+        }
+      }
+      break
+
+    default:
+      ElMessage.info(t('message.operationFailed'))
+  }
+}
+
 onMounted(() => {
   // 加载页面配置和数据
   // keep-alive 会缓存组件状态，切换标签页时不会重新加载
   if (!isInitialized.value) {
     isInitialized.value = true
     getPageConfig().then(() => {
-      // 初始加载也传入 true，确保字典先加载完成再显示数据
-      getPageData(true)
+      // 根据页面类型决定加载方式
+      if (menuConfig.value?.pageType === 'tree_table') {
+        // 树表关联页面：加载树数据和字典
+        return loadDictionaryData().then(() => {
+          loadTreeData()
+        })
+      } else {
+        // 其他页面类型：正常加载页面数据
+        getPageData(true)
+      }
+    }).catch((error) => {
+      console.error('[onMounted] Initialization error:', error)
+      ElMessage.error(t('message.loadDataFailed'))
     })
   }
 
@@ -3677,6 +4433,84 @@ onUnmounted(() => {
       width: 100%;
       height: 100%;
       border: none;
+    }
+  }
+
+  // 树表关联页面布局
+  .tree-table-layout {
+    margin-top: 16px;
+
+    .tree-card {
+      height: calc(100vh - 280px);
+      min-height: 400px;
+
+      :deep(.el-card__body) {
+        padding: 12px;
+        height: calc(100% - 60px);
+        overflow-y: auto;
+      }
+
+      .card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-weight: 500;
+      }
+
+      .custom-tree-node {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 14px;
+      }
+
+      :deep(.el-tree) {
+        .el-tree-node__content {
+          height: 36px;
+          padding-right: 8px;
+
+          &:hover {
+            background-color: #f5f7fa;
+          }
+        }
+
+        .is-current > .el-tree-node__content {
+          background-color: #ecf5ff;
+          color: #409eff;
+        }
+      }
+    }
+
+    .table-card {
+      height: calc(100vh - 280px);
+      min-height: 400px;
+      display: flex;
+      flex-direction: column;
+
+      :deep(.el-card__body) {
+        padding: 12px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .search-form-wrapper {
+        flex-shrink: 0;
+      }
+
+      .button-bar {
+        flex-shrink: 0;
+      }
+
+      :deep(.el-table) {
+        flex: 1;
+      }
+
+      .el-pagination {
+        flex-shrink: 0;
+        margin-top: 12px;
+      }
     }
   }
 }

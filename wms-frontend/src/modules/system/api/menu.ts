@@ -18,7 +18,7 @@ export interface Menu {
   sqlText?: string
   configJson?: string
   tableName?: string
-  pageType?: 'simple' | 'master_detail' | 'directory'
+  pageType?: 'simple' | 'master_detail' | 'directory' | 'tree_table'
   enableCheckbox?: number
   status?: number
   isEnabled?: number
@@ -80,7 +80,27 @@ export interface ButtonConfig {
 }
 
 /**
+ * 树表配置接口
+ */
+export interface TreeTableConfig {
+  parentField?: string
+  labelField: string
+  valueField: string
+  defaultExpandAll?: boolean
+  highlightCurrent?: boolean
+  showCheckbox?: boolean
+  checkStrictly?: boolean
+  // 分组模式字段
+  groupField?: string  // 按字段分组，如 "status"
+  groupLabels?: string  // 分组标签映射，JSON格式: {"0": "禁用", "1": "启用"}
+}
+
+/**
  * 从表配置接口
+ *
+ * 对于树表关联页面 (tree_table)：
+ * - detailTables[0] 是左侧数据树（包含 treeConfig）
+ * - detailTables[1] 是右侧数据列表（包含 linkField 关联左侧树）
  */
 export interface DetailTableConfig {
   tableName: string
@@ -95,6 +115,11 @@ export interface DetailTableConfig {
   sortField?: string
   sortOrder?: 'ASC' | 'DESC'
   defaultPageSize?: number
+  // 树表相关字段
+  // 左侧树配置（仅第一个从表需要）
+  treeConfig?: TreeTableConfig
+  // 关联左侧树的字段（仅第二个从表需要）
+  linkField?: string
 }
 
 /**
@@ -109,6 +134,8 @@ export interface MenuConfig {
   sortField?: string
   sortOrder?: 'ASC' | 'DESC'
   defaultPageSize?: number
+  // 树表关联页面：主表的树配置
+  treeConfig?: TreeTableConfig
 }
 
 /**
@@ -329,6 +356,27 @@ export interface DynamicQueryParams {
   sortOrder?: 'ASC' | 'DESC'
 }
 
+/**
+ * 树数据请求参数
+ */
+export interface TreeDataRequest {
+  menuId: string
+  params?: Record<string, any>
+}
+
+/**
+ * 树数据响应
+ */
+export interface TreeDataResponse {
+  id: string
+  label: string
+  icon?: string
+  children?: TreeDataResponse[]
+  data?: Record<string, any>
+  disabled?: boolean
+  level?: number
+}
+
 // ==================== API接口 ====================
 
 /**
@@ -399,6 +447,13 @@ export const menuApi = {
    */
   queryDynamicData: (data: DynamicQueryParams) => {
     return request.post<PageResult<Record<string, any>>>('/sys/menu/query', data)
+  },
+
+  /**
+   * 获取树形数据
+   */
+  getTreeData: (data: TreeDataRequest) => {
+    return request.post<TreeDataResponse[]>('/sys/menu/tree-data', data)
   },
 
   /**

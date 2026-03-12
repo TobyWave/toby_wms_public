@@ -95,7 +95,7 @@ public class SysMenu {
     private String tableName;
 
     /**
-     * 页面类型: simple=简单页面, master_detail=主从表页面, directory=菜单目录
+     * 页面类型: simple=简单页面, master_detail=主从表页面, directory=菜单目录, tree_table=树表关联页面
      */
     @TableField("page_type")
     private String pageType;

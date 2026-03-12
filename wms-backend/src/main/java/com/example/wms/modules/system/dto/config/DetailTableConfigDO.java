@@ -75,4 +75,19 @@ public class DetailTableConfigDO {
      */
     private Integer defaultPageSize;
 
+    /**
+     * 树配置（仅用于树表关联页面的第一个从表/左侧树）
+     * 当 pageType="tree_table" 时，第一个从表作为左侧数据树
+     */
+    private TreeTableConfigDO treeConfig;
+
+    /**
+     * 关联树节点的字段（用于树表关联页面的第二个从表/右侧列表）
+     * 点击树的节点时，使用该字段值作为查询条件
+     *
+     * 示例：如果树的 valueField="id"，则 linkField 应配置为 "category_id"
+     * 查询时：WHERE category_id = {选中的树节点id}
+     */
+    private String linkField;
+
 }

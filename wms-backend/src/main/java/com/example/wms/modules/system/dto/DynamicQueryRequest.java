@@ -47,8 +47,9 @@ public class DynamicQueryRequest {
     /**
      * 主表主键值（用于主从表查询）
      * 用于拼接从表的外键条件
+     * 支持字符串类型（如UUID）和数字类型
      */
-    private Long masterKeyValue;
+    private String masterKeyValue;
 
     /**
      * 排序字段
