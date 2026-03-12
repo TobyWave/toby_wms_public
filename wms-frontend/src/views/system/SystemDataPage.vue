@@ -522,7 +522,7 @@
                       :value="item.id"
                     />
                   </el-select>
-                  <!-- 多选下拉框 -->
+                  <!-- 多选下拉框-->
                   <el-select
                     v-else-if="col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource"
                     v-model="rightSearchForm[col.field]"
