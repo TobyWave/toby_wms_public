@@ -377,6 +377,14 @@ export interface TreeDataResponse {
   level?: number
 }
 
+/**
+ * 数据源项接口
+ */
+export interface DataSourceItem {
+  value: string | number
+  label: string
+}
+
 // ==================== API接口 ====================
 
 /**
@@ -548,6 +556,14 @@ export const menuApi = {
     return request.post<Blob>('/sys/menu/export-large-data', data, {
       responseType: 'blob'
     })
+  },
+
+  /**
+   * 查询列数据源（支持SQL查询）
+   * @param sql SQL查询语句
+   */
+  queryDataSource: (sql: string) => {
+    return request.post<DataSourceItem[]>('/sys/menu/data-source/query', { sql })
   }
 }
 

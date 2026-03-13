@@ -2496,8 +2496,8 @@ const handleSaveMenu = async () => {
         })
         changeDescription = value || ''
       } catch {
-        // 用户取消输入，使用默认说明
-        changeDescription = '更新菜单配置'
+        // 用户取消输入，停止保存操作
+        return false
       }
 
       menuForm.changeDescription = changeDescription
@@ -2514,6 +2514,7 @@ const handleSaveMenu = async () => {
     if (error !== false) {
       ElMessage.error('保存失败')
     }
+    return false
   }
 }
 
@@ -3771,11 +3772,11 @@ const generateDefaultButtons = () => {
   // 从列配置中获取可编辑的字段（排除系统字段、表单隐藏字段和主键字段）
   // 注意：这里应该判断表单属性(showInEdit)而不是列表属性(isHidden)
   const editableColumns = (columnList.value || []).filter((col: any) => {
-    const fieldNameLower = (col.field || '').toLowerCase()
-    const isSystemField = ['create_time', 'create_by', 'update_time', 'update_by', 'deleted', 'status'].includes(fieldNameLower)
+    // const fieldNameLower = (col.field || '').toLowerCase()
+    //const isSystemField = ['create_time', 'create_by', 'update_time', 'update_by', 'deleted', 'status'].includes(fieldNameLower)
     const isPrimaryKey = col.isPrimaryKey === true
     const hiddenInForm = col.hiddenInForm === true
-    return !isSystemField && !hiddenInForm && !isPrimaryKey && col.showInEdit !== false
+    return !hiddenInForm && !isPrimaryKey && col.showInEdit !== false
   })
 
   // 生成字段列表字符串（新增时需要包含主键字段）

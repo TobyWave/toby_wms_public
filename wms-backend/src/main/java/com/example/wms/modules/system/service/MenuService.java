@@ -2989,4 +2989,87 @@ public class MenuService {
         }
     }
 
+    // ========== 数据源查询相关方法 ==========
+
+    /**
+     * 查询列数据源（支持SQL查询）
+     * 用于列配置中的数据源下拉选项
+     * @param sql SQL查询语句，应返回value和label两列
+     * @return 数据源列表，每项包含value和label
+     */
+    public List<Map<String, Object>> queryDataSource(String sql) {
+        // 安全检查：只允许SELECT查询
+        if (!StringUtils.hasText(sql)) {
+            throw new BusinessException("SQL查询语句不能为空");
+        }
+
+        String trimmedSql = sql.trim().toUpperCase();
+        if (!trimmedSql.startsWith("SELECT")) {
+            throw new BusinessException("仅允许SELECT查询语句");
+        }
+
+        // 拒绝危险的SQL关键字（使用正则匹配单词边界，避免误判字段名）
+        // 例如：DESCRIPTION 中的 SCRIPT 不应该被拦截
+        String[] dangerousKeywords = {
+            "\\BDROP\\B", "\\BDELETE\\B", "\\BTRUNCATE\\B", "\\BINSERT\\B",
+            "\\BUPDATE\\B", "\\BALTER\\B", "\\BCREATE\\B", "\\BEXEC\\B",
+            "\\BEXECUTE\\B", "--", "/\\*", "\\*/", "\\bXP_", "\\bSP_",
+            "\\BDECLARE\\B", "\\BCURSOR\\B"
+        };
+
+        for (String keyword : dangerousKeywords) {
+            if (keyword.matches(".*\\\\b.*") || keyword.contains("--") || keyword.contains("/*")) {
+                // 使用正则匹配
+                if (java.util.regex.Pattern.compile(keyword).matcher(trimmedSql).find()) {
+                    throw new BusinessException("SQL语句包含不允许的关键字: " + keyword.replaceAll("\\\\b", ""));
+                }
+            }
+        }
+
+        try {
+            // 执行查询
+            List<Map<String, Object>> results = jdbcTemplate.queryForList(sql);
+
+            // 转换为统一格式 {value, label}
+            List<Map<String, Object>> formattedResults = new ArrayList<>();
+            for (Map<String, Object> row : results) {
+                Map<String, Object> formattedRow = new HashMap<>();
+
+                // 尝试获取value和label字段
+                Object value = row.get("value");
+                Object label = row.get("label");
+
+                // 如果没有value/label列，尝试使用第一列作为value，第二列作为label
+                if (value == null && !row.isEmpty()) {
+                    List<String> keys = new ArrayList<>(row.keySet());
+                    if (!keys.isEmpty()) {
+                        value = row.get(keys.get(0));
+                        if (keys.size() > 1) {
+                            label = row.get(keys.get(1));
+                        } else {
+                            label = value;
+                        }
+                    }
+                }
+
+                // 如果仍然没有值，跳过此行
+                if (value == null) {
+                    continue;
+                }
+
+                formattedRow.put("value", value);
+                formattedRow.put("label", label != null ? label : value);
+
+                formattedResults.add(formattedRow);
+            }
+
+            log.info("Successfully queried data source with SQL: {}, results: {}", sql, formattedResults.size());
+            return formattedResults;
+
+        } catch (Exception e) {
+            log.error("Failed to query data source with SQL: {}", sql, e);
+            throw new BusinessException("执行数据源查询失败: " + e.getMessage());
+        }
+    }
+
 }

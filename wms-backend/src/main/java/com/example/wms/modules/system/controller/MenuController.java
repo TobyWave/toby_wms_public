@@ -298,4 +298,13 @@ public class MenuController {
         menuService.exportLargeData(request, response);
     }
 
+    // ========== 数据源查询相关接口 ==========
+
+    @Operation(summary = "查询列数据源（支持SQL查询）")
+    @PostMapping("/data-source/query")
+    public Result<List<Map<String, Object>>> queryDataSource(@Valid @RequestBody DataSourceQueryRequest request) {
+        List<Map<String, Object>> response = menuService.queryDataSource(request.getSql());
+        return Result.success(response);
+    }
+
 }

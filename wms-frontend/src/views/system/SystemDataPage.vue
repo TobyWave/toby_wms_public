@@ -462,6 +462,7 @@
             :default-expand-all="isTreeExpandAll"
             :highlight-current="isTreeHighlightCurrent"
             @node-click="handleTreeNodeClick"
+            @node-contextmenu="handleTreeNodeContextMenu"
             v-loading="treeLoading"
           >
             <template #default="{ node, data }">
@@ -522,7 +523,7 @@
                       :value="item.id"
                     />
                   </el-select>
-                  <!-- 多选下拉框-->
+                  <!-- 多选下拉框 -->
                   <el-select
                     v-else-if="col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource"
                     v-model="rightSearchForm[col.field]"
@@ -749,8 +750,8 @@
           <el-switch
             v-else-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'"
             v-model="editForm[col.field]"
-            :active-value="1"
-            :inactive-value="0"
+            :active-value="getBooleanValue(true, editForm[col.field])"
+            :inactive-value="getBooleanValue(false, editForm[col.field])"
             :disabled="col.isReadonly || dialogMode === 'view'"
           />
           <!-- 日期 -->
@@ -817,7 +818,7 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="showEditDialog = false">{{ t('common.cancel') }}</el-button>
+        <el-button @click="handleCancelEditDialog">{{ t('common.cancel') }}</el-button>
         <el-button
           v-if="dialogMode !== 'view'"
           type="primary"
@@ -1086,6 +1087,26 @@
       </template>
     </teleport>
 
+    <!-- 左侧树右键菜单 -->
+    <teleport to="body">
+      <div
+        v-if="treeContextMenuVisible"
+        class="context-menu"
+        :style="{ left: treeContextMenuPosition.x + 'px', top: treeContextMenuPosition.y + 'px' }"
+        @click.stop
+      >
+        <div
+          v-for="btn in leftTreeContextMenuButtons"
+          :key="btn.buttonCode"
+          class="context-menu-item"
+          @click="handleTreeContextMenuClick(btn)"
+        >
+          <el-icon v-if="btn.icon"><component :is="btn.icon" /></el-icon>
+          <span>{{ getButtonLabel(btn) }}</span>
+        </div>
+      </div>
+    </teleport>
+
     <!-- 导出选项弹窗 -->
     <el-dialog
       v-model="showExportDialog"
@@ -1214,6 +1235,8 @@ const currentButton = ref<any>(null)
 const editFormRef = ref<FormInstance>()
 const editForm = reactive<Record<string, any>>({})
 const editFormRules: FormRules = {}
+// 标记当前编辑的是右侧从表（用于树表关联页面）
+const isEditingRightTable = ref(false)
 
 // 从表编辑对话框状态
 const detailEditDialogVisible = ref(false)
@@ -1260,6 +1283,10 @@ const treeData = ref<any[]>([])
 const treeLoading = ref(false)
 const selectedTreeNode = ref<any>(null)
 const treeRef = ref()
+// 左侧树的右键菜单状态
+const treeContextMenuVisible = ref(false)
+const treeContextMenuPosition = ref({ x: 0, y: 0 })
+const treeContextMenuCurrentNode = ref<any>(null)
 const rightTableData = ref<any[]>([])
 const rightTableLoading = ref(false)
 const rightSearchForm = reactive<Record<string, any>>({})
@@ -1323,6 +1350,29 @@ const hasFilledAdvancedConditions = computed(() => {
 })
 
 const editColumns = computed(() => {
+  // 如果正在编辑右侧从表，使用从表的列配置
+  if (isEditingRightTable.value && rightTreeConfig.value?.columnList) {
+    return rightTreeConfig.value.columnList.filter((col: any) => {
+      if (!col.field || col.field.trim() === '') return false
+      const isHiddenInForm = col.hiddenInForm === true
+      if (dialogMode.value === 'add') {
+        const isIdField = col.field.toLowerCase() === 'id'
+        const showInAdd = col.showInAdd === true
+        return (showInAdd && !isIdField) || isHiddenInForm
+      }
+      if (dialogMode.value === 'edit') {
+        const showInEdit = col.showInEdit === true
+        return showInEdit || isHiddenInForm
+      }
+      if (dialogMode.value === 'view') {
+        const showInEdit = col.showInEdit === true
+        return showInEdit || isHiddenInForm
+      }
+      return false
+    })
+  }
+
+  // 默认使用主表的列配置
   if (!menuConfig.value?.columnList) return []
 
   // 根据对话框模式过滤字段
@@ -1393,6 +1443,22 @@ const contextMenuButtons = computed(() => {
   })
 })
 
+// 左侧树右键菜单按钮
+const leftTreeContextMenuButtons = computed(() => {
+  // 对于树表关联页面，左侧树是主表，按钮存储在 menuConfig.buttonList 中
+  if (!menuConfig.value?.buttonList) return []
+
+  const buttons = menuConfig.value.buttonList.filter((btn: any) =>
+    btn.menuPositionCode === 'MenuPosition_ContextMenu' || btn.menuPositionCode === 'ContextMenu'
+  )
+
+  // 根据用户权限过滤按钮
+  return buttons.filter((btn: any) => {
+    if (!btn.id) return true
+    return userStore.hasButtonPermission(btn.id)
+  })
+})
+
 const hasBatchOperation = computed(() => {
   // 检查 configJson 中的主表 enableCheckbox 配置（表级别配置）
   if (menuConfig.value?.enableCheckbox === 1) {
@@ -1433,19 +1499,15 @@ const leftTreeConfig = computed(() => {
     // 使用菜单名称作为树的标题
     tableLabel: menuConfig.value.pageName || '树形数据'
   }
-  console.log('[SystemDataPage] leftTreeConfig computed:', config)
   return config
 })
 
 // 右侧列表配置（第一个从表）
 const rightTreeConfig = computed(() => {
   if (menuConfig.value?.pageType !== 'tree_table' || !menuConfig.value?.detailTables) {
-    console.log('[SystemDataPage] rightTreeConfig: null (pageType:', menuConfig.value?.pageType, ', hasDetailTables:', !!menuConfig.value?.detailTables, ')')
     return null
   }
-  const config = menuConfig.value.detailTables[0] || null
-  console.log('[SystemDataPage] rightTreeConfig computed:', config)
-  return config
+  return menuConfig.value.detailTables[0] || null
 })
 
 // 树组件属性配置
@@ -1453,19 +1515,15 @@ const rightTreeConfig = computed(() => {
 // labelField 只是后端用来从数据库字段获取标签的配置，不是前端数据结构字段
 const treeProps = computed(() => {
   // 始终返回标准的 label 字段名
-  const props = {
+  return {
     children: 'children',
     label: 'label'
   }
-  console.log('[SystemDataPage] treeProps computed:', props)
-  return props
 })
 
 // 树节点唯一标识
 const treeNodeKey = computed(() => {
-  const key = leftTreeConfig.value?.treeConfig?.valueField || 'id'
-  console.log('[SystemDataPage] treeNodeKey:', key)
-  return key
+  return leftTreeConfig.value?.treeConfig?.valueField || 'id'
 })
 
 // 是否默认展开所有节点
@@ -1626,16 +1684,6 @@ const getPageConfig = async () => {
         // enableCheckbox 等表格配置已从 configJson 中读取，不需要从菜单列表中覆盖
         // 添加 i18nJson
         menuConfig.value.i18nJson = (menu as any).i18nJson || ''
-
-        // 调试输出
-        console.log('[SystemDataPage] menuConfig loaded:', {
-          pageType: menuConfig.value.pageType,
-          pageName: menuConfig.value.pageName,
-          hasDetailTables: !!menuConfig.value.detailTables,
-          detailTablesLength: menuConfig.value.detailTables?.length,
-          hasTreeConfig: !!menuConfig.value.treeConfig,
-          treeConfig: menuConfig.value.treeConfig
-        })
       }
     }
 
@@ -1699,7 +1747,7 @@ const getPageConfig = async () => {
   }
 }
 
-// 加载数据字典
+// 加载数据字典和数据源
 const loadDictionaryData = async () => {
   try {
     // 收集所有需要加载字典的列
@@ -1736,19 +1784,35 @@ const loadDictionaryData = async () => {
       dictPromises.push(
         (async () => {
           try {
-            // dataSource 存储的是字典类型编码
-            const dictCode = col.dataSource
-            const response = await dictApi.getDictItemsByTypeCode(dictCode)
+            const dataSource = col.dataSource
+            let items: any[] = []
 
-            // 响应拦截器已经返回 data，直接使用
-            const items: DictItem[] = response as any
+            // 判断数据源类型
+            if (dataSource.startsWith('SQL:')) {
+              // SQL查询数据源
+              const sql = dataSource.substring(4)
+              const response = await menuApi.queryDataSource(sql)
+              // SQL查询返回 {value, label} 格式，转换为 {id, text} 格式
+              items = (response as any[]).map((item: any) => ({
+                id: item.value,
+                text: item.label
+              }))
+            } else {
+              // 数据字典数据源（包括 DIC:xxx 和纯ID格式）
+              // 后端会自动处理 DIC: 前缀
+              const response = await dictApi.getDictItemsByTypeCode(dataSource)
+              const dictItems: DictItem[] = response as any[]
+              // 数据字典返回 {itemValue, itemName} 格式，转换为 {id, text} 格式
+              items = dictItems.map((item: DictItem) => ({
+                id: item.itemValue,
+                text: item.itemName
+              }))
+            }
 
-            // 转换为 { id, text } 格式，id 为 itemValue，text 为 itemName
-            dictionary.value[col.field] = items.map((item: DictItem) => ({
-              id: item.itemValue,
-              text: item.itemName
-            }))
+            // 存储数据，统一使用 {id, text} 格式
+            dictionary.value[col.field] = items
           } catch (error) {
+            console.error(`[SystemDataPage] Failed to load data source for ${col.field}:`, error)
             dictionary.value[col.field] = []
           }
         })()
@@ -1939,6 +2003,16 @@ const getColumnLabelForForm = (col: any) => {
   return label
 }
 
+// 获取布尔值：兼容 tinyint(1) 返回数字和 char(1) 返回字符串
+const getBooleanValue = (isActive: boolean, currentValue: any) => {
+  // 如果当前值是字符串类型，返回字符串的 '1' 或 '0'
+  if (typeof currentValue === 'string') {
+    return isActive ? '1' : '0'
+  }
+  // 否则返回数字的 1 或 0
+  return isActive ? 1 : 0
+}
+
 // 获取按钮标签
 const getButtonLabel = (btn: any) => {
   const locale = localeStore.locale
@@ -2080,6 +2154,73 @@ const handleButtonClick = async (btn: any) => {
         exportForm.exportMode = 'current'
       }
       showExportDialog.value = true
+      break
+
+    case 'ButtonType_EditButton':
+      // 按钮栏的编辑按钮：支持单选编辑
+      if (selectedRows.value.length === 0) {
+        ElMessage.warning('请先选择一行数据')
+        return
+      }
+      if (selectedRows.value.length > 1) {
+        ElMessage.warning('编辑操作只能选择一行数据')
+        return
+      }
+      // 使用选中行打开编辑对话框
+      dialogMode.value = 'edit'
+      dialogTitle.value = `${t('common.edit')} - ${menuConfig.value.pageName || ''}`
+      Object.keys(editForm).forEach(key => delete editForm[key])
+      resetUploadFileLists()
+      Object.assign(editForm, convertRowDataForEdit(selectedRows.value[0]))
+      showEditDialog.value = true
+      break
+
+    case 'ButtonType_DeleteButton':
+      // 按钮栏的删除按钮：支持批量删除
+      if (selectedRows.value.length === 0) {
+        ElMessage.warning('请先选择要删除的数据')
+        return
+      }
+      try {
+        await ElMessageBox.confirm(`确定要删除选中的 ${selectedRows.value.length} 条数据吗？`, t('common.operation'), {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning'
+        })
+
+        // 获取menuId
+        let menuId = getMenuId()
+        if (!menuId && userStore.menusList) {
+          const currentPath = route.path
+          const menu = findMenuByUrl(userStore.menusList, currentPath)
+          if (menu) {
+            menuId = String(menu.id)
+          }
+        }
+
+        if (!menuId) {
+          ElMessage.error(t('message.loadDataFailed'))
+          return
+        }
+
+        // 检查是否配置了API或SQL
+        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
+          ElMessage.error('未配置删除API或SQL')
+          return
+        }
+
+        // 批量删除：遍历选中的行执行删除操作
+        for (const row of selectedRows.value) {
+          await executeButtonAction(btn, ensurePrimaryKeyAsString(row), menuId)
+        }
+
+        ElMessage.success('删除成功')
+        getPageData()
+      } catch (error: any) {
+        if (error !== 'cancel' && error !== 'close') {
+          ElMessage.error(error.message || t('message.operationFailed'))
+        }
+      }
       break
 
     case 'ButtonType_OperationButton':
@@ -2604,6 +2745,13 @@ const handleRoleMenuSuccess = () => {
 }
 
 // 保存编辑
+// 取消编辑对话框
+const handleCancelEditDialog = () => {
+  showEditDialog.value = false
+  isEditingRightTable.value = false
+}
+
+// 保存编辑
 const handleSaveEdit = async () => {
   if (!editFormRef.value) return
 
@@ -2663,9 +2811,26 @@ const handleSaveEdit = async () => {
     await executeButtonAction(currentBtn, submitData, menuId)
 
     ElMessage.success(t('message.saveSuccess'))
+
+    // 记录当前是否编辑从表，然后重置状态
+    const wasEditingRightTable = isEditingRightTable.value
+    isEditingRightTable.value = false
     showEditDialog.value = false
-    getPageData()
+
+    // 根据编辑的是主表还是从表来刷新数据
+    if (!wasEditingRightTable) {
+      // 树表关联页面：刷新树数据
+      if (menuConfig.value?.pageType === 'tree_table') {
+        loadTreeData()
+      } else {
+        // 普通页面：刷新主表数据
+        getPageData()
+      }
+    }
+    // 从表数据会在 executeButtonAction 中通过 loadRightTableData() 刷新
   } catch (error: any) {
+    // 发生错误时也要重置状态
+    isEditingRightTable.value = false
     if (error !== 'cancel' && error !== 'close') {
       ElMessage.error(error.message || t('message.operationFailed'))
     }
@@ -3852,15 +4017,12 @@ const loadTreeData = async () => {
       return
     }
 
-    console.log('[SystemDataPage] Loading tree data for menuId:', menuId)
-
     // 调用获取树数据的接口
     const result = await menuApi.getTreeData({
       menuId: menuId || '',
       params: {}
     })
 
-    console.log('[SystemDataPage] Tree data loaded:', result)
     treeData.value = result || []
   } catch (error) {
     console.error('[SystemDataPage] Failed to load tree data:', error)
@@ -3876,6 +4038,139 @@ const handleTreeNodeClick = (data: any) => {
   selectedTreeNode.value = data
   // 加载右侧列表数据
   loadRightTableData()
+}
+
+// 处理树节点右键菜单
+const handleTreeNodeContextMenu = (event: MouseEvent, data: any) => {
+  event.preventDefault()
+  event.stopPropagation()
+
+  // 设置右键菜单位置和当前节点数据
+  treeContextMenuPosition.value = { x: event.clientX, y: event.clientY }
+  treeContextMenuCurrentNode.value = data
+  treeContextMenuVisible.value = true
+}
+
+// 处理树节点右键菜单按钮点击
+const handleTreeContextMenuClick = async (btn: any) => {
+  treeContextMenuVisible.value = false
+
+  if (!treeContextMenuCurrentNode.value) return
+
+  const nodeData = treeContextMenuCurrentNode.value
+  currentButton.value = btn
+
+  switch (btn.typeCode) {
+    case 'ButtonType_AddButton':
+      // 新增子节点：操作主表（树表），使用主表的字段配置
+      isEditingRightTable.value = false
+      dialogMode.value = 'add'
+      dialogTitle.value = `${t('common.add')} - ${leftTreeConfig.value?.tableLabel || '树节点'}`
+      Object.keys(editForm).forEach(key => delete editForm[key])
+      resetUploadFileLists()
+      // 初始化字段默认值 - 使用主表的列配置
+      if (menuConfig.value?.columnList) {
+        menuConfig.value.columnList.forEach((col: any) => {
+          if (col.showInAdd === true) {
+            if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+              editForm[col.field] = 0
+            } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
+              editForm[col.field] = []
+            } else {
+              editForm[col.field] = ''
+            }
+          }
+          // 对于树表，如果设置了父字段，自动填充父节点ID
+          if (leftTreeConfig.value?.treeConfig?.parentField && col.field === leftTreeConfig.value.treeConfig.parentField) {
+            editForm[col.field] = nodeData.id
+          }
+        })
+      }
+      showEditDialog.value = true
+      break
+
+    case 'ButtonType_EditButton':
+      // 编辑树节点：操作主表（树表），使用主表的字段配置
+      isEditingRightTable.value = false
+      dialogMode.value = 'edit'
+      dialogTitle.value = `${t('common.edit')} - ${leftTreeConfig.value?.tableLabel || '树节点'}`
+      Object.keys(editForm).forEach(key => delete editForm[key])
+      resetUploadFileLists()
+      // 将树节点数据转换为编辑表单格式
+      if (leftTreeConfig.value?.treeConfig?.valueField) {
+        const primaryKey = leftTreeConfig.value.treeConfig.valueField
+        // 这里需要通过API获取完整数据，暂时使用节点数据
+        Object.assign(editForm, { [primaryKey]: nodeData.id, ...nodeData.data })
+      }
+      showEditDialog.value = true
+      break
+
+    case 'ButtonType_DeleteButton':
+      try {
+        await ElMessageBox.confirm(t('message.deleteConfirm'), t('common.operation'), {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning'
+        })
+
+        const menuId = getMenuId()
+        if (!menuId) {
+          ElMessage.error(t('message.loadDataFailed'))
+          return
+        }
+
+        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
+          ElMessage.error('未配置删除API或SQL')
+          return
+        }
+
+        // 使用树节点的ID执行删除
+        await executeButtonAction(btn, { id: nodeData.id }, menuId)
+
+        ElMessage.success('删除成功')
+        // 重新加载树数据
+        loadTreeData()
+        // 清空右侧列表
+        rightTableData.value = []
+        rightPagination.total = 0
+        selectedTreeNode.value = null
+      } catch (error: any) {
+        if (error !== 'cancel' && error !== 'close') {
+          ElMessage.error(error.message || t('message.operationFailed'))
+        }
+      }
+      break
+
+    default:
+      // 其他操作按钮
+      try {
+        const menuId = getMenuId()
+        if (!menuId) {
+          ElMessage.error(t('message.loadDataFailed'))
+          return
+        }
+
+        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
+          ElMessage.error('未配置操作API或SQL')
+          return
+        }
+
+        // 传递树节点数据
+        const result = await executeButtonAction(btn, nodeData, menuId)
+
+        if (result && typeof result === 'object' && result.message) {
+          ElMessage.success(result.message)
+        } else {
+          ElMessage.success('操作成功')
+        }
+
+        // 刷新树数据
+        loadTreeData()
+      } catch (error: any) {
+        ElMessage.error(error.message || t('message.operationFailed'))
+      }
+      break
+  }
 }
 
 // 加载右侧列表数据
@@ -4028,13 +4323,19 @@ const handleRightButtonClick = async (btn: any) => {
 
   switch (btn.typeCode) {
     case 'ButtonType_AddButton':
+      // 树表关联页面：检查是否已选择左侧树节点
+      if (menuConfig.value?.pageType === 'tree_table' && !selectedTreeNode.value) {
+        ElMessage.warning('请先选择左侧树数据')
+        return
+      }
+
       dialogMode.value = 'add'
       dialogTitle.value = `${t('common.add')} - ${rightTreeConfig.value?.tableLabel || ''}`
       Object.keys(editForm).forEach(key => delete editForm[key])
       resetUploadFileLists()
-      // 初始化字段默认值
-      if (menuConfig.value?.columnList) {
-        menuConfig.value.columnList.forEach((col: any) => {
+      // 初始化字段默认值 - 使用从表的列配置
+      if (rightTreeConfig.value?.columnList) {
+        rightTreeConfig.value.columnList.forEach((col: any) => {
           if (col.showInAdd === true) {
             if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
               editForm[col.field] = 0
@@ -4090,6 +4391,64 @@ const handleRightButtonClick = async (btn: any) => {
       }
       break
 
+    case 'ButtonType_EditButton':
+      // 右侧列表按钮栏的编辑按钮：支持单选编辑
+      if (rightSelectedRows.value.length === 0) {
+        ElMessage.warning('请先选择一行数据')
+        return
+      }
+      if (rightSelectedRows.value.length > 1) {
+        ElMessage.warning('编辑操作只能选择一行数据')
+        return
+      }
+      // 标记为编辑右侧从表
+      isEditingRightTable.value = true
+      dialogMode.value = 'edit'
+      dialogTitle.value = `${t('common.edit')} - ${rightTreeConfig.value?.tableLabel || ''}`
+      Object.keys(editForm).forEach(key => delete editForm[key])
+      resetUploadFileLists()
+      Object.assign(editForm, convertRowDataForEdit(rightSelectedRows.value[0]))
+      showEditDialog.value = true
+      break
+
+    case 'ButtonType_DeleteButton':
+      // 右侧列表按钮栏的删除按钮：支持批量删除
+      if (rightSelectedRows.value.length === 0) {
+        ElMessage.warning('请先选择要删除的数据')
+        return
+      }
+      try {
+        await ElMessageBox.confirm(`确定要删除选中的 ${rightSelectedRows.value.length} 条数据吗？`, t('common.operation'), {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning'
+        })
+
+        const menuId = getMenuId()
+        if (!menuId) {
+          ElMessage.error(t('message.loadDataFailed'))
+          return
+        }
+
+        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
+          ElMessage.error('未配置删除API或SQL')
+          return
+        }
+
+        // 批量删除
+        for (const row of rightSelectedRows.value) {
+          await executeButtonAction(btn, ensurePrimaryKeyAsString(row), menuId)
+        }
+
+        ElMessage.success('删除成功')
+        loadRightTableData()
+      } catch (error: any) {
+        if (error !== 'cancel' && error !== 'close') {
+          ElMessage.error(error.message || t('message.operationFailed'))
+        }
+      }
+      break
+
     default:
       ElMessage.info(t('message.operationFailed'))
   }
@@ -4102,6 +4461,8 @@ const handleRightRowButtonClick = async (btn: any, row: any) => {
 
   switch (btn.typeCode) {
     case 'ButtonType_EditButton':
+      // 标记为编辑右侧从表
+      isEditingRightTable.value = true
       dialogMode.value = 'edit'
       dialogTitle.value = `${t('common.edit')} - ${rightTreeConfig.value?.tableLabel || ''}`
       Object.keys(editForm).forEach(key => delete editForm[key])
@@ -4173,6 +4534,8 @@ onMounted(() => {
       return // 点击的是右键菜单内部，不关闭
     }
     closeContextMenu()
+    // 关闭树右键菜单
+    treeContextMenuVisible.value = false
   }
 
   const handleContextMenu = (e: Event) => {
@@ -4181,10 +4544,12 @@ onMounted(() => {
     if (target.closest('.context-menu')) {
       return // 右键的是右键菜单内部，不关闭
     }
-    // 如果右键的不是表格行（即在其他地方右键），关闭当前菜单
-    if (!target.closest('.el-table__body-wrapper') && !target.closest('.detail-table')) {
+    // 如果右键的不是表格行、树节点或从表，关闭当前菜单
+    if (!target.closest('.el-table__body-wrapper') && !target.closest('.detail-table') && !target.closest('.el-tree')) {
       closeContextMenu()
     }
+    // 关闭树右键菜单
+    treeContextMenuVisible.value = false
   }
 
   document.addEventListener('click', handleClick, true) // 使用捕获阶段
@@ -4301,6 +4666,7 @@ onUnmounted(() => {
         :deep(.el-form) {
           display: flex;
           flex-wrap: wrap;
+          align-items: flex-start;
         }
 
         :deep(.el-form-item) {
@@ -4320,9 +4686,11 @@ onUnmounted(() => {
 
       .search-actions {
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         gap: 8px;
         flex-shrink: 0;
+        align-self: flex-start;
+        margin-top: 2px;
 
         .advanced-badge {
           margin-left: 4px;
@@ -4332,9 +4700,48 @@ onUnmounted(() => {
   }
 
   .table-card {
+    // 查询栏样式优化 - 确保按钮固定在右侧
+    .search-form-wrapper {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: flex-start;
+
+      .search-form {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+
+        :deep(.el-form) {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: flex-start;
+        }
+
+        :deep(.el-form-item) {
+          margin-bottom: 10px;
+          margin-right: 10px;
+
+          .el-form-item__content {
+            width: 190px;
+          }
+
+          &.date-range-item .el-form-item__content {
+            width: auto;
+          }
+        }
+      }
+
+      .search-actions {
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: row;
+        gap: 8px;
+        align-self: flex-start;
+        margin-top: 2px;
+      }
+    }
+
     .el-pagination {
-      // margin-top: 6px;
-      // margin-bottom: 16px;
       display: flex !important;
       justify-content: flex-end;
       padding: 5px 0 0 0 !important;
@@ -4595,6 +5002,45 @@ onUnmounted(() => {
       .el-date-picker {
         width: 100%;
       }
+
+      // 确保下拉框选项文字大小一致
+      .el-select {
+        .el-select__wrapper {
+          font-size: 14px;
+        }
+      }
+
+      // 确保开关控件文字大小一致
+      .el-switch {
+        font-size: 14px;
+      }
+
+      // 确保输入框文字大小一致
+      .el-input {
+        .el-input__wrapper {
+          font-size: 14px;
+        }
+      }
+    }
+  }
+}
+
+// 表格单元格内统一样式
+:deep(.el-table) {
+  .el-table__cell {
+    // 表格单元格内的文字大小统一
+    .table-cell-text {
+      font-size: 13px;
+    }
+
+    // el-tag 文字大小统一
+    .el-tag {
+      font-size: 13px;
+    }
+
+    // 其他 span 标签文字大小统一
+    span {
+      font-size: 13px;
     }
   }
 }
