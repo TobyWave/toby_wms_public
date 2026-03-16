@@ -10,7 +10,9 @@
       "Bash(mvn clean compile:*)",
       "Bash(grep:*)",
       "Bash(mvn compile:*)",
-      "Bash(node:*)"
+      "Bash(node:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)"
     ]
   }
 }

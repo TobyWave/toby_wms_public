@@ -4283,6 +4283,11 @@ const openButtonConfigDialog = (button: any) => {
     editableButtonApiParams.value = ''
   }
 
+  // 确保 pageType 有默认值，以便在切换到页面配置时能正常显示
+  if (!currentButtonConfig.value.pageType) {
+    currentButtonConfig.value.pageType = 'component'
+  }
+
   buttonConfigDialogVisible.value = true
 }
 
