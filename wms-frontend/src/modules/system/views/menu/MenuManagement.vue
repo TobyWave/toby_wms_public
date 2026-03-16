@@ -1267,30 +1267,30 @@
           </el-form-item>
 
           <!-- 弹窗配置页面 -->
-          <template v-if="currentButtonConfig?.pageType === 'configPage'">
+          <template v-if="currentButtonConfig?.pageType === 'configPage' && currentButtonConfig.pageConfig">
             <el-tabs v-model="buttonPageConfigTab" type="border-card" style="margin-top: 16px;">
               <!-- 基本配置 -->
               <el-tab-pane label="基本配置" name="basic">
                 <el-form-item label="页面标题">
-                  <el-input v-model="currentButtonConfig.pageConfig!.pageTitle" placeholder="请输入页面标题" />
+                  <el-input v-model="currentButtonConfig.pageConfig.pageTitle" placeholder="请输入页面标题" />
                 </el-form-item>
                 <el-form-item label="对话框类型">
-                  <el-radio-group v-model="currentButtonConfig.pageConfig!.dialogType">
+                  <el-radio-group v-model="currentButtonConfig.pageConfig.dialogType">
                     <el-radio value="dialog">对话框</el-radio>
                     <el-radio value="drawer">抽屉</el-radio>
                   </el-radio-group>
                 </el-form-item>
                 <el-form-item label="宽度">
-                  <el-input v-model="currentButtonConfig.pageConfig!.pageWidth" placeholder="如: 50%, 800px" />
+                  <el-input v-model="currentButtonConfig.pageConfig.pageWidth" placeholder="如: 50%, 800px" />
                 </el-form-item>
                 <el-form-item label="高度">
-                  <el-input v-model="currentButtonConfig.pageConfig!.pageHeight" placeholder="如: 60vh, 600px" />
+                  <el-input v-model="currentButtonConfig.pageConfig.pageHeight" placeholder="如: 60vh, 600px" />
                 </el-form-item>
                 <el-form-item
-                  v-if="currentButtonConfig.pageConfig?.dialogType === 'drawer'"
+                  v-if="currentButtonConfig.pageConfig.dialogType === 'drawer'"
                   label="抽屉方向"
                 >
-                  <el-select v-model="currentButtonConfig.pageConfig!.drawerDirection" placeholder="请选择">
+                  <el-select v-model="currentButtonConfig.pageConfig.drawerDirection" placeholder="请选择">
                     <el-option label="从右侧打开" value="rtl" />
                     <el-option label="从左侧打开" value="ltr" />
                     <el-option label="从上方打开" value="ttb" />
@@ -1302,11 +1302,11 @@
               <!-- 数据源配置 -->
               <el-tab-pane label="数据源" name="datasource">
                 <el-form-item label="表名">
-                  <el-input v-model="currentButtonConfig.pageConfig!.tableName" placeholder="请输入数据库表名" />
+                  <el-input v-model="currentButtonConfig.pageConfig.tableName" placeholder="请输入数据库表名" />
                 </el-form-item>
                 <el-form-item label="SQL">
                   <el-input
-                    v-model="currentButtonConfig.pageConfig!.sqlText"
+                    v-model="currentButtonConfig.pageConfig.sqlText"
                     type="textarea"
                     :rows="4"
                     placeholder="支持 #{field} 占位符，如: SELECT * FROM sub_table WHERE parent_id = #{id}"
@@ -1314,13 +1314,13 @@
                 </el-form-item>
                 <el-form-item label="过滤字段">
                   <el-input
-                    v-model="currentButtonConfig.pageConfig!.filterField"
+                    v-model="currentButtonConfig.pageConfig.filterField"
                     placeholder="接收父页面数据的字段名"
                   />
                 </el-form-item>
                 <el-form-item label="数据映射 (JSON)">
                   <el-input
-                    v-model="currentButtonConfig.pageConfig!.dataMapping"
+                    v-model="currentButtonConfig.pageConfig.dataMapping"
                     type="textarea"
                     :rows="2"
                     placeholder='[{"sourceField":"id","targetField":"parentId"}]'
@@ -1335,7 +1335,7 @@
                     <el-icon><Plus /></el-icon> 添加列
                   </el-button>
                 </div>
-                <el-table :data="currentButtonConfig.pageConfig!.columnList || []" border max-height="300">
+                <el-table :data="currentButtonConfig.pageConfig.columnList || []" border max-height="300">
                   <el-table-column prop="field" label="字段名" width="150" />
                   <el-table-column prop="label" label="标题" width="120" />
                   <el-table-column prop="width" label="宽度" width="80" />
@@ -1357,7 +1357,7 @@
                     <el-icon><Plus /></el-icon> 添加按钮
                   </el-button>
                 </div>
-                <el-table :data="currentButtonConfig.pageConfig!.buttonList || []" border max-height="300">
+                <el-table :data="currentButtonConfig.pageConfig.buttonList || []" border max-height="300">
                   <el-table-column prop="buttonName" label="按钮名称" width="150" />
                   <el-table-column prop="buttonCode" label="按钮编码" width="180" />
                   <el-table-column prop="typeCode" label="类型" width="150" />
@@ -1375,30 +1375,30 @@
               <el-tab-pane label="表格配置" name="table">
                 <el-form-item label="启用复选框">
                   <el-switch
-                    v-model="currentButtonConfig.pageConfig!.enableCheckbox"
+                    v-model="currentButtonConfig.pageConfig.enableCheckbox"
                     :active-value="1"
                     :inactive-value="0"
                   />
                 </el-form-item>
                 <el-form-item label="启用分页">
                   <el-switch
-                    v-model="currentButtonConfig.pageConfig!.enablePagination"
+                    v-model="currentButtonConfig.pageConfig.enablePagination"
                     :active-value="1"
                     :inactive-value="0"
                   />
                 </el-form-item>
                 <el-form-item label="排序字段">
-                  <el-input v-model="currentButtonConfig.pageConfig!.sortField" placeholder="请输入排序字段" />
+                  <el-input v-model="currentButtonConfig.pageConfig.sortField" placeholder="请输入排序字段" />
                 </el-form-item>
                 <el-form-item label="排序方向">
-                  <el-radio-group v-model="currentButtonConfig.pageConfig!.sortOrder">
+                  <el-radio-group v-model="currentButtonConfig.pageConfig.sortOrder">
                     <el-radio value="asc">升序</el-radio>
                     <el-radio value="desc">降序</el-radio>
                   </el-radio-group>
                 </el-form-item>
                 <el-form-item label="每页条数">
                   <el-input-number
-                    v-model="currentButtonConfig.pageConfig!.defaultPageSize"
+                    v-model="currentButtonConfig.pageConfig.defaultPageSize"
                     :min="10"
                     :max="100"
                   />
@@ -1575,7 +1575,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox, ElLoading, type FormInstance, type FormRules } from 'element-plus'
 import { Check, Switch, DocumentCopy, Setting, Clock, View, RefreshLeft, MoreFilled, Upload, Download } from '@element-plus/icons-vue'
 import {
@@ -4290,6 +4290,24 @@ const openButtonConfigDialog = (button: any) => {
 
   buttonConfigDialogVisible.value = true
 }
+
+// 监听 pageType 变化，当选择 configPage 时自动初始化 pageConfig
+watch(() => currentButtonConfig.value?.pageType, (newPageType) => {
+  if (newPageType === 'configPage' && currentButtonConfig.value) {
+    // 确保 pageConfig 存在且初始化
+    if (!currentButtonConfig.value.pageConfig) {
+      currentButtonConfig.value.pageConfig = {
+        dialogType: 'dialog',
+        drawerDirection: 'rtl',
+        enableCheckbox: 0,
+        enablePagination: 1,
+        defaultPageSize: 20,
+        columnList: [],
+        buttonList: []
+      }
+    }
+  }
+})
 
 // 清空按钮配置
 const clearButtonConfig = () => {
