@@ -460,7 +460,7 @@
             :props="treeProps"
             :node-key="treeNodeKey"
             :default-expand-all="isTreeExpandAll"
-            :highlight-current="isTreeHighlightCurrent"
+            highlight-current
             @node-click="handleTreeNodeClick"
             @node-contextmenu="handleTreeNodeContextMenu"
             v-loading="treeLoading"
@@ -1529,11 +1529,6 @@ const treeNodeKey = computed(() => {
 // 是否默认展开所有节点
 const isTreeExpandAll = computed(() => {
   return leftTreeConfig.value?.treeConfig?.defaultExpandAll === true
-})
-
-// 是否高亮当前节点
-const isTreeHighlightCurrent = computed(() => {
-  return leftTreeConfig.value?.treeConfig?.highlightCurrent !== false
 })
 
 // 右侧列表按钮栏按钮
@@ -4869,22 +4864,6 @@ onUnmounted(() => {
         align-items: center;
         gap: 6px;
         font-size: 14px;
-      }
-
-      :deep(.el-tree) {
-        .el-tree-node__content {
-          height: 36px;
-          padding-right: 8px;
-
-          &:hover {
-            background-color: #f5f7fa;
-          }
-        }
-
-        .is-current > .el-tree-node__content {
-          background-color: #ecf5ff;
-          color: #409eff;
-        }
       }
     }
 

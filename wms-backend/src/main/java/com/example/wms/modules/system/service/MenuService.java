@@ -38,6 +38,7 @@ import java.sql.PreparedStatement;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -2771,13 +2772,14 @@ public class MenuService {
         String labelField = config.getLabelField();
 
         // 解析分组标签映射（处理中文输入法的智能引号）
-        Map<String, String> groupLabelMap = new java.util.HashMap<>();
+        // 使用 LinkedHashMap 保持配置的顺序
+        Map<String, String> groupLabelMap = new java.util.LinkedHashMap<>();
         if (StringUtils.hasText(config.getGroupLabels())) {
             try {
                 // 将智能引号转换为普通引号
                 String normalizedLabels = normalizeSmartQuotes(config.getGroupLabels());
                 @SuppressWarnings("unchecked")
-                Map<String, String> map = objectMapper.readValue(normalizedLabels, Map.class);
+                Map<String, String> map = objectMapper.readValue(normalizedLabels, LinkedHashMap.class);
                 groupLabelMap.putAll(map);
                 log.info("[buildGroupedTreeStructure] 分组标签映射: {}", groupLabelMap);
             } catch (JsonProcessingException e) {
@@ -2801,57 +2803,93 @@ public class MenuService {
 
         log.info("[buildGroupedTreeStructure] 分组结果: {}", groupedData.keySet());
 
-        // 为每个分组创建根节点
+        // 为每个分组创建根节点，按照 groupLabelMap 的顺序
         List<TreeDataResponse> rootNodes = new java.util.ArrayList<>();
+
+        // 如果配置了分组标签映射，按照配置的顺序遍历
+        if (!groupLabelMap.isEmpty()) {
+            for (Map.Entry<String, String> labelEntry : groupLabelMap.entrySet()) {
+                String groupValue = labelEntry.getKey();
+                String groupLabel = labelEntry.getValue();
+
+                // 检查是否有该分组的数据
+                List<Map<String, Object>> groupRows = groupedData.get(groupValue);
+                if (groupRows == null || groupRows.isEmpty()) {
+                    continue;
+                }
+
+                // 创建分组根节点
+                TreeDataResponse groupNode = createGroupNode(groupValue, groupLabel, groupRows,
+                    groupField, valueField, labelField);
+                rootNodes.add(groupNode);
+            }
+        }
+
+        // 处理没有在 groupLabelMap 中配置的分组（放在后面）
         for (Map.Entry<String, List<Map<String, Object>>> entry : groupedData.entrySet()) {
             String groupValue = entry.getKey();
-            List<Map<String, Object>> groupRows = entry.getValue();
 
-            // 创建分组根节点
-            TreeDataResponse groupNode = new TreeDataResponse();
-            String groupId = "GROUP_" + groupValue;
-            groupNode.setId(groupId);
-
-            // 使用映射的标签或默认标签
-            String groupLabel = groupLabelMap.getOrDefault(groupValue, groupValue);
-            groupNode.setLabel(groupLabel);
-
-            // 创建子节点列表
-            List<TreeDataResponse> children = new java.util.ArrayList<>();
-
-            // 为该分组下的每条数据创建子节点
-            for (Map<String, Object> row : groupRows) {
-                TreeDataResponse childNode = new TreeDataResponse();
-
-                Object valueObj = row.get(valueField);
-                String value = valueObj != null ? String.valueOf(valueObj) : "";
-
-                childNode.setId(value);
-
-                // 获取标签字段的值
-                Object labelObj = row.get(labelField);
-                String label = labelObj != null ? String.valueOf(labelObj) : value;
-                childNode.setLabel(label);
-
-                log.info("[buildGroupedTreeStructure] 子节点: id={}, label={}, row={}", value, label, row);
-
-                // 保存原始数据
-                Map<String, Object> nodeData = new java.util.HashMap<>();
-                nodeData.putAll(row);
-                childNode.setData(nodeData);
-
-                childNode.setLevel(1);
-                children.add(childNode);
+            // 跳过已经在 groupLabelMap 中处理的分组
+            if (!groupLabelMap.isEmpty() && groupLabelMap.containsKey(groupValue)) {
+                continue;
             }
 
-            groupNode.setChildren(children);
-            groupNode.setData(createGroupNodeData(groupField, groupValue, groupLabel));
-            groupNode.setLevel(0);
+            List<Map<String, Object>> groupRows = entry.getValue();
+            String groupLabel = groupValue;
+
+            // 创建分组根节点
+            TreeDataResponse groupNode = createGroupNode(groupValue, groupLabel, groupRows,
+                groupField, valueField, labelField);
             rootNodes.add(groupNode);
         }
 
         log.info("[buildGroupedTreeStructure] 最终根节点数量: {}", rootNodes.size());
         return rootNodes;
+    }
+
+    /**
+     * 创建分组节点
+     */
+    private TreeDataResponse createGroupNode(String groupValue, String groupLabel,
+            List<Map<String, Object>> groupRows, String groupField, String valueField, String labelField) {
+        // 创建分组根节点
+        TreeDataResponse groupNode = new TreeDataResponse();
+        String groupId = "GROUP_" + groupValue;
+        groupNode.setId(groupId);
+        groupNode.setLabel(groupLabel);
+
+        // 创建子节点列表
+        List<TreeDataResponse> children = new java.util.ArrayList<>();
+
+        // 为该分组下的每条数据创建子节点
+        for (Map<String, Object> row : groupRows) {
+            TreeDataResponse childNode = new TreeDataResponse();
+
+            Object valueObj = row.get(valueField);
+            String value = valueObj != null ? String.valueOf(valueObj) : "";
+
+            childNode.setId(value);
+
+            // 获取标签字段的值
+            Object labelObj = row.get(labelField);
+            String label = labelObj != null ? String.valueOf(labelObj) : value;
+            childNode.setLabel(label);
+
+            log.info("[buildGroupedTreeStructure] 子节点: id={}, label={}, row={}", value, label, row);
+
+            // 保存原始数据
+            Map<String, Object> nodeData = new java.util.HashMap<>();
+            nodeData.putAll(row);
+            childNode.setData(nodeData);
+
+            childNode.setLevel(1);
+            children.add(childNode);
+        }
+
+        groupNode.setChildren(children);
+        groupNode.setData(createGroupNodeData(groupField, groupValue, groupLabel));
+        groupNode.setLevel(0);
+        return groupNode;
     }
 
     /**

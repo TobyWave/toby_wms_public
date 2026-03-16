@@ -369,27 +369,6 @@
                           是否默认展开所有树节点
                         </span>
                       </el-form-item>
-
-                      <el-form-item label="高亮当前">
-                        <el-switch v-model="menuForm.treeConfig.highlightCurrent" />
-                        <span style="margin-left: 12px; color: #909399; font-size: 12px;">
-                          是否高亮当前选中的树节点
-                        </span>
-                      </el-form-item>
-
-                      <el-form-item label="显示复选框">
-                        <el-switch v-model="menuForm.treeConfig.showCheckbox" />
-                        <span style="margin-left: 12px; color: #909399; font-size: 12px;">
-                          是否在树节点前显示复选框
-                        </span>
-                      </el-form-item>
-
-                      <el-form-item label="父子关联">
-                        <el-switch v-model="menuForm.treeConfig.checkStrictly" />
-                        <span style="margin-left: 12px; color: #909399; font-size: 12px;">
-                          开启后父子节点不互相关联
-                        </span>
-                      </el-form-item>
                     </el-tab-pane>
 
                     <!-- 列配置 -->
@@ -685,7 +664,8 @@
                         </div>
                       </el-form-item>
 
-                      <el-form-item label="关联字段">
+                      <!-- 主从表页面：关联字段配置 -->
+                      <el-form-item label="关联字段" v-if="menuForm.pageType === 'master_detail'">
                         <div style="display: flex; align-items: center; gap: 12px;">
                           <el-input v-model="detailTable.masterKey" placeholder="主表主键，如: id" style="width: 200px;" />
                           <span>→</span>
@@ -695,6 +675,17 @@
                           <el-icon><InfoFilled /></el-icon>
                           主表字段关联从表字段，用于查询从表数据
                         </div>
+                      </el-form-item>
+                      <!-- 树表关联页面：提示用户在从表信息配置中设置关联字段 -->
+                      <el-form-item v-else-if="menuForm.pageType === 'tree_table'">
+                        <el-alert type="info" :closable="false" style="margin-bottom: 0;">
+                          <template #default>
+                            <span style="font-size: 12px;">
+                              <el-icon><InfoFilled /></el-icon>
+                              树表关联页面的关联字段请在"从表信息"标签页中配置
+                            </span>
+                          </template>
+                        </el-alert>
                       </el-form-item>
 
                       <el-form-item label="SQL语句">
@@ -1505,9 +1496,6 @@ const menuForm = reactive({
     labelField: 'name',
     valueField: 'id',
     defaultExpandAll: true,
-    highlightCurrent: true,
-    showCheckbox: false,
-    checkStrictly: false,
     // 分组模式字段
     groupField: '',
     groupLabels: ''
@@ -2102,10 +2090,7 @@ const parseColumnConfig = (configJson: string | undefined) => {
           valueField: 'id',
           showIcon: false,
           iconField: 'icon',
-          defaultExpandAll: true,
-          highlightCurrent: true,
-          showCheckbox: false,
-          checkStrictly: false
+          defaultExpandAll: true
         },
         // 关联字段（用于树表关联页面的第二个从表或主从表页面）
         linkField: table.linkField || '',
@@ -2420,10 +2405,7 @@ const handleSaveMenu = async () => {
         const treeConfigToSave: any = {
           labelField: menuForm.treeConfig.labelField,
           valueField: menuForm.treeConfig.valueField,
-          defaultExpandAll: menuForm.treeConfig.defaultExpandAll,
-          highlightCurrent: menuForm.treeConfig.highlightCurrent,
-          showCheckbox: menuForm.treeConfig.showCheckbox,
-          checkStrictly: menuForm.treeConfig.checkStrictly
+          defaultExpandAll: menuForm.treeConfig.defaultExpandAll
         }
 
         if (treeMode.value === 'parent') {
@@ -2599,10 +2581,7 @@ const addDetailTable = () => {
       parentField: 'parent_id',
       labelField: 'name',
       valueField: 'id',
-      defaultExpandAll: true,
-      highlightCurrent: true,
-      showCheckbox: false,
-      checkStrictly: false
+      defaultExpandAll: true
     },
     // 关联字段
     linkField: ''
