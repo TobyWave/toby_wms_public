@@ -77,4 +77,10 @@ public class ButtonConfigDO {
      */
     private String apiParams;
 
+    /**
+     * 弹窗页面配置
+     * 当 pageType 为 "configPage" 时使用
+     * 与 pageType/pageValue 互斥
+     */
+    private ButtonPageConfigDO pageConfig;
 }
