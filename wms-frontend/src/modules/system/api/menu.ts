@@ -71,12 +71,14 @@ export interface ButtonConfig {
   typeCode: string
   sortNumber: number
   menuPositionCode?: string
-  pageType?: string
+  pageType?: 'component' | 'url' | 'configPage'
   pageValue?: string
   sqlText?: string
   apiUrl?: string
   apiMethod?: string
   apiParams?: string
+  /** 弹窗页面配置 */
+  pageConfig?: ButtonPageConfig
 }
 
 /**
@@ -93,6 +95,67 @@ export interface TreeTableConfig {
   // 分组模式字段
   groupField?: string  // 按字段分组，如 "status"
   groupLabels?: string  // 分组标签映射，JSON格式: {"0": "禁用", "1": "启用"}
+}
+
+/**
+ * 数据映射规则
+ * 定义父页面字段到子页面参数的映射关系
+ */
+export interface DataMapping {
+  /** 父页面字段名 */
+  sourceField: string
+  /** 子页面目标字段名 */
+  targetField: string
+}
+
+/**
+ * 按钮弹窗页面配置
+ * 用于配置按钮点击后打开的弹窗页面
+ */
+export interface ButtonPageConfig {
+  // ========== 页面基本信息 ==========
+  /** 页面标题 */
+  pageTitle?: string
+  /** 宽度: "50%" | "800px" | "large" | "medium" | "small" */
+  pageWidth?: string
+  /** 高度: "60vh" | "600px" */
+  pageHeight?: string
+  /** 对话框类型: dialog | drawer */
+  dialogType?: 'dialog' | 'drawer'
+  /** 抽屉方向: rtl | ltr | ttb | btt (仅drawer) */
+  drawerDirection?: 'rtl' | 'ltr' | 'ttb' | 'btt'
+
+  // ========== 数据源配置 ==========
+  /** 数据库表名 */
+  tableName?: string
+  /** SQL查询，支持 #{field} 占位符 */
+  sqlText?: string
+  /** 过滤字段名 */
+  filterField?: string
+
+  // ========== 列配置 ==========
+  /** 列配置列表 */
+  columnList?: ColumnConfig[]
+
+  // ========== 按钮配置 ==========
+  /** 按钮配置列表 */
+  buttonList?: ButtonConfig[]
+
+  // ========== 表格配置 ==========
+  /** 是否启用复选框 */
+  enableCheckbox?: 0 | 1
+  /** 是否启用分页 */
+  enablePagination?: 0 | 1
+  /** 默认排序字段 */
+  sortField?: string
+  /** 排序方向 */
+  sortOrder?: 'asc' | 'desc'
+  /** 默认每页条数 */
+  defaultPageSize?: number
+
+  // ========== 数据传递配置 ==========
+  /** 数据映射规则 */
+  dataMapping?: DataMapping[]
 }
 
 /**
