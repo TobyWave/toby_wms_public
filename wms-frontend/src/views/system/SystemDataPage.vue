@@ -1042,6 +1042,41 @@
         />
       </div>
     </el-dialog>
+
+    <!-- 弹窗配置页面 - Dialog 类型 -->
+    <el-dialog
+      v-if="buttonPageConfig?.dialogType === 'dialog' || !buttonPageConfig?.dialogType"
+      v-model="showButtonPageDialog"
+      :title="buttonPageDialogTitle"
+      :width="buttonPageConfig?.pageWidth || '50%'"
+      :close-on-click-modal="false"
+      destroy-on-close
+    >
+      <ButtonPageContent
+        v-if="showButtonPageDialog && buttonPageConfig"
+        :page-config="buttonPageConfig"
+        :parent-data="buttonPageParentData"
+        @close="handleButtonPageDialogClose"
+      />
+    </el-dialog>
+
+    <!-- 弹窗配置页面 - Drawer 类型 -->
+    <el-drawer
+      v-else
+      v-model="showButtonPageDialog"
+      :title="buttonPageDialogTitle"
+      :size="buttonPageConfig?.pageWidth || '50%'"
+      :direction="buttonPageConfig?.drawerDirection || 'rtl'"
+      :close-on-click-modal="false"
+      destroy-on-close
+    >
+      <ButtonPageContent
+        v-if="showButtonPageDialog && buttonPageConfig"
+        :page-config="buttonPageConfig"
+        :parent-data="buttonPageParentData"
+        @close="handleButtonPageDialogClose"
+      />
+    </el-drawer>
     </div>
     <!-- 结束 page-content -->
 
@@ -1165,6 +1200,7 @@ import request from '@/utils/request'
 import { uploadGeneralFile, uploadGeneralImage } from '@/api/upload'
 import UserRoleDialog from '@/components/UserRoleDialog.vue'
 import RoleMenuDialog from '@/components/RoleMenuDialog.vue'
+import ButtonPageContent from '@/components/ButtonPageContent.vue'
 
 defineOptions({
   name: 'SystemDataPage'
@@ -1269,6 +1305,12 @@ const showPageDialog = ref(false)
 const isFullscreen = ref(false)
 const currentDialogButton = ref<any>(null) // 当前按钮配置
 const currentDialogRow = ref<any>(null) // 当前行数据（用于对话框组件）
+
+// 弹窗页面相关
+const showButtonPageDialog = ref(false)
+const buttonPageConfig = ref<any>(null)
+const buttonPageParentData = ref<any>(null)
+const buttonPageDialogTitle = ref('')
 
 // 右键菜单状态
 const contextMenuVisible = ref(false)
@@ -2546,6 +2588,11 @@ const handleRowButtonClick = async (btn: any, row: any) => {
 
     case 'ButtonType_CustomDialog':
       // 自定义页面按钮
+      // 检查是否是弹窗配置页面
+      if (btn.pageType === 'configPage' && btn.pageConfig) {
+        await openButtonPageDialog(btn, row)
+        return
+      }
       await handleCustomPage(btn, row)
       break
 
@@ -2706,6 +2753,27 @@ const handlePageDialogClose = () => {
   isFullscreen.value = false
   currentDialogRow.value = null
   currentDialogButton.value = null
+  getPageData() // 刷新列表
+}
+
+// 打开弹窗页面
+const openButtonPageDialog = async (btn: any, row: any) => {
+  if (!btn.pageConfig) {
+    ElMessage.warning('按钮未配置弹窗页面')
+    return
+  }
+
+  buttonPageConfig.value = btn.pageConfig
+  buttonPageParentData.value = row || {}
+  buttonPageDialogTitle.value = btn.pageConfig.pageTitle || '详情'
+  showButtonPageDialog.value = true
+}
+
+// 弹窗页面关闭
+const handleButtonPageDialogClose = () => {
+  showButtonPageDialog.value = false
+  buttonPageConfig.value = null
+  buttonPageParentData.value = null
   getPageData() // 刷新列表
 }
 
