@@ -1262,28 +1262,173 @@
             <el-radio-group v-model="currentButtonConfig.pageType">
               <el-radio value="component">组件</el-radio>
               <el-radio value="url">页面路径</el-radio>
+              <el-radio value="configPage">弹窗配置页面</el-radio>
             </el-radio-group>
           </el-form-item>
-          <el-form-item :label="currentButtonConfig?.pageType === 'url' ? '页面路径' : '组件名'">
-            <el-input
-              v-model="currentButtonConfig.pageValue"
-              :placeholder="currentButtonConfig?.pageType === 'url' ? '例如: /system/role-menu-permission' : '例如: RoleMenuDialog'"
-              clearable
-            />
-          </el-form-item>
-          <el-alert
-            title="提示"
-            type="info"
-            :closable="false"
-            style="margin-top: 8px;"
-          >
-            <template v-if="currentButtonConfig?.pageType === 'component'">
-              组件配置：输入组件名称（如 RoleMenuDialog），系统会在点击按钮时打开对应的弹窗组件
-            </template>
-            <template v-else>
-              页面配置：输入页面路径（如 /system/role-menu-permission），系统会在点击按钮时跳转到对应页面
-            </template>
-          </el-alert>
+
+          <!-- 弹窗配置页面 -->
+          <template v-if="currentButtonConfig?.pageType === 'configPage'">
+            <el-tabs v-model="buttonPageConfigTab" type="border-card" style="margin-top: 16px;">
+              <!-- 基本配置 -->
+              <el-tab-pane label="基本配置" name="basic">
+                <el-form-item label="页面标题">
+                  <el-input v-model="currentButtonConfig.pageConfig!.pageTitle" placeholder="请输入页面标题" />
+                </el-form-item>
+                <el-form-item label="对话框类型">
+                  <el-radio-group v-model="currentButtonConfig.pageConfig!.dialogType">
+                    <el-radio value="dialog">对话框</el-radio>
+                    <el-radio value="drawer">抽屉</el-radio>
+                  </el-radio-group>
+                </el-form-item>
+                <el-form-item label="宽度">
+                  <el-input v-model="currentButtonConfig.pageConfig!.pageWidth" placeholder="如: 50%, 800px" />
+                </el-form-item>
+                <el-form-item label="高度">
+                  <el-input v-model="currentButtonConfig.pageConfig!.pageHeight" placeholder="如: 60vh, 600px" />
+                </el-form-item>
+                <el-form-item
+                  v-if="currentButtonConfig.pageConfig?.dialogType === 'drawer'"
+                  label="抽屉方向"
+                >
+                  <el-select v-model="currentButtonConfig.pageConfig!.drawerDirection" placeholder="请选择">
+                    <el-option label="从右侧打开" value="rtl" />
+                    <el-option label="从左侧打开" value="ltr" />
+                    <el-option label="从上方打开" value="ttb" />
+                    <el-option label="从下方打开" value="btt" />
+                  </el-select>
+                </el-form-item>
+              </el-tab-pane>
+
+              <!-- 数据源配置 -->
+              <el-tab-pane label="数据源" name="datasource">
+                <el-form-item label="表名">
+                  <el-input v-model="currentButtonConfig.pageConfig!.tableName" placeholder="请输入数据库表名" />
+                </el-form-item>
+                <el-form-item label="SQL">
+                  <el-input
+                    v-model="currentButtonConfig.pageConfig!.sqlText"
+                    type="textarea"
+                    :rows="4"
+                    placeholder="支持 #{field} 占位符，如: SELECT * FROM sub_table WHERE parent_id = #{id}"
+                  />
+                </el-form-item>
+                <el-form-item label="过滤字段">
+                  <el-input
+                    v-model="currentButtonConfig.pageConfig!.filterField"
+                    placeholder="接收父页面数据的字段名"
+                  />
+                </el-form-item>
+                <el-form-item label="数据映射 (JSON)">
+                  <el-input
+                    v-model="currentButtonConfig.pageConfig!.dataMapping"
+                    type="textarea"
+                    :rows="2"
+                    placeholder='[{"sourceField":"id","targetField":"parentId"}]'
+                  />
+                </el-form-item>
+              </el-tab-pane>
+
+              <!-- 列配置 -->
+              <el-tab-pane label="列配置" name="columns">
+                <div class="config-actions">
+                  <el-button type="primary" size="small" @click="addButtonPageColumn">
+                    <el-icon><Plus /></el-icon> 添加列
+                  </el-button>
+                </div>
+                <el-table :data="currentButtonConfig.pageConfig!.columnList || []" border max-height="300">
+                  <el-table-column prop="field" label="字段名" width="150" />
+                  <el-table-column prop="label" label="标题" width="120" />
+                  <el-table-column prop="width" label="宽度" width="80" />
+                  <el-table-column prop="controlTypeCode" label="控件类型" width="120" />
+                  <el-table-column label="操作" width="80" fixed="right">
+                    <template #default="{ $index }">
+                      <el-button type="danger" link size="small" @click="removeButtonPageColumn($index)">
+                        <el-icon><Delete /></el-icon>
+                      </el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </el-tab-pane>
+
+              <!-- 按钮配置 -->
+              <el-tab-pane label="按钮配置" name="buttons">
+                <div class="config-actions">
+                  <el-button type="primary" size="small" @click="addButtonPageButton">
+                    <el-icon><Plus /></el-icon> 添加按钮
+                  </el-button>
+                </div>
+                <el-table :data="currentButtonConfig.pageConfig!.buttonList || []" border max-height="300">
+                  <el-table-column prop="buttonName" label="按钮名称" width="150" />
+                  <el-table-column prop="buttonCode" label="按钮编码" width="180" />
+                  <el-table-column prop="typeCode" label="类型" width="150" />
+                  <el-table-column label="操作" width="80" fixed="right">
+                    <template #default="{ $index }">
+                      <el-button type="danger" link size="small" @click="removeButtonPageButton($index)">
+                        <el-icon><Delete /></el-icon>
+                      </el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </el-tab-pane>
+
+              <!-- 表格配置 -->
+              <el-tab-pane label="表格配置" name="table">
+                <el-form-item label="启用复选框">
+                  <el-switch
+                    v-model="currentButtonConfig.pageConfig!.enableCheckbox"
+                    :active-value="1"
+                    :inactive-value="0"
+                  />
+                </el-form-item>
+                <el-form-item label="启用分页">
+                  <el-switch
+                    v-model="currentButtonConfig.pageConfig!.enablePagination"
+                    :active-value="1"
+                    :inactive-value="0"
+                  />
+                </el-form-item>
+                <el-form-item label="排序字段">
+                  <el-input v-model="currentButtonConfig.pageConfig!.sortField" placeholder="请输入排序字段" />
+                </el-form-item>
+                <el-form-item label="排序方向">
+                  <el-radio-group v-model="currentButtonConfig.pageConfig!.sortOrder">
+                    <el-radio value="asc">升序</el-radio>
+                    <el-radio value="desc">降序</el-radio>
+                  </el-radio-group>
+                </el-form-item>
+                <el-form-item label="每页条数">
+                  <el-input-number
+                    v-model="currentButtonConfig.pageConfig!.defaultPageSize"
+                    :min="10"
+                    :max="100"
+                  />
+                </el-form-item>
+              </el-tab-pane>
+            </el-tabs>
+          </template>
+
+          <template v-else>
+            <el-form-item :label="currentButtonConfig?.pageType === 'url' ? '页面路径' : '组件名'">
+              <el-input
+                v-model="currentButtonConfig.pageValue"
+                :placeholder="currentButtonConfig?.pageType === 'url' ? '例如: /system/role-menu-permission' : '例如: RoleMenuDialog'"
+                clearable
+              />
+            </el-form-item>
+            <el-alert
+              title="提示"
+              type="info"
+              :closable="false"
+              style="margin-top: 8px;"
+            >
+              <template v-if="currentButtonConfig?.pageType === 'component'">
+                组件配置：输入组件名称（如 RoleMenuDialog），系统会在点击按钮时打开对应的弹窗组件
+              </template>
+              <template v-else>
+                页面配置：输入页面路径（如 /system/role-menu-permission），系统会在点击按钮时跳转到对应页面
+              </template>
+            </el-alert>
+          </template>
         </template>
       </el-form>
 
@@ -1553,6 +1698,9 @@ const buttonConfigDialogVisible = ref(false)
 const buttonConfigType = ref<'sql' | 'api' | 'page'>('sql')
 const currentButtonConfig = ref<any>(null)
 const currentDetailTableIndex = ref<number>(-1) // 当前操作的从表索引，-1表示主表
+
+// 弹窗页面配置相关
+const buttonPageConfigTab = ref('basic')
 
 // 多语言配置对话框
 const showI18nDialog = ref(false)
@@ -4094,8 +4242,21 @@ const hasButtonConfig = (button: any) => {
 
 // 打开按钮配置对话框
 const openButtonConfigDialog = (button: any) => {
-  currentButtonConfig.value = button
+  currentButtonConfig.value = { ...button }
   currentDetailTableIndex.value = -1 // 标记为主表按钮
+
+  // 确保 pageConfig 存在且初始化
+  if (!currentButtonConfig.value.pageConfig) {
+    currentButtonConfig.value.pageConfig = {
+      dialogType: 'dialog',
+      drawerDirection: 'rtl',
+      enableCheckbox: 0,
+      enablePagination: 1,
+      defaultPageSize: 20,
+      columnList: [],
+      buttonList: []
+    }
+  }
 
   // 检查按钮已配置的内容类型
   if (button.apiUrl && button.apiUrl.trim()) {
@@ -4105,8 +4266,8 @@ const openButtonConfigDialog = (button: any) => {
     editableButtonApiMethod.value = button.apiMethod || 'POST'
     editableButtonApiParams.value = button.apiParams || ''
     editableButtonSql.value = ''
-  } else if (button.pageType && button.pageType.trim() && button.pageValue && button.pageValue.trim()) {
-    // 已配置页面（组件或URL）
+  } else if (button.pageType && button.pageType.trim()) {
+    // 已配置页面（组件、URL或configPage）
     buttonConfigType.value = 'page'
     editableButtonSql.value = ''
     editableButtonApiUrl.value = ''
@@ -4140,6 +4301,7 @@ const clearButtonConfig = () => {
   button.sortNumber = button.sortNumber || 0
   button.pageType = ''
   button.pageValue = ''
+  button.pageConfig = undefined
   button.sqlText = ''
   button.apiUrl = ''
   button.apiMethod = ''
@@ -4210,6 +4372,18 @@ const saveButtonConfig = async () => {
       button.apiUrl = ''
       button.apiMethod = ''
       button.apiParams = ''
+      // 确保 pageConfig 存在
+      if (!button.pageConfig) {
+        button.pageConfig = {
+          dialogType: 'dialog',
+          drawerDirection: 'rtl',
+          enableCheckbox: 0,
+          enablePagination: 1,
+          defaultPageSize: 20,
+          columnList: [],
+          buttonList: []
+        }
+      }
       ElMessage.success('页面配置已保存')
     }
 
@@ -4223,6 +4397,7 @@ const saveButtonConfig = async () => {
     button.sortNumber = button.sortNumber || 0
     button.pageType = button.pageType || ''
     button.pageValue = button.pageValue || ''
+    button.pageConfig = button.pageConfig || undefined
     button.sqlText = button.sqlText || ''
     button.apiUrl = button.apiUrl || ''
     button.apiMethod = button.apiMethod || ''
@@ -4232,6 +4407,46 @@ const saveButtonConfig = async () => {
   } catch (error) {
     ElMessage.error('保存失败')
   }
+}
+
+// 弹窗页面列操作
+const addButtonPageColumn = () => {
+  if (!currentButtonConfig.value.pageConfig) {
+    currentButtonConfig.value.pageConfig = {}
+  }
+  if (!currentButtonConfig.value.pageConfig.columnList) {
+    currentButtonConfig.value.pageConfig.columnList = []
+  }
+  currentButtonConfig.value.pageConfig.columnList.push({
+    field: '',
+    controlTypeCode: 'ControlType_TextBox',
+    width: '150'
+  })
+}
+
+const removeButtonPageColumn = (index: number) => {
+  currentButtonConfig.value.pageConfig?.columnList?.splice(index, 1)
+}
+
+// 弹窗页面按钮操作
+const addButtonPageButton = () => {
+  if (!currentButtonConfig.value.pageConfig) {
+    currentButtonConfig.value.pageConfig = {}
+  }
+  if (!currentButtonConfig.value.pageConfig.buttonList) {
+    currentButtonConfig.value.pageConfig.buttonList = []
+  }
+  currentButtonConfig.value.pageConfig.buttonList.push({
+    buttonCode: 'ButtonType_OperationButton_' + Date.now(),
+    buttonName: '新按钮',
+    icon: 'Operation',
+    typeCode: 'ButtonType_OperationButton',
+    sortNumber: currentButtonConfig.value.pageConfig.buttonList.length
+  })
+}
+
+const removeButtonPageButton = (index: number) => {
+  currentButtonConfig.value.pageConfig?.buttonList?.splice(index, 1)
 }
 
 // ==================== 导入导出相关方法 ====================
