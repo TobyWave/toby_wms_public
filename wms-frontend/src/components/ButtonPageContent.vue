@@ -82,8 +82,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { menuApi } from '/@/modules/system/api/menu'
-import type { ButtonPageConfig, ButtonConfig } from '/@/modules/system/api/menu'
+import { menuApi } from '@/modules/system/api/menu'
+import type { ButtonPageConfig, ButtonConfig } from '@/modules/system/api/menu'
 
 interface Props {
   pageConfig: ButtonPageConfig
