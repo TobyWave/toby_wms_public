@@ -2483,7 +2483,9 @@ const parseColumnConfig = (configJson: string | undefined) => {
       apiUrl: btn.apiUrl || '',
       apiMethod: btn.apiMethod || '',
       apiParams: btn.apiParams || '',
-      pageConfig: btn.pageConfig || undefined
+      pageConfig: btn.pageConfig || undefined,
+      // 添加内部使用的配置类型标记（不保存到数据库）
+      _configType: inferButtonConfigType(btn)
     }))
 
     // 解析从表配置
@@ -2540,7 +2542,9 @@ const parseColumnConfig = (configJson: string | undefined) => {
           apiUrl: btn.apiUrl || '',
           apiMethod: btn.apiMethod || '',
           apiParams: btn.apiParams || '',
-          pageConfig: btn.pageConfig || undefined
+          pageConfig: btn.pageConfig || undefined,
+          // 添加内部使用的配置类型标记（不保存到数据库）
+          _configType: inferButtonConfigType(btn)
         }))
       }
 
@@ -2551,6 +2555,18 @@ const parseColumnConfig = (configJson: string | undefined) => {
     buttonList.value = []
     detailTables.value = []
   }
+}
+
+// 推断按钮配置类型（内部使用，不保存到数据库）
+const inferButtonConfigType = (btn: any): 'api' | 'page' | 'sql' => {
+  if (btn.apiUrl && btn.apiUrl.trim()) {
+    return 'api'
+  } else if (btn.pageType && btn.pageType.trim()) {
+    return 'page'
+  } else if (btn.sqlText && btn.sqlText.trim()) {
+    return 'sql'
+  }
+  return 'sql' // 默认
 }
 
 // 下拉菜单操作处理
@@ -2855,28 +2871,91 @@ const handleSaveMenu = async () => {
       }
 
       if (buttonList.value.length > 0) {
-        configToSave.buttonList = buttonList.value
+        // 深拷贝按钮配置，确保 pageConfig.dataMapping 被正确序列化
+        configToSave.buttonList = buttonList.value.map(btn => {
+          const button: any = {
+            id: btn.id || undefined,
+            buttonCode: btn.buttonCode || '',
+            buttonName: btn.buttonName || '',
+            icon: btn.icon || '',
+            typeCode: btn.typeCode || '',
+            menuPositionCode: btn.menuPositionCode || undefined,
+            sortNumber: btn.sortNumber || 0,
+            pageType: btn.pageType || '',
+            pageValue: btn.pageValue || '',
+            sqlText: btn.sqlText || '',
+            apiUrl: btn.apiUrl || '',
+            apiMethod: btn.apiMethod || '',
+            apiParams: btn.apiParams || ''
+          }
+          // 确保 pageConfig 被正确复制，特别是 dataMapping 字段
+          if (btn.pageConfig) {
+            button.pageConfig = { ...btn.pageConfig }
+            // 删除内部使用的 _configType 标记
+            delete button.pageConfig._configType
+            // 确保 dataMapping 是有效的 JSON 字符串
+            if (btn.pageConfig.dataMapping && btn.pageConfig.dataMapping.trim()) {
+              button.pageConfig.dataMapping = btn.pageConfig.dataMapping
+            } else {
+              button.pageConfig.dataMapping = undefined
+            }
+          }
+          return button
+        })
       }
 
       // 保存从表配置
       if (detailTables.value.length > 0) {
-        configToSave.detailTables = detailTables.value.map(table => ({
-          tableLabel: table.tableLabel,
-          tableName: table.tableName,
-          masterKey: table.masterKey,
-          foreignKey: table.foreignKey,
-          sqlText: table.sqlText || '',
-          columnList: table.columnList || [],
-          buttonList: table.buttonList || [],
-          // 从表表格设置
-          enableCheckbox: table.enableCheckbox,
-          enablePagination: table.enablePagination,
-          defaultPageSize: table.defaultPageSize,
-          sortField: table.sortField,
-          sortOrder: table.sortOrder,
-          // 树表关联页面：保存关联字段
-          linkField: table.linkField || ''
-        }))
+        configToSave.detailTables = detailTables.value.map(table => {
+          const detailTable: any = {
+            tableLabel: table.tableLabel,
+            tableName: table.tableName,
+            masterKey: table.masterKey,
+            foreignKey: table.foreignKey,
+            sqlText: table.sqlText || '',
+            columnList: table.columnList || [],
+            // 深拷贝按钮配置，确保 pageConfig.dataMapping 被正确序列化
+            buttonList: (table.buttonList || []).map(btn => {
+              const button: any = {
+                id: btn.id || undefined,
+                buttonCode: btn.buttonCode || '',
+                buttonName: btn.buttonName || '',
+                icon: btn.icon || '',
+                typeCode: btn.typeCode || '',
+                menuPositionCode: btn.menuPositionCode || undefined,
+                sortNumber: btn.sortNumber || 0,
+                pageType: btn.pageType || '',
+                pageValue: btn.pageValue || '',
+                sqlText: btn.sqlText || '',
+                apiUrl: btn.apiUrl || '',
+                apiMethod: btn.apiMethod || '',
+                apiParams: btn.apiParams || ''
+              }
+              // 确保 pageConfig 被正确复制，特别是 dataMapping 字段
+              if (btn.pageConfig) {
+                button.pageConfig = { ...btn.pageConfig }
+                // 删除内部使用的 _configType 标记
+                delete button.pageConfig._configType
+                // 确保 dataMapping 是有效的 JSON 字符串
+                if (btn.pageConfig.dataMapping && btn.pageConfig.dataMapping.trim()) {
+                  button.pageConfig.dataMapping = btn.pageConfig.dataMapping
+                } else {
+                  button.pageConfig.dataMapping = undefined
+                }
+              }
+              return button
+            }),
+            // 从表表格设置
+            enableCheckbox: table.enableCheckbox,
+            enablePagination: table.enablePagination,
+            defaultPageSize: table.defaultPageSize,
+            sortField: table.sortField,
+            sortOrder: table.sortOrder,
+            // 树表关联页面：保存关联字段
+            linkField: table.linkField || ''
+          }
+          return detailTable
+        })
       }
 
       menuForm.configJson = Object.keys(configToSave).length > 0
@@ -3514,24 +3593,21 @@ const openDetailButtonConfigDialog = (tableIndex: number, buttonIndex: number) =
     buttonIndex,
     pageType: currentButtonConfig.value.pageType,
     hasPageConfig: !!currentButtonConfig.value.pageConfig,
-    pageConfig: currentButtonConfig.value.pageConfig
+    pageConfig: currentButtonConfig.value.pageConfig,
+    _configType: currentButtonConfig.value._configType
   })
 
-  // 判断当前按钮配置类型，优先级：API > 页面类型(configPage/component/url) > SQL > 默认
-  if (button.apiUrl && button.apiUrl.trim()) {
+  // 使用预计算的配置类型，如果没有则重新推断
+  const configType = currentButtonConfig.value._configType || inferButtonConfigType(button)
+
+  if (configType === 'api') {
     buttonConfigType.value = 'api'
     editableButtonSql.value = ''
-  } else if (button.pageType && button.pageType.trim()) {
-    // 已配置页面（组件、URL或configPage）- 优先检测 pageType
+  } else if (configType === 'page') {
     buttonConfigType.value = 'page'
     editableButtonSql.value = button.pageConfig?.sqlText || ''
-  } else if (button.sqlText && button.sqlText.trim()) {
-    // 按钮本身有SQL配置
-    buttonConfigType.value = 'sql'
-    editableButtonSql.value = button.sqlText
   } else {
     buttonConfigType.value = 'sql'
-    // 如果没有SQL，自动生成或使用旧的url字段
     const existingSql = button.sqlText || (button.url && !button.url.includes('字段1') ? button.url : '')
     editableButtonSql.value = existingSql || generateDetailButtonSql(tableIndex, button)
   }
@@ -4548,47 +4624,26 @@ const openButtonConfigDialog = (button: any) => {
   console.log('打开按钮配置:', {
     pageType: currentButtonConfig.value.pageType,
     hasPageConfig: !!currentButtonConfig.value.pageConfig,
-    pageConfig: currentButtonConfig.value.pageConfig
+    pageConfig: currentButtonConfig.value.pageConfig,
+    _configType: currentButtonConfig.value._configType
   })
 
-  // 确保 pageConfig 存在且初始化（只有当 pageType 是 configPage 时才需要）
-  if (currentButtonConfig.value.pageType === 'configPage' && !currentButtonConfig.value.pageConfig) {
-    console.log('pageConfig 不存在，初始化空的 pageConfig')
-    currentButtonConfig.value.pageConfig = {
-      dialogType: 'dialog',
-      drawerDirection: 'rtl',
-      enableCheckbox: 0,
-      enablePagination: 1,
-      defaultPageSize: 20,
-      columnList: [],
-      buttonList: []
-    }
-  }
+  // 使用预计算的配置类型，如果没有则重新推断
+  const configType = currentButtonConfig.value._configType || inferButtonConfigType(button)
 
-  // 检查按钮已配置的内容类型，优先级：API > 页面类型(configPage/component/url) > SQL > 默认
-  if (button.apiUrl && button.apiUrl.trim()) {
-    // 已配置API
+  if (configType === 'api') {
     buttonConfigType.value = 'api'
     editableButtonApiUrl.value = button.apiUrl || ''
     editableButtonApiMethod.value = button.apiMethod || 'POST'
     editableButtonApiParams.value = button.apiParams || ''
     editableButtonSql.value = ''
-  } else if (button.pageType && button.pageType.trim()) {
-    // 已配置页面（组件、URL或configPage）- 优先检测 pageType
+  } else if (configType === 'page') {
     buttonConfigType.value = 'page'
     editableButtonSql.value = button.pageConfig?.sqlText || ''
     editableButtonApiUrl.value = ''
     editableButtonApiMethod.value = 'POST'
     editableButtonApiParams.value = ''
-  } else if (button.sqlText && button.sqlText.trim()) {
-    // 按钮本身有SQL配置
-    buttonConfigType.value = 'sql'
-    editableButtonSql.value = button.sqlText
-    editableButtonApiUrl.value = ''
-    editableButtonApiMethod.value = 'POST'
-    editableButtonApiParams.value = ''
   } else {
-    // 配置SQL（默认或兼容旧的url字段）
     buttonConfigType.value = 'sql'
     const existingSql = button.sqlText || (button.url && !button.url.includes('字段1') ? button.url : '')
     editableButtonSql.value = existingSql || generateButtonSql(button)
