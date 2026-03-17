@@ -439,7 +439,7 @@
                   </el-table-column>
                   <el-table-column label="列表属性" width="280">
                     <template #default="{ row }">
-                      <el-checkbox v-model="row.isPrimaryKey" size="small" @change="handlePrimaryKeyChange(row)">主键</el-checkbox>
+                      <el-checkbox v-model="row.isPrimaryKey" size="small" @change="handlePrimaryKeyChange('master', null, row)">主键</el-checkbox>
                       <el-checkbox v-model="row.isHidden" size="small">隐藏</el-checkbox>
                       <el-checkbox v-model="row.isSearchable" size="small" @change="handleSearchableChange(row)">查询</el-checkbox>
                       <el-checkbox v-model="row.isAdvancedSearch" size="small" :disabled="!row.isSearchable">高级</el-checkbox>
@@ -1363,17 +1363,61 @@
                   <el-button type="primary" size="small" @click="addButtonPageColumn">
                     <el-icon><Plus /></el-icon> 添加列
                   </el-button>
+                  <el-text size="small" type="info" style="margin-left: 8px;">
+                    点击上方"根据SQL生成列配置"可自动生成列
+                  </el-text>
                 </div>
-                <el-table :data="currentButtonConfig.pageConfig.columnList || []" border max-height="300">
-                  <el-table-column prop="field" label="字段名" width="150" />
-                  <el-table-column prop="label" label="标题" width="120" />
+                <el-table :data="currentButtonConfig.pageConfig.columnList || []" border max-height="400" size="small">
+                  <el-table-column prop="field" label="字段名" width="140" show-overflow-tooltip />
+                  <el-table-column prop="columnName" label="列名" width="120" show-overflow-tooltip />
+                  <el-table-column prop="controlTypeCode" label="控件类型" width="140" show-overflow-tooltip />
                   <el-table-column prop="width" label="宽度" width="80" />
-                  <el-table-column prop="controlTypeCode" label="控件类型" width="120" />
-                  <el-table-column label="操作" width="80" fixed="right">
-                    <template #default="{ $index }">
-                      <el-button type="danger" link size="small" @click="removeButtonPageColumn($index)">
-                        <el-icon><Delete /></el-icon>
-                      </el-button>
+                  <el-table-column label="主键" width="60" align="center">
+                    <template #default="{ row }">
+                      <el-checkbox v-model="row.isPrimaryKey" :true-value="true" :false-value="false" @change="handlePrimaryKeyChange('buttonPage', null, row)" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="隐藏" width="60" align="center">
+                    <template #default="{ row }">
+                      <el-checkbox v-model="row.isHidden" :true-value="true" :false-value="false" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="只读" width="60" align="center">
+                    <template #default="{ row }">
+                      <el-checkbox v-model="row.isReadonly" :true-value="true" :false-value="false" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="必填" width="60" align="center">
+                    <template #default="{ row }">
+                      <el-checkbox v-model="row.isRequired" :true-value="true" :false-value="false" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="新增显示" width="80" align="center">
+                    <template #default="{ row }">
+                      <el-checkbox v-model="row.showInAdd" :true-value="true" :false-value="false" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="编辑显示" width="80" align="center">
+                    <template #default="{ row }">
+                      <el-checkbox v-model="row.showInEdit" :true-value="true" :false-value="false" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="可搜索" width="80" align="center">
+                    <template #default="{ row }">
+                      <el-checkbox v-model="row.isSearchable" :true-value="true" :false-value="false" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="模糊搜索" width="90" align="center">
+                    <template #default="{ row }">
+                      <el-checkbox v-model="row.isFuzzySearchable" :true-value="true" :false-value="false" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="操作" width="180" fixed="right">
+                    <template #default="{ row, $index }">
+                      <el-button-group size="small">
+                        <el-button @click="editButtonPageColumn($index)">编辑</el-button>
+                        <el-button type="danger" @click="removeButtonPageColumn($index)">删除</el-button>
+                      </el-button-group>
                     </template>
                   </el-table-column>
                 </el-table>
@@ -1386,14 +1430,18 @@
                     <el-icon><Plus /></el-icon> 添加按钮
                   </el-button>
                 </div>
-                <el-table :data="currentButtonConfig.pageConfig.buttonList || []" border max-height="300">
-                  <el-table-column prop="buttonName" label="按钮名称" width="150" />
-                  <el-table-column prop="buttonCode" label="按钮编码" width="180" />
-                  <el-table-column prop="typeCode" label="类型" width="150" />
-                  <el-table-column label="操作" width="80" fixed="right">
+                <el-table :data="currentButtonConfig.pageConfig.buttonList || []" border max-height="300" size="small">
+                  <el-table-column prop="buttonName" label="按钮名称" width="140" />
+                  <el-table-column prop="buttonCode" label="按钮编码" width="200" show-overflow-tooltip />
+                  <el-table-column prop="typeCode" label="类型" width="180" show-overflow-tooltip />
+                  <el-table-column prop="icon" label="图标" width="120" />
+                  <el-table-column prop="menuPositionCode" label="位置" width="150" show-overflow-tooltip />
+                  <el-table-column prop="sortNumber" label="排序" width="80" align="center" />
+                  <el-table-column label="操作" width="100" fixed="right">
                     <template #default="{ $index }">
                       <el-button type="danger" link size="small" @click="removeButtonPageButton($index)">
                         <el-icon><Delete /></el-icon>
+ 删除
                       </el-button>
                     </template>
                   </el-table-column>
@@ -3575,10 +3623,20 @@ const removeColumn = (index: number) => {
 }
 
 // 处理主键勾选变化 - 确保只有一个主键
-const handlePrimaryKeyChange = (row: any) => {
+const handlePrimaryKeyChange = (source: 'master' | 'detail' | 'buttonPage', tableIndex?: number | null, row: any) => {
   if (row.isPrimaryKey) {
+    let targetList: any[] = []
+
+    if (source === 'master') {
+      targetList = columnList.value
+    } else if (source === 'detail' && tableIndex !== null) {
+      targetList = detailTables.value[tableIndex]?.columnList || []
+    } else if (source === 'buttonPage') {
+      targetList = currentButtonConfig.value?.pageConfig?.columnList || []
+    }
+
     // 如果勾选了主键，取消其他所有列的主键标记
-    columnList.value.forEach((col: any) => {
+    targetList.forEach((col: any) => {
       if (col !== row) {
         col.isPrimaryKey = false
       }
@@ -4515,13 +4573,30 @@ const addButtonPageColumn = () => {
   }
   currentButtonConfig.value.pageConfig.columnList.push({
     field: '',
-    controlTypeCode: 'ControlType_TextBox',
-    width: '150'
+    columnName: '',
+    controlTypeCode: 'ControlType_String',
+    width: '',
+    isReadonly: false,
+    isPrimaryKey: false,
+    isHidden: false,
+    isSearchable: false,
+    isFuzzySearchable: false,
+    isRequired: false,
+    showInAdd: true,
+    showInEdit: true
   })
 }
 
 const removeButtonPageColumn = (index: number) => {
   currentButtonConfig.value.pageConfig?.columnList?.splice(index, 1)
+}
+
+const editButtonPageColumn = (index: number) => {
+  const column = currentButtonConfig.value.pageConfig?.columnList?.[index]
+  if (column) {
+    // TODO: 打开列编辑对话框
+    ElMessage.info('列编辑功能开发中')
+  }
 }
 
 // 弹窗页面按钮操作
@@ -4532,12 +4607,23 @@ const addButtonPageButton = () => {
   if (!currentButtonConfig.value.pageConfig.buttonList) {
     currentButtonConfig.value.pageConfig.buttonList = []
   }
+  const maxSortNumber = currentButtonConfig.value.pageConfig.buttonList.length > 0
+    ? Math.max(...currentButtonConfig.value.pageConfig.buttonList.map((btn: any) => btn.sortNumber || 0))
+    : 0
   currentButtonConfig.value.pageConfig.buttonList.push({
-    buttonCode: 'ButtonType_OperationButton_' + Date.now(),
-    buttonName: '新按钮',
-    icon: 'Operation',
+    id: undefined,
+    buttonCode: `btn_page_operation_${Date.now()}`,
+    buttonName: '',
+    icon: '',
     typeCode: 'ButtonType_OperationButton',
-    sortNumber: currentButtonConfig.value.pageConfig.buttonList.length
+    sortNumber: maxSortNumber + 1,
+    menuPositionCode: 'MenuPosition_Row',
+    pageType: '',
+    pageValue: '',
+    sqlText: '',
+    apiUrl: '',
+    apiMethod: '',
+    apiParams: ''
   })
 }
 
@@ -4549,40 +4635,98 @@ const removeButtonPageButton = (index: number) => {
 const generateColumnsFromButtonPageSql = async () => {
   const sqlText = currentButtonConfig.value?.pageConfig?.sqlText
   if (!sqlText || !sqlText.trim()) {
-    ElMessage.warning('请先输入SQL语句')
+    ElMessage.warning('请先输入SQL查询语句')
+    return
+  }
+
+  // 检查SQL语句是否以分号结尾
+  const trimmedSql = sqlText.trim()
+  if (trimmedSql.endsWith(';') || trimmedSql.endsWith('；')) {
+    ElMessage.warning('SQL语句不能以分号(; 或 ；)结尾，请删除末尾的分号后再生成配置')
     return
   }
 
   try {
-    const columns = await menuApi.generateColumnsFromSql(sqlText)
-    if (columns && columns.length > 0) {
-      if (!currentButtonConfig.value.pageConfig) {
-        currentButtonConfig.value.pageConfig = {}
-      }
-      if (!currentButtonConfig.value.pageConfig.columnList) {
-        currentButtonConfig.value.pageConfig.columnList = []
-      }
+    const res = await menuApi.generateColumnsFromSql(sqlText)
 
-      // 合并新生成的列配置，避免覆盖已有配置
-      const existingFields = new Set(
-        currentButtonConfig.value.pageConfig.columnList.map(col => col.field)
-      )
-
-      columns.forEach((col: any) => {
-        if (!existingFields.has(col.field)) {
-          currentButtonConfig.value.pageConfig.columnList.push({
-            field: col.field,
-            label: col.label || col.field,
-            controlTypeCode: col.controlTypeCode || 'ControlType_TextBox',
-            width: col.width || '150'
-          })
-        }
-      })
-
-      ElMessage.success(`成功生成 ${columns.length} 个列配置`)
-    } else {
-      ElMessage.warning('未能从SQL中解析出列信息')
+    if (!currentButtonConfig.value.pageConfig) {
+      currentButtonConfig.value.pageConfig = {}
     }
+    if (!currentButtonConfig.value.pageConfig.columnList) {
+      currentButtonConfig.value.pageConfig.columnList = []
+    }
+
+    // 创建现有列配置的映射
+    const existingColumnMap = new Map<string, any>()
+    currentButtonConfig.value.pageConfig.columnList.forEach((col: any) => {
+      existingColumnMap.set(col.field, col)
+    })
+
+    // 智能合并
+    const mergedColumns: any[] = []
+    const newFields = new Set<string>()
+
+    res.forEach((newCol: any) => {
+      const fieldName = newCol.field
+      newFields.add(fieldName)
+
+      const existingCol = existingColumnMap.get(fieldName)
+
+      if (existingCol) {
+        mergedColumns.push({
+          ...existingCol
+        })
+      } else {
+        const fieldNameLower = newCol.field.toLowerCase()
+        const isSystemField = ['id', 'status', 'deleted', 'create_time', 'create_by', 'update_time', 'update_by', 'remark'].includes(fieldNameLower)
+
+        let defaultControlType = 'ControlType_String'
+        if (fieldNameLower === 'status' || fieldNameLower === 'deleted') {
+          defaultControlType = 'ControlType_Boolean'
+        } else if (fieldNameLower === 'create_time' || fieldNameLower === 'update_time') {
+          defaultControlType = 'ControlType_DateTime'
+        }
+
+        // 自动设置主键：如果是 id 字段，默认标记为主键
+        const isPrimaryKey = fieldNameLower === 'id'
+
+        // 系统字段默认列名映射
+        const systemFieldNameMap: Record<string, string> = {
+          id: 'ID',
+          create_time: '创建时间',
+          create_by: '创建人',
+          update_time: '更新时间',
+          update_by: '更新人',
+          deleted: '删除标记',
+          status: '状态',
+          remark: '备注'
+        }
+
+        mergedColumns.push({
+          field: newCol.field,
+          columnName: newCol.columnName || systemFieldNameMap[fieldNameLower] || '',
+          width: newCol.width || '',
+          controlTypeCode: newCol.controlTypeCode || defaultControlType,
+          dataSource: newCol.dataSource || '',
+          isReadonly: isSystemField,
+          isPrimaryKey: isPrimaryKey,
+          isHidden: isSystemField,
+          isSearchable: newCol.isSearchable || false,
+          isFuzzySearchable: newCol.isFuzzySearchable || false,
+          isRequired: false,
+          showInAdd: !isSystemField,
+          showInEdit: !isSystemField && fieldNameLower !== 'create_time' && fieldNameLower !== 'create_by',
+          validationRules: undefined
+        })
+      }
+    })
+
+    currentButtonConfig.value.pageConfig.columnList = mergedColumns
+
+    const preservedCount = Array.from(existingColumnMap.keys()).filter(field => newFields.has(field)).length
+    const addedCount = Math.max(0, res.length - preservedCount)
+
+    ElMessage.success(`列配置更新成功! 共 ${res.length} 列 (保留 ${preservedCount} 列配置, 新增 ${addedCount} 列)`)
   } catch (error: any) {
     ElMessage.error(error.message || '生成列配置失败')
   }
