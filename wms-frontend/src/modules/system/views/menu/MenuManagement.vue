@@ -1186,7 +1186,23 @@
       v-model="buttonConfigDialogVisible"
       title="按钮配置"
       width="800px"
+      :fullscreen="buttonConfigFullscreen"
+      @close="handleButtonConfigClose"
     >
+      <template #header="{ close, titleId, titleClass }">
+        <div class="dialog-header">
+          <span :id="titleId" :class="titleClass">按钮配置</span>
+          <el-button
+            circle
+            size="small"
+            @click="toggleButtonConfigFullscreen"
+            style="margin-left: auto;"
+          >
+            <el-icon v-if="buttonConfigFullscreen"><Crop /></el-icon>
+            <el-icon v-else><FullScreen /></el-icon>
+          </el-button>
+        </div>
+      </template>
       <el-alert
         title="提示"
         type="info"
@@ -1654,7 +1670,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox, ElLoading, type FormInstance, type FormRules } from 'element-plus'
-import { Check, Switch, DocumentCopy, Setting, Clock, View, RefreshLeft, MoreFilled, Upload, Download, MagicStick, InfoFilled, Plus, Delete } from '@element-plus/icons-vue'
+import { Check, Switch, DocumentCopy, Setting, Clock, View, RefreshLeft, MoreFilled, Upload, Download, MagicStick, InfoFilled, Plus, Delete, Crop, FullScreen } from '@element-plus/icons-vue'
 import {
   menuApi,
   type Menu,
@@ -1772,9 +1788,20 @@ const buttonList = ref<any[]>([])
 
 // 按钮配置对话框
 const buttonConfigDialogVisible = ref(false)
+const buttonConfigFullscreen = ref(true) // 默认全屏
 const buttonConfigType = ref<'sql' | 'api' | 'page'>('sql')
 const currentButtonConfig = ref<any>(null)
 const currentDetailTableIndex = ref<number>(-1) // 当前操作的从表索引，-1表示主表
+
+// 切换按钮配置对话框全屏
+const toggleButtonConfigFullscreen = () => {
+  buttonConfigFullscreen.value = !buttonConfigFullscreen.value
+}
+
+// 关闭按钮配置对话框时重置全屏状态
+const handleButtonConfigClose = () => {
+  buttonConfigFullscreen.value = true // 关闭后重置为全屏，下次打开默认全屏
+}
 
 // 弹窗页面配置相关
 const buttonPageConfigTab = ref('basic')
@@ -5187,5 +5214,12 @@ onMounted(() => {
 .diff-new-value {
   color: #409eff;
   font-weight: 500;
+}
+
+// 对话框头部样式
+.dialog-header {
+  display: flex;
+  align-items: center;
+  width: 100%;
 }
 </style>
