@@ -3509,6 +3509,15 @@ const openDetailButtonConfigDialog = (tableIndex: number, buttonIndex: number) =
   currentButtonConfig.value = button
   currentDetailTableIndex.value = tableIndex
 
+  // 打印调试信息
+  console.log('打开从表按钮配置:', {
+    tableIndex,
+    buttonIndex,
+    pageType: currentButtonConfig.value.pageType,
+    hasPageConfig: !!currentButtonConfig.value.pageConfig,
+    pageConfig: currentButtonConfig.value.pageConfig
+  })
+
   // 判断当前按钮配置类型，优先级：API > SQL > 页面
   if (button.apiUrl && button.apiUrl.trim()) {
     buttonConfigType.value = 'api'
@@ -4540,8 +4549,16 @@ const openButtonConfigDialog = (button: any) => {
   currentButtonConfig.value = JSON.parse(JSON.stringify(button))
   currentDetailTableIndex.value = -1 // 标记为主表按钮
 
+  // 打印调试信息
+  console.log('打开按钮配置:', {
+    pageType: currentButtonConfig.value.pageType,
+    hasPageConfig: !!currentButtonConfig.value.pageConfig,
+    pageConfig: currentButtonConfig.value.pageConfig
+  })
+
   // 确保 pageConfig 存在且初始化（只有当 pageType 是 configPage 时才需要）
   if (currentButtonConfig.value.pageType === 'configPage' && !currentButtonConfig.value.pageConfig) {
+    console.log('pageConfig 不存在，初始化空的 pageConfig')
     currentButtonConfig.value.pageConfig = {
       dialogType: 'dialog',
       drawerDirection: 'rtl',
