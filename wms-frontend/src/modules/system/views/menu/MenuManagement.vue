@@ -1931,20 +1931,35 @@ const dataMappingList = computed({
 
 // 添加数据映射
 const addDataMapping = () => {
+  if (!currentButtonConfig.value?.pageConfig) {
+    currentButtonConfig.value.pageConfig = {}
+  }
+  if (!currentButtonConfig.value.pageConfig.dataMapping) {
+    currentButtonConfig.value.pageConfig.dataMapping = '[]'
+  }
+
+  // 获取当前列表
   const list = dataMappingList.value
+  // 添加新映射
   list.push({
     sourceField: '',
     targetField: '',
     description: ''
   })
-  dataMappingList.value = list
+  // 直接设置 pageConfig.dataMapping，绕过计算属性的过滤逻辑
+  currentButtonConfig.value.pageConfig.dataMapping = JSON.stringify(list)
 }
 
 // 移除数据映射
 const removeDataMapping = (index: number) => {
   const list = dataMappingList.value
   list.splice(index, 1)
-  dataMappingList.value = list
+  // 直接设置 pageConfig.dataMapping，绕过计算属性的过滤逻辑
+  if (currentButtonConfig.value?.pageConfig) {
+    currentButtonConfig.value.pageConfig.dataMapping = list.length > 0
+      ? JSON.stringify(list)
+      : ''
+  }
 }
 
 // 多语言配置对话框
