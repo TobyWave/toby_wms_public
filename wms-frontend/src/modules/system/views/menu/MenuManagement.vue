@@ -1390,25 +1390,25 @@
                 </div>
                 <el-table :data="currentButtonConfig.pageConfig.columnList || []" border max-height="400" class="column-table">
                   <!-- 字段名 -->
-                  <el-table-column label="字段名" width="155">
+                  <el-table-column label="字段名" width="220">
                     <template #default="{ row }">
                       <el-input v-model="row.field" placeholder="字段名" size="small" />
                     </template>
                   </el-table-column>
                   <!-- 列名 -->
-                  <el-table-column label="列名" width="145">
+                  <el-table-column label="列名" width="200">
                     <template #default="{ row }">
                       <el-input v-model="row.columnName" placeholder="列名" size="small" />
                     </template>
                   </el-table-column>
                   <!-- 列宽 -->
-                  <el-table-column label="列宽" width="65">
+                  <el-table-column label="列宽" width="80">
                     <template #default="{ row }">
                       <el-input v-model="row.width" size="small" />
                     </template>
                   </el-table-column>
                   <!-- 控件类型 -->
-                  <el-table-column label="控件类型" width="110">
+                  <el-table-column label="控件类型" width="120">
                     <template #default="{ row }">
                       <el-select v-model="row.controlTypeCode" placeholder="选择" size="small">
                         <el-option label="文本框" value="ControlType_String" />
@@ -1425,7 +1425,7 @@
                     </template>
                   </el-table-column>
                   <!-- 数据源 -->
-                  <el-table-column label="数据源" width="130">
+                  <el-table-column label="数据源" width="140">
                     <template #default="{ row, $index }">
                       <el-button type="primary" link size="small" @click="openButtonPageDataSourceDialog($index)">
                         <el-icon><Operation /></el-icon>
@@ -1435,7 +1435,7 @@
                     </template>
                   </el-table-column>
                   <!-- 验证规则 -->
-                  <el-table-column label="验证规则" width="130">
+                  <el-table-column label="验证规则" width="140">
                     <template #default="{ row, $index }">
                       <el-button type="primary" link size="small" @click="openButtonPageValidationDialog($index)">
                         <el-icon><Operation /></el-icon>
@@ -1445,7 +1445,7 @@
                     </template>
                   </el-table-column>
                   <!-- 列表属性 -->
-                  <el-table-column label="列表属性" width="280">
+                  <el-table-column label="列表属性" width="420">
                     <template #default="{ row }">
                       <el-checkbox v-model="row.isPrimaryKey" size="small" @change="handlePrimaryKeyChange('buttonPage', null, row)">主键</el-checkbox>
                       <el-checkbox v-model="row.isHidden" size="small">隐藏</el-checkbox>
@@ -1455,7 +1455,7 @@
                     </template>
                   </el-table-column>
                   <!-- 表单属性 -->
-                  <el-table-column label="表单属性" width="225">
+                  <el-table-column label="表单属性" width="300">
                     <template #default="{ row }">
                       <el-checkbox v-model="row.showInAdd" size="small">新增</el-checkbox>
                       <el-checkbox v-model="row.showInEdit" size="small">编辑</el-checkbox>
@@ -1464,7 +1464,7 @@
                     </template>
                   </el-table-column>
                   <!-- 操作 -->
-                  <el-table-column label="操作" width="100" fixed="right" align="center">
+                  <el-table-column label="操作" width="140" fixed="right" align="center">
                     <template #default="{ $index }">
                       <el-button-group class="operation-buttons">
                         <el-button type="primary" link size="small" @click="moveUpButtonPageColumn($index)" :disabled="$index === 0">
@@ -1515,7 +1515,7 @@
                     </template>
                   </el-table-column>
                   <!-- 按钮编码 -->
-                  <el-table-column label="按钮编码" width="200">
+                  <el-table-column label="按钮编码" width="220">
                     <template #default="{ row, $index: btnIndex }">
                       <el-input
                         v-model="row.buttonCode"
@@ -1525,13 +1525,13 @@
                     </template>
                   </el-table-column>
                   <!-- 按钮名称 -->
-                  <el-table-column label="按钮名称" width="130">
+                  <el-table-column label="按钮名称" width="180">
                     <template #default="{ row }">
                       <el-input v-model="row.buttonName" placeholder="按钮名称" size="small" />
                     </template>
                   </el-table-column>
                   <!-- 排序号 -->
-                  <el-table-column label="排序号" width="100">
+                  <el-table-column label="排序号" width="120">
                     <template #default="{ row }">
                       <el-input-number v-model="row.sortNumber" :min="0" :max="9999" size="small" style="width: 100%" />
                     </template>
@@ -1557,7 +1557,7 @@
                     </template>
                   </el-table-column>
                   <!-- 位置 -->
-                  <el-table-column label="位置" width="110">
+                  <el-table-column label="位置" width="120">
                     <template #default="{ row }">
                       <el-select v-model="row.menuPositionCode" placeholder="选择位置" size="small">
                         <el-option label="按钮栏" value="MenuPosition_ButtonBar" />
@@ -1567,7 +1567,7 @@
                     </template>
                   </el-table-column>
                   <!-- SQL/API配置 -->
-                  <el-table-column label="SQL/API配置" width="135">
+                  <el-table-column label="SQL/API配置" width="140">
                     <template #default="{ row }">
                       <el-button type="primary" link size="small" @click="openButtonPageButtonConfigDialog(currentButtonConfig.pageConfig.buttonList?.indexOf(row))">
                         <el-icon><Operation /></el-icon>
@@ -1577,7 +1577,7 @@
                     </template>
                   </el-table-column>
                   <!-- 操作 -->
-                  <el-table-column label="操作" width="100" fixed="right" align="center">
+                  <el-table-column label="操作" width="140" fixed="right" align="center">
                     <template #default="{ $index: btnIndex }">
                       <el-button-group class="operation-buttons">
                         <el-button type="primary" link size="small" @click="moveUpButtonPageButton(btnIndex)" :disabled="btnIndex === 0">
@@ -1593,40 +1593,6 @@
                     </template>
                   </el-table-column>
                 </el-table>
-              </el-tab-pane>
-
-              <!-- 表格配置 -->
-              <el-tab-pane label="表格配置" name="table">
-                <el-form-item label="启用复选框">
-                  <el-switch
-                    v-model="currentButtonConfig.pageConfig.enableCheckbox"
-                    :active-value="1"
-                    :inactive-value="0"
-                  />
-                </el-form-item>
-                <el-form-item label="启用分页">
-                  <el-switch
-                    v-model="currentButtonConfig.pageConfig.enablePagination"
-                    :active-value="1"
-                    :inactive-value="0"
-                  />
-                </el-form-item>
-                <el-form-item label="排序字段">
-                  <el-input v-model="currentButtonConfig.pageConfig.sortField" placeholder="请输入排序字段" />
-                </el-form-item>
-                <el-form-item label="排序方向">
-                  <el-radio-group v-model="currentButtonConfig.pageConfig.sortOrder">
-                    <el-radio value="asc">升序</el-radio>
-                    <el-radio value="desc">降序</el-radio>
-                  </el-radio-group>
-                </el-form-item>
-                <el-form-item label="每页条数">
-                  <el-input-number
-                    v-model="currentButtonConfig.pageConfig.defaultPageSize"
-                    :min="10"
-                    :max="100"
-                  />
-                </el-form-item>
               </el-tab-pane>
             </el-tabs>
           </template>
@@ -1687,8 +1653,8 @@
     <!-- 表格设置对话框 -->
     <TableSettingsDialog
       v-model="showTableSettingsDialog"
-      :title="tableSettingsTarget === 'master' ? `${menuForm.pageName || '主表'} - 表格设置` : `${detailTables[tableSettingsDetailIndex]?.tableLabel || '从表'} - 表格设置`"
-      :columns="tableSettingsTarget === 'master' ? columnList : (detailTables[tableSettingsDetailIndex]?.columnList || [])"
+      :title="getTableSettingsTitle()"
+      :columns="getTableSettingsColumns()"
       :settings="currentTableSettings"
       @confirm="handleSaveTableSettings"
     />
@@ -2024,7 +1990,16 @@ const openTableSettingsDialog = (target: 'master' | 'detail', detailIndex?: numb
 
 // 保存表格设置
 const handleSaveTableSettings = (settings: any) => {
-  if (tableSettingsTarget.value === 'master') {
+  if (tableSettingsTarget.value === 'master' && tableSettingsDetailIndex.value === -3) {
+    // 弹窗页面设置 - 保存到弹窗页面配置
+    if (currentButtonConfig.value.pageConfig) {
+      currentButtonConfig.value.pageConfig.enableCheckbox = settings.enableCheckbox
+      currentButtonConfig.value.pageConfig.enablePagination = settings.enablePagination
+      currentButtonConfig.value.pageConfig.defaultPageSize = settings.defaultPageSize
+      currentButtonConfig.value.pageConfig.sortField = settings.sortField
+      currentButtonConfig.value.pageConfig.sortOrder = settings.sortOrder
+    }
+  } else if (tableSettingsTarget.value === 'master') {
     // 主表设置 - 保存到独立的 masterTableSettings
     masterTableSettings.value = { ...settings }
   } else {
@@ -2040,6 +2015,30 @@ const handleSaveTableSettings = (settings: any) => {
     }
   }
   ElMessage.success('表格设置已保存')
+}
+
+// 获取表格设置对话框标题
+const getTableSettingsTitle = () => {
+  if (tableSettingsTarget.value === 'master' && tableSettingsDetailIndex.value === -3) {
+    // 弹窗页面
+    return `弹窗配置页面 - 表格设置`
+  }
+  if (tableSettingsTarget.value === 'master') {
+    return `${menuForm.pageName || '主表'} - 表格设置`
+  }
+  return `${detailTables[tableSettingsDetailIndex.value]?.tableLabel || '从表'} - 表格设置`
+}
+
+// 获取表格设置对话框的列数据
+const getTableSettingsColumns = () => {
+  if (tableSettingsTarget.value === 'master' && tableSettingsDetailIndex.value === -3) {
+    // 弹窗页面
+    return currentButtonConfig.value.pageConfig?.columnList || []
+  }
+  if (tableSettingsTarget.value === 'master') {
+    return columnList
+  }
+  return detailTables[tableSettingsDetailIndex.value]?.columnList || []
 }
 
 // 从表配置（用于多语言对话框）
@@ -4953,8 +4952,24 @@ const openButtonPageValidationDialog = (columnIndex: number) => {
 
 // 打开弹窗页面表格设置对话框
 const openButtonPageTableSettings = () => {
-  ElMessage.info('表格设置功能开发中')
-  // TODO: 实现表格设置对话框
+  if (!currentButtonConfig.value.pageConfig) {
+    currentButtonConfig.value.pageConfig = {}
+  }
+
+  // 设置目标为弹窗页面
+  tableSettingsTarget.value = 'master' // 复用主表设置的模式
+  tableSettingsDetailIndex.value = -3 // 标记为弹窗页面的表格设置
+
+  // 使用弹窗页面的配置
+  currentTableSettings.value = {
+    enableCheckbox: currentButtonConfig.value.pageConfig.enableCheckbox ?? 0,
+    enablePagination: currentButtonConfig.value.pageConfig.enablePagination ?? 1,
+    defaultPageSize: currentButtonConfig.value.pageConfig.defaultPageSize || 20,
+    sortField: currentButtonConfig.value.pageConfig.sortField || '',
+    sortOrder: currentButtonConfig.value.pageConfig.sortOrder || 'ASC'
+  }
+
+  showTableSettingsDialog.value = true
 }
 
 // 打开弹窗页面的按钮配置对话框
