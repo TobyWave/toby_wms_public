@@ -4536,11 +4536,12 @@ const hasButtonConfig = (button: any) => {
 
 // 打开按钮配置对话框
 const openButtonConfigDialog = (button: any) => {
-  currentButtonConfig.value = { ...button }
+  // 使用深拷贝确保 pageConfig 等嵌套对象被正确复制
+  currentButtonConfig.value = JSON.parse(JSON.stringify(button))
   currentDetailTableIndex.value = -1 // 标记为主表按钮
 
-  // 确保 pageConfig 存在且初始化
-  if (!currentButtonConfig.value.pageConfig) {
+  // 确保 pageConfig 存在且初始化（只有当 pageType 是 configPage 时才需要）
+  if (currentButtonConfig.value.pageType === 'configPage' && !currentButtonConfig.value.pageConfig) {
     currentButtonConfig.value.pageConfig = {
       dialogType: 'dialog',
       drawerDirection: 'rtl',
