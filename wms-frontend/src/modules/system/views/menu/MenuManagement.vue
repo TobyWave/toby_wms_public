@@ -1918,7 +1918,13 @@ const dataMappingList = computed({
   },
   set: (value) => {
     if (currentButtonConfig.value?.pageConfig) {
-      currentButtonConfig.value.pageConfig.dataMapping = JSON.stringify(value)
+      // 过滤掉无效的映射（sourceField 和 targetField 都为空的）
+      const validMappings = value.filter(mapping =>
+        mapping.sourceField?.trim() || mapping.targetField?.trim()
+      )
+      currentButtonConfig.value.pageConfig.dataMapping = validMappings.length > 0
+        ? JSON.stringify(validMappings)
+        : ''
     }
   }
 })
@@ -2893,9 +2899,26 @@ const handleSaveMenu = async () => {
             button.pageConfig = { ...btn.pageConfig }
             // 删除内部使用的 _configType 标记
             delete button.pageConfig._configType
-            // 确保 dataMapping 是有效的 JSON 字符串
+
+            // 处理 dataMapping：过滤无效映射
             if (btn.pageConfig.dataMapping && btn.pageConfig.dataMapping.trim()) {
-              button.pageConfig.dataMapping = btn.pageConfig.dataMapping
+              try {
+                const mappings = JSON.parse(btn.pageConfig.dataMapping)
+                // 过滤掉 sourceField 和 targetField 都为空的映射
+                const validMappings = mappings.filter((m: any) =>
+                  (m.sourceField && m.sourceField.trim()) ||
+                  (m.targetField && m.targetField.trim())
+                )
+                if (validMappings.length > 0) {
+                  button.pageConfig.dataMapping = JSON.stringify(validMappings)
+                  console.log(`主表按钮 ${btn.buttonCode} 的 dataMapping 过滤后:`, button.pageConfig.dataMapping)
+                } else {
+                  button.pageConfig.dataMapping = undefined
+                }
+              } catch (e) {
+                console.error('解析 dataMapping 失败:', e, btn.pageConfig.dataMapping)
+                button.pageConfig.dataMapping = undefined
+              }
             } else {
               button.pageConfig.dataMapping = undefined
             }
@@ -2936,9 +2959,26 @@ const handleSaveMenu = async () => {
                 button.pageConfig = { ...btn.pageConfig }
                 // 删除内部使用的 _configType 标记
                 delete button.pageConfig._configType
-                // 确保 dataMapping 是有效的 JSON 字符串
+
+                // 处理 dataMapping：过滤无效映射
                 if (btn.pageConfig.dataMapping && btn.pageConfig.dataMapping.trim()) {
-                  button.pageConfig.dataMapping = btn.pageConfig.dataMapping
+                  try {
+                    const mappings = JSON.parse(btn.pageConfig.dataMapping)
+                    // 过滤掉 sourceField 和 targetField 都为空的映射
+                    const validMappings = mappings.filter((m: any) =>
+                      (m.sourceField && m.sourceField.trim()) ||
+                      (m.targetField && m.targetField.trim())
+                    )
+                    if (validMappings.length > 0) {
+                      button.pageConfig.dataMapping = JSON.stringify(validMappings)
+                      console.log(`按钮 ${btn.buttonCode} 的 dataMapping 过滤后:`, button.pageConfig.dataMapping)
+                    } else {
+                      button.pageConfig.dataMapping = undefined
+                    }
+                  } catch (e) {
+                    console.error('解析 dataMapping 失败:', e, btn.pageConfig.dataMapping)
+                    button.pageConfig.dataMapping = undefined
+                  }
                 } else {
                   button.pageConfig.dataMapping = undefined
                 }
