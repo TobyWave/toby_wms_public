@@ -2490,8 +2490,8 @@ const parseColumnConfig = (configJson: string | undefined) => {
       apiMethod: btn.apiMethod || '',
       apiParams: btn.apiParams || '',
       pageConfig: btn.pageConfig || undefined,
-      // 添加内部使用的配置类型标记（不保存到数据库）
-      _configType: inferButtonConfigType(btn)
+      // 读取保存的配置类型，如果没有则推断
+      buttonConfigType: btn.buttonConfigType || inferButtonConfigType(btn)
     }))
 
     // 解析从表配置
@@ -2549,8 +2549,8 @@ const parseColumnConfig = (configJson: string | undefined) => {
           apiMethod: btn.apiMethod || '',
           apiParams: btn.apiParams || '',
           pageConfig: btn.pageConfig || undefined,
-          // 添加内部使用的配置类型标记（不保存到数据库）
-          _configType: inferButtonConfigType(btn)
+          // 读取保存的配置类型，如果没有则推断
+          buttonConfigType: btn.buttonConfigType || inferButtonConfigType(btn)
         }))
       }
 
@@ -2892,7 +2892,8 @@ const handleSaveMenu = async () => {
             sqlText: btn.sqlText || '',
             apiUrl: btn.apiUrl || '',
             apiMethod: btn.apiMethod || '',
-            apiParams: btn.apiParams || ''
+            apiParams: btn.apiParams || '',
+            buttonConfigType: btn.buttonConfigType || undefined
           }
           // 确保 pageConfig 被正确复制，特别是 dataMapping 字段
           if (btn.pageConfig) {
@@ -2959,7 +2960,8 @@ const handleSaveMenu = async () => {
                 sqlText: btn.sqlText || '',
                 apiUrl: btn.apiUrl || '',
                 apiMethod: btn.apiMethod || '',
-                apiParams: btn.apiParams || ''
+                apiParams: btn.apiParams || '',
+                buttonConfigType: btn.buttonConfigType || undefined
               }
               // 确保 pageConfig 被正确复制，特别是 dataMapping 字段
               if (btn.pageConfig) {
@@ -3645,14 +3647,13 @@ const openDetailButtonConfigDialog = (tableIndex: number, buttonIndex: number) =
   console.log('打开从表按钮配置:', {
     tableIndex,
     buttonIndex,
+    buttonConfigType: currentButtonConfig.value.buttonConfigType,
     pageType: currentButtonConfig.value.pageType,
-    hasPageConfig: !!currentButtonConfig.value.pageConfig,
-    pageConfig: currentButtonConfig.value.pageConfig,
-    _configType: currentButtonConfig.value._configType
+    hasPageConfig: !!currentButtonConfig.value.pageConfig
   })
 
-  // 使用预计算的配置类型，如果没有则重新推断
-  const configType = currentButtonConfig.value._configType || inferButtonConfigType(button)
+  // 使用保存的 buttonConfigType，如果没有则推断
+  const configType = currentButtonConfig.value.buttonConfigType || inferButtonConfigType(button)
 
   if (configType === 'api') {
     buttonConfigType.value = 'api'
@@ -4676,14 +4677,13 @@ const openButtonConfigDialog = (button: any) => {
 
   // 打印调试信息
   console.log('打开按钮配置:', {
+    buttonConfigType: currentButtonConfig.value.buttonConfigType,
     pageType: currentButtonConfig.value.pageType,
-    hasPageConfig: !!currentButtonConfig.value.pageConfig,
-    pageConfig: currentButtonConfig.value.pageConfig,
-    _configType: currentButtonConfig.value._configType
+    hasPageConfig: !!currentButtonConfig.value.pageConfig
   })
 
-  // 使用预计算的配置类型，如果没有则重新推断
-  const configType = currentButtonConfig.value._configType || inferButtonConfigType(button)
+  // 使用保存的 buttonConfigType，如果没有则推断
+  const configType = currentButtonConfig.value.buttonConfigType || inferButtonConfigType(button)
 
   if (configType === 'api') {
     buttonConfigType.value = 'api'
@@ -4783,6 +4783,9 @@ const saveButtonConfig = async () => {
   const button = currentButtonConfig.value
 
   try {
+    // 保存配置类型
+    button.buttonConfigType = buttonConfigType.value
+
     if (buttonConfigType.value === 'sql') {
       // 保存SQL配置
       if (!editableButtonSql.value) {

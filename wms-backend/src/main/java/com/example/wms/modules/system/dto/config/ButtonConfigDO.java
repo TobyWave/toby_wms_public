@@ -78,6 +78,12 @@ public class ButtonConfigDO {
     private String apiParams;
 
     /**
+     * 配置类型：sql（SQL语句）、api（API接口）、page（页面配置）
+     * 用于明确标识按钮使用的配置方式，避免通过推断判断
+     */
+    private String buttonConfigType;
+
+    /**
      * 弹窗页面配置
      * 当 pageType 为 "configPage" 时使用
      * 与 pageType/pageValue 互斥
