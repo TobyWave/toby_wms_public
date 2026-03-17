@@ -144,13 +144,7 @@ const buildQueryParams = () => {
           params[mapping.targetField] = props.parentData[mapping.sourceField]
         }
       })
-      return params
     }
-  }
-
-  // 默认过滤字段（单个字段，向后兼容）
-  if (props.pageConfig.filterField && props.parentData) {
-    params[props.pageConfig.filterField] = props.parentData.id || props.parentData[props.pageConfig.filterField]
   }
 
   return params
@@ -166,6 +160,31 @@ const replaceSqlPlaceholders = (sql: string, params: Record<string, any>) => {
   return result
 }
 
+// 构建带WHERE条件的SQL
+const buildSqlWithWhere = (baseSql: string, params: Record<string, any>) => {
+  if (!baseSql || Object.keys(params).length === 0) {
+    return baseSql
+  }
+
+  const trimmedSql = baseSql.trim()
+  const upperSql = trimmedSql.toUpperCase()
+
+  // 检查SQL是否已包含WHERE子句
+  const hasWhere = /\bWHERE\b/i.test(trimmedSql)
+
+  // 构建WHERE条件
+  const conditions = Object.keys(params).map(key => `${key} = #{${key}}`)
+  const whereClause = conditions.join(' AND ')
+
+  if (hasWhere) {
+    // 已有WHERE，直接替换占位符
+    return replaceSqlPlaceholders(trimmedSql, params)
+  } else {
+    // 没有WHERE，添加WHERE子句
+    return `${trimmedSql} WHERE ${whereClause}`
+  }
+}
+
 // 加载数据
 const loadData = async () => {
   loading.value = true
@@ -173,8 +192,10 @@ const loadData = async () => {
     const params = buildQueryParams()
     let sql = props.pageConfig.sqlText || ''
 
-    // 如果有SQL，进行占位符替换
+    // 如果有数据映射参数，自动添加WHERE条件
     if (sql && Object.keys(params).length > 0) {
+      sql = buildSqlWithWhere(sql, params)
+      // 然后替换占位符为实际值
       sql = replaceSqlPlaceholders(sql, params)
     }
 

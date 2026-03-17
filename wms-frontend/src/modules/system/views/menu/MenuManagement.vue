@@ -1301,16 +1301,21 @@
 
               <!-- 数据源配置 -->
               <el-tab-pane label="数据源" name="datasource">
-                <el-form-item label="表名">
-                  <el-input v-model="currentButtonConfig.pageConfig.tableName" placeholder="请输入数据库表名" />
-                </el-form-item>
                 <el-form-item label="SQL">
                   <el-input
                     v-model="currentButtonConfig.pageConfig.sqlText"
                     type="textarea"
-                    :rows="4"
-                    placeholder="支持 #{field} 占位符，如: SELECT * FROM table WHERE field1 = #{field1} AND field2 = #{field2}"
+                    :rows="5"
+                    placeholder="输入SQL查询语句，如：SELECT * FROM technologyroute&#10;&#10;注意：不要写 WHERE 条件，系统会根据数据映射自动添加。&#10;例如：配置了 technologyprojectid 和 technologyid 映射后，&#10;系统会自动添加：WHERE technologyprojectid = #{technologyprojectid} AND technologyid = #{technologyid}"
                   />
+                </el-form-item>
+                <el-form-item>
+                  <el-button type="primary" size="small" @click="generateColumnsFromButtonPageSql">
+                    <el-icon><MagicStick /></el-icon> 根据SQL生成列配置
+                  </el-button>
+                  <el-text size="small" type="info" style="margin-left: 8px;">
+                    自动解析SQL字段并生成列配置
+                  </el-text>
                 </el-form-item>
 
                 <!-- 数据映射配置 -->
@@ -1319,7 +1324,7 @@
                     <el-icon><Plus /></el-icon> 添加映射
                   </el-button>
                   <el-text size="small" type="info" style="margin-left: 8px;">
-                    将父页面字段映射到子页面查询参数
+                    将父页面字段映射到WHERE条件参数
                   </el-text>
                 </el-form-item>
                 <el-table :data="dataMappingList" border max-height="200" style="margin-bottom: 8px;">
@@ -1328,7 +1333,7 @@
                       <el-input v-model="row.sourceField" placeholder="如: technologyprojectid" size="small" />
                     </template>
                   </el-table-column>
-                  <el-table-column label="子页面参数" width="180">
+                  <el-table-column label="WHERE条件参数" width="180">
                     <template #default="{ row }">
                       <el-input v-model="row.targetField" placeholder="如: technologyprojectid" size="small" />
                     </template>
@@ -1346,21 +1351,10 @@
                     </template>
                   </el-table-column>
                 </el-table>
-
-                <!-- 简单模式：单个过滤字段 -->
-                <el-collapse style="margin-top: 8px;">
-                  <el-collapse-item title="高级：简单过滤字段（已弃用，建议使用数据映射）" name="advanced">
-                    <el-form-item label="过滤字段">
-                      <el-input
-                        v-model="currentButtonConfig.pageConfig.filterField"
-                        placeholder="单个过滤字段名，如: parentId"
-                      />
-                      <el-text size="small" type="info">
-                        仅当需要使用单个默认字段时使用，复杂场景请使用上面的数据映射
-                      </el-text>
-                    </el-form-item>
-                  </el-collapse-item>
-                </el-collapse>
+                <el-text size="small" type="info">
+                  <el-icon><InfoFilled /></el-icon>
+                  WHERE 条件会自动添加到SQL末尾。例如配置了两个映射，会生成：WHERE field1 = #{field1} AND field2 = #{field2}
+                </el-text>
               </el-tab-pane>
 
               <!-- 列配置 -->
@@ -1612,7 +1606,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox, ElLoading, type FormInstance, type FormRules } from 'element-plus'
-import { Check, Switch, DocumentCopy, Setting, Clock, View, RefreshLeft, MoreFilled, Upload, Download } from '@element-plus/icons-vue'
+import { Check, Switch, DocumentCopy, Setting, Clock, View, RefreshLeft, MoreFilled, Upload, Download, MagicStick, InfoFilled, Plus, Delete } from '@element-plus/icons-vue'
 import {
   menuApi,
   type Menu,
@@ -4549,6 +4543,49 @@ const addButtonPageButton = () => {
 
 const removeButtonPageButton = (index: number) => {
   currentButtonConfig.value.pageConfig?.buttonList?.splice(index, 1)
+}
+
+// 根据SQL生成列配置
+const generateColumnsFromButtonPageSql = async () => {
+  const sqlText = currentButtonConfig.value?.pageConfig?.sqlText
+  if (!sqlText || !sqlText.trim()) {
+    ElMessage.warning('请先输入SQL语句')
+    return
+  }
+
+  try {
+    const columns = await menuApi.generateColumnsFromSql(sqlText)
+    if (columns && columns.length > 0) {
+      if (!currentButtonConfig.value.pageConfig) {
+        currentButtonConfig.value.pageConfig = {}
+      }
+      if (!currentButtonConfig.value.pageConfig.columnList) {
+        currentButtonConfig.value.pageConfig.columnList = []
+      }
+
+      // 合并新生成的列配置，避免覆盖已有配置
+      const existingFields = new Set(
+        currentButtonConfig.value.pageConfig.columnList.map(col => col.field)
+      )
+
+      columns.forEach((col: any) => {
+        if (!existingFields.has(col.field)) {
+          currentButtonConfig.value.pageConfig.columnList.push({
+            field: col.field,
+            label: col.label || col.field,
+            controlTypeCode: col.controlTypeCode || 'ControlType_TextBox',
+            width: col.width || '150'
+          })
+        }
+      })
+
+      ElMessage.success(`成功生成 ${columns.length} 个列配置`)
+    } else {
+      ElMessage.warning('未能从SQL中解析出列信息')
+    }
+  } catch (error: any) {
+    ElMessage.error(error.message || '生成列配置失败')
+  }
 }
 
 // ==================== 导入导出相关方法 ====================
