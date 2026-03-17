@@ -126,14 +126,30 @@ const rowButtons = computed(() => {
 const buildQueryParams = () => {
   const params: Record<string, any> = {}
 
-  // 数据映射
-  if (props.pageConfig.dataMapping && props.pageConfig.dataMapping.length > 0) {
-    props.pageConfig.dataMapping.forEach((mapping: any) => {
-      params[mapping.targetField] = props.parentData[mapping.sourceField]
-    })
+  // 数据映射（支持多字段映射）
+  if (props.pageConfig.dataMapping) {
+    let mappings: any[] = []
+    try {
+      // 尝试解析 JSON 字符串
+      mappings = typeof props.pageConfig.dataMapping === 'string'
+        ? JSON.parse(props.pageConfig.dataMapping)
+        : props.pageConfig.dataMapping
+    } catch {
+      mappings = []
+    }
+
+    if (Array.isArray(mappings) && mappings.length > 0) {
+      mappings.forEach((mapping: any) => {
+        if (mapping.sourceField && mapping.targetField) {
+          params[mapping.targetField] = props.parentData[mapping.sourceField]
+        }
+      })
+      return params
+    }
   }
-  // 默认过滤字段
-  else if (props.pageConfig.filterField && props.parentData) {
+
+  // 默认过滤字段（单个字段，向后兼容）
+  if (props.pageConfig.filterField && props.parentData) {
     params[props.pageConfig.filterField] = props.parentData.id || props.parentData[props.pageConfig.filterField]
   }
 

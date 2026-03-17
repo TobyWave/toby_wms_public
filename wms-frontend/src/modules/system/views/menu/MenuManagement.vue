@@ -1309,23 +1309,58 @@
                     v-model="currentButtonConfig.pageConfig.sqlText"
                     type="textarea"
                     :rows="4"
-                    placeholder="支持 #{field} 占位符，如: SELECT * FROM sub_table WHERE parent_id = #{id}"
+                    placeholder="支持 #{field} 占位符，如: SELECT * FROM table WHERE field1 = #{field1} AND field2 = #{field2}"
                   />
                 </el-form-item>
-                <el-form-item label="过滤字段">
-                  <el-input
-                    v-model="currentButtonConfig.pageConfig.filterField"
-                    placeholder="接收父页面数据的字段名"
-                  />
+
+                <!-- 数据映射配置 -->
+                <el-form-item label="数据映射">
+                  <el-button type="primary" size="small" @click="addDataMapping">
+                    <el-icon><Plus /></el-icon> 添加映射
+                  </el-button>
+                  <el-text size="small" type="info" style="margin-left: 8px;">
+                    将父页面字段映射到子页面查询参数
+                  </el-text>
                 </el-form-item>
-                <el-form-item label="数据映射 (JSON)">
-                  <el-input
-                    v-model="currentButtonConfig.pageConfig.dataMapping"
-                    type="textarea"
-                    :rows="2"
-                    placeholder='[{"sourceField":"id","targetField":"parentId"}]'
-                  />
-                </el-form-item>
+                <el-table :data="dataMappingList" border max-height="200" style="margin-bottom: 8px;">
+                  <el-table-column label="父页面字段" width="180">
+                    <template #default="{ row }">
+                      <el-input v-model="row.sourceField" placeholder="如: technologyprojectid" size="small" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="子页面参数" width="180">
+                    <template #default="{ row }">
+                      <el-input v-model="row.targetField" placeholder="如: technologyprojectid" size="small" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="说明" min-width="150">
+                    <template #default="{ row }">
+                      <el-input v-model="row.description" placeholder="可选说明" size="small" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="操作" width="60" fixed="right">
+                    <template #default="{ $index }">
+                      <el-button type="danger" link size="small" @click="removeDataMapping($index)">
+                        <el-icon><Delete /></el-icon>
+                      </el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+
+                <!-- 简单模式：单个过滤字段 -->
+                <el-collapse style="margin-top: 8px;">
+                  <el-collapse-item title="高级：简单过滤字段（已弃用，建议使用数据映射）" name="advanced">
+                    <el-form-item label="过滤字段">
+                      <el-input
+                        v-model="currentButtonConfig.pageConfig.filterField"
+                        placeholder="单个过滤字段名，如: parentId"
+                      />
+                      <el-text size="small" type="info">
+                        仅当需要使用单个默认字段时使用，复杂场景请使用上面的数据映射
+                      </el-text>
+                    </el-form-item>
+                  </el-collapse-item>
+                </el-collapse>
               </el-tab-pane>
 
               <!-- 列配置 -->
@@ -1701,6 +1736,44 @@ const currentDetailTableIndex = ref<number>(-1) // 当前操作的从表索引�
 
 // 弹窗页面配置相关
 const buttonPageConfigTab = ref('basic')
+
+// 数据映射列表（用于可视化编辑）
+const dataMappingList = computed({
+  get: () => {
+    if (!currentButtonConfig.value?.pageConfig?.dataMapping) {
+      return []
+    }
+    try {
+      const parsed = JSON.parse(currentButtonConfig.value.pageConfig.dataMapping)
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  },
+  set: (value) => {
+    if (currentButtonConfig.value?.pageConfig) {
+      currentButtonConfig.value.pageConfig.dataMapping = JSON.stringify(value)
+    }
+  }
+})
+
+// 添加数据映射
+const addDataMapping = () => {
+  const list = dataMappingList.value
+  list.push({
+    sourceField: '',
+    targetField: '',
+    description: ''
+  })
+  dataMappingList.value = list
+}
+
+// 移除数据映射
+const removeDataMapping = (index: number) => {
+  const list = dataMappingList.value
+  list.splice(index, 1)
+  dataMappingList.value = list
+}
 
 // 多语言配置对话框
 const showI18nDialog = ref(false)
@@ -4406,6 +4479,12 @@ const saveButtonConfig = async () => {
           columnList: [],
           buttonList: []
         }
+      }
+      // 同步 dataMapping（确保 dataMappingList 的值被正确保存）
+      if (dataMappingList.value && dataMappingList.value.length > 0) {
+        button.pageConfig.dataMapping = JSON.stringify(dataMappingList.value)
+      } else {
+        button.pageConfig.dataMapping = ''
       }
       ElMessage.success('页面配置已保存')
     }
