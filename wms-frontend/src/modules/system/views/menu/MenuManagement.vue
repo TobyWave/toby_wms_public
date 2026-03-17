@@ -4686,10 +4686,15 @@ const saveButtonConfig = async () => {
       // 页面配置
       // 页面配置时，清空SQL和API相关参数
       button.sqlText = ''
-      button.pageConfig = undefined
       button.apiUrl = ''
       button.apiMethod = ''
       button.apiParams = ''
+
+      // 如果是弹窗配置页面，保留 pageConfig
+      // 如果是旧的组件/URL页面配置，清空 pageConfig
+      if (button.pageType !== 'configPage') {
+        button.pageConfig = undefined
+      }
 
       // 如果是弹窗页面的按钮，更新原按钮
       if (currentDetailTableIndex.value === -2) {
