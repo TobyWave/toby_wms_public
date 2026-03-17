@@ -2919,16 +2919,23 @@ const handleSaveMenu = async () => {
             if (btn.pageConfig.dataMapping && btn.pageConfig.dataMapping.trim()) {
               try {
                 const mappings = JSON.parse(btn.pageConfig.dataMapping)
+                console.log(`主表按钮 ${btn.buttonCode} 的 dataMapping 解析前:`, btn.pageConfig.dataMapping)
+                console.log(`主表按钮 ${btn.buttonCode} 的 dataMapping 解析后:`, mappings)
+
                 // 过滤掉 sourceField 和 targetField 都为空的映射
                 const validMappings = mappings.filter((m: any) =>
                   (m.sourceField && m.sourceField.trim()) ||
                   (m.targetField && m.targetField.trim())
                 )
+
+                console.log(`主表按钮 ${btn.buttonCode} 的 dataMapping 过滤后:`, validMappings)
+
                 if (validMappings.length > 0) {
                   button.pageConfig.dataMapping = JSON.stringify(validMappings)
-                  console.log(`主表按钮 ${btn.buttonCode} 的 dataMapping 过滤后:`, button.pageConfig.dataMapping)
+                  console.log(`主表按钮 ${btn.buttonCode} 的 dataMapping 最终保存:`, button.pageConfig.dataMapping)
                 } else {
                   button.pageConfig.dataMapping = undefined
+                  console.log(`主表按钮 ${btn.buttonCode} 的 dataMapping 被完全过滤，设置为 undefined`)
                 }
               } catch (e) {
                 console.error('解析 dataMapping 失败:', e, btn.pageConfig.dataMapping)
@@ -2979,16 +2986,23 @@ const handleSaveMenu = async () => {
                 if (btn.pageConfig.dataMapping && btn.pageConfig.dataMapping.trim()) {
                   try {
                     const mappings = JSON.parse(btn.pageConfig.dataMapping)
+                    console.log(`从表按钮 ${btn.buttonCode} 的 dataMapping 解析前:`, btn.pageConfig.dataMapping)
+                    console.log(`从表按钮 ${btn.buttonCode} 的 dataMapping 解析后:`, mappings)
+
                     // 过滤掉 sourceField 和 targetField 都为空的映射
                     const validMappings = mappings.filter((m: any) =>
                       (m.sourceField && m.sourceField.trim()) ||
                       (m.targetField && m.targetField.trim())
                     )
+
+                    console.log(`从表按钮 ${btn.buttonCode} 的 dataMapping 过滤后:`, validMappings)
+
                     if (validMappings.length > 0) {
                       button.pageConfig.dataMapping = JSON.stringify(validMappings)
-                      console.log(`按钮 ${btn.buttonCode} 的 dataMapping 过滤后:`, button.pageConfig.dataMapping)
+                      console.log(`从表按钮 ${btn.buttonCode} 的 dataMapping 最终保存:`, button.pageConfig.dataMapping)
                     } else {
                       button.pageConfig.dataMapping = undefined
+                      console.log(`从表按钮 ${btn.buttonCode} 的 dataMapping 被完全过滤，设置为 undefined`)
                     }
                   } catch (e) {
                     console.error('解析 dataMapping 失败:', e, btn.pageConfig.dataMapping)
