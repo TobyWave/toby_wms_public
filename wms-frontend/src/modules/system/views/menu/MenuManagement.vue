@@ -3509,13 +3509,25 @@ const openDetailButtonConfigDialog = (tableIndex: number, buttonIndex: number) =
   currentButtonConfig.value = button
   currentDetailTableIndex.value = tableIndex
 
-  // 判断当前按钮配置类型
-  if (button.apiUrl) {
+  // 判断当前按钮配置类型，优先级：API > SQL > 页面
+  if (button.apiUrl && button.apiUrl.trim()) {
     buttonConfigType.value = 'api'
     editableButtonSql.value = ''
+  } else if (button.sqlText && button.sqlText.trim()) {
+    // 按钮本身有SQL配置
+    buttonConfigType.value = 'sql'
+    editableButtonSql.value = button.sqlText
+  } else if (button.pageConfig?.sqlText && button.pageConfig.sqlText.trim()) {
+    // 弹窗配置页面中有SQL配置
+    buttonConfigType.value = 'sql'
+    editableButtonSql.value = button.pageConfig.sqlText
+  } else if (button.pageType && button.pageType.trim()) {
+    // 已配置页面（组件、URL或configPage）
+    buttonConfigType.value = 'page'
+    editableButtonSql.value = button.pageConfig?.sqlText || ''
   } else {
     buttonConfigType.value = 'sql'
-    // 如果没有SQL，自动生成
+    // 如果没有SQL，自动生成或使用旧的url字段
     const existingSql = button.sqlText || (button.url && !button.url.includes('字段1') ? button.url : '')
     editableButtonSql.value = existingSql || generateDetailButtonSql(tableIndex, button)
   }
@@ -4540,7 +4552,7 @@ const openButtonConfigDialog = (button: any) => {
     }
   }
 
-  // 检查按钮已配置的内容类型
+  // 检查按钮已配置的内容类型，优先级：API > SQL > 页面
   if (button.apiUrl && button.apiUrl.trim()) {
     // 已配置API
     buttonConfigType.value = 'api'
@@ -4548,15 +4560,29 @@ const openButtonConfigDialog = (button: any) => {
     editableButtonApiMethod.value = button.apiMethod || 'POST'
     editableButtonApiParams.value = button.apiParams || ''
     editableButtonSql.value = ''
+  } else if (button.sqlText && button.sqlText.trim()) {
+    // 按钮本身有SQL配置
+    buttonConfigType.value = 'sql'
+    editableButtonSql.value = button.sqlText
+    editableButtonApiUrl.value = ''
+    editableButtonApiMethod.value = 'POST'
+    editableButtonApiParams.value = ''
+  } else if (button.pageConfig?.sqlText && button.pageConfig.sqlText.trim()) {
+    // 弹窗配置页面中有SQL配置
+    buttonConfigType.value = 'sql'
+    editableButtonSql.value = button.pageConfig.sqlText
+    editableButtonApiUrl.value = ''
+    editableButtonApiMethod.value = 'POST'
+    editableButtonApiParams.value = ''
   } else if (button.pageType && button.pageType.trim()) {
     // 已配置页面（组件、URL或configPage）
     buttonConfigType.value = 'page'
-    editableButtonSql.value = ''
+    editableButtonSql.value = button.pageConfig?.sqlText || ''
     editableButtonApiUrl.value = ''
     editableButtonApiMethod.value = 'POST'
     editableButtonApiParams.value = ''
   } else {
-    // 配置SQL（默认或已有SQL）
+    // 配置SQL（默认或兼容旧的url字段）
     buttonConfigType.value = 'sql'
     const existingSql = button.sqlText || (button.url && !button.url.includes('字段1') ? button.url : '')
     editableButtonSql.value = existingSql || generateButtonSql(button)
@@ -4649,10 +4675,16 @@ const saveButtonConfig = async () => {
         return
       }
       button.sqlText = editableButtonSql.value
-      // SQL配置时，清空页面和API相关参数
-      button.pageType = ''
-      button.pageValue = ''
-      button.pageConfig = undefined
+      // 如果是弹窗配置页面，同步SQL到pageConfig
+      if (button.pageType === 'configPage' && button.pageConfig) {
+        button.pageConfig.sqlText = editableButtonSql.value
+      }
+      // SQL配置时，清空页面和API相关参数（除非是configPage）
+      if (button.pageType !== 'configPage') {
+        button.pageType = ''
+        button.pageValue = ''
+        button.pageConfig = undefined
+      }
       button.apiUrl = ''
       button.apiMethod = ''
       button.apiParams = ''
