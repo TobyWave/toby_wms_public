@@ -1903,63 +1903,48 @@ const handleButtonConfigClose = () => {
 // 弹窗页面配置相关
 const buttonPageConfigTab = ref('basic')
 
-// 数据映射列表（用于可视化编辑）
-const dataMappingList = computed({
-  get: () => {
-    if (!currentButtonConfig.value?.pageConfig?.dataMapping) {
-      return []
-    }
-    try {
-      const parsed = JSON.parse(currentButtonConfig.value.pageConfig.dataMapping)
-      return Array.isArray(parsed) ? parsed : []
-    } catch {
-      return []
-    }
-  },
-  set: (value) => {
-    if (currentButtonConfig.value?.pageConfig) {
-      // 过滤掉无效的映射（sourceField 和 targetField 都为空的）
-      const validMappings = value.filter(mapping =>
-        mapping.sourceField?.trim() || mapping.targetField?.trim()
-      )
-      currentButtonConfig.value.pageConfig.dataMapping = validMappings.length > 0
-        ? JSON.stringify(validMappings)
-        : ''
-    }
+// 数据映射列表（使用 ref 存储当前编辑的值，避免计算属性的响应式问题）
+const dataMappingList = ref<any[]>([])
+
+// 监听 currentButtonConfig 变化，同步 dataMappingList
+watch(() => currentButtonConfig.value?.pageConfig?.dataMapping, (newDataMapping) => {
+  if (!newDataMapping) {
+    dataMappingList.value = []
+    return
   }
-})
+  try {
+    const parsed = JSON.parse(newDataMapping)
+    dataMappingList.value = Array.isArray(parsed) ? parsed : []
+  } catch {
+    dataMappingList.value = []
+  }
+}, { immediate: true })
+
+// 监听 dataMappingList 变化，同步到 pageConfig.dataMapping（过滤无效映射）
+watch(dataMappingList, (newList) => {
+  if (currentButtonConfig.value?.pageConfig) {
+    // 过滤掉无效的映射（sourceField 和 targetField 都为空的）
+    const validMappings = newList.filter(mapping =>
+      mapping.sourceField?.trim() || mapping.targetField?.trim()
+    )
+    currentButtonConfig.value.pageConfig.dataMapping = validMappings.length > 0
+      ? JSON.stringify(validMappings)
+      : ''
+  }
+}, { deep: true })
 
 // 添加数据映射
 const addDataMapping = () => {
-  if (!currentButtonConfig.value?.pageConfig) {
-    currentButtonConfig.value.pageConfig = {}
-  }
-  if (!currentButtonConfig.value.pageConfig.dataMapping) {
-    currentButtonConfig.value.pageConfig.dataMapping = '[]'
-  }
-
-  // 获取当前列表
-  const list = dataMappingList.value
-  // 添加新映射
-  list.push({
+  dataMappingList.value.push({
     sourceField: '',
     targetField: '',
     description: ''
   })
-  // 直接设置 pageConfig.dataMapping，绕过计算属性的过滤逻辑
-  currentButtonConfig.value.pageConfig.dataMapping = JSON.stringify(list)
 }
 
 // 移除数据映射
 const removeDataMapping = (index: number) => {
-  const list = dataMappingList.value
-  list.splice(index, 1)
-  // 直接设置 pageConfig.dataMapping，绕过计算属性的过滤逻辑
-  if (currentButtonConfig.value?.pageConfig) {
-    currentButtonConfig.value.pageConfig.dataMapping = list.length > 0
-      ? JSON.stringify(list)
-      : ''
-  }
+  dataMappingList.value.splice(index, 1)
 }
 
 // 多语言配置对话框
