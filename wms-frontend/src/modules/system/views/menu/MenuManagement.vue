@@ -2482,7 +2482,8 @@ const parseColumnConfig = (configJson: string | undefined) => {
       sqlText: btn.sqlText || '',
       apiUrl: btn.apiUrl || '',
       apiMethod: btn.apiMethod || '',
-      apiParams: btn.apiParams || ''
+      apiParams: btn.apiParams || '',
+      pageConfig: btn.pageConfig || undefined
     }))
 
     // 解析从表配置
@@ -2513,10 +2514,7 @@ const parseColumnConfig = (configJson: string | undefined) => {
           defaultExpandAll: true
         },
         // 关联字段（用于树表关联页面的第二个从表或主从表页面）
-        linkField: table.linkField || '',
-        // 主从表关联字段
-        masterKey: table.masterKey || '',
-        foreignKey: table.foreignKey || ''
+        linkField: table.linkField || ''
       }
 
       // 解析从表列配置
@@ -2541,7 +2539,8 @@ const parseColumnConfig = (configJson: string | undefined) => {
           sqlText: btn.sqlText || '',
           apiUrl: btn.apiUrl || '',
           apiMethod: btn.apiMethod || '',
-          apiParams: btn.apiParams || ''
+          apiParams: btn.apiParams || '',
+          pageConfig: btn.pageConfig || undefined
         }))
       }
 
