@@ -270,7 +270,9 @@ const loadData = async () => {
   try {
     console.log('[ButtonPageContent] 开始加载数据:', {
       pageConfig: props.pageConfig,
-      parentData: props.parentData
+      parentData: props.parentData,
+      i18nConfig: props.i18nConfig,
+      buttonCode: props.buttonCode
     })
 
     const params = buildQueryParams()
@@ -295,7 +297,13 @@ const loadData = async () => {
       pageSize: pageSize.value,
       params: params, // 使用数据映射构建的参数
       sortField: props.pageConfig.sortField,
-      sortOrder: (props.pageConfig.sortOrder || 'asc').toUpperCase() as any
+      sortOrder: (props.pageConfig.sortOrder || 'asc').toUpperCase() as any,
+      locale: localeStore.locale, // 传递当前语言
+      i18nConfig: props.i18nConfig && props.buttonCode ? {
+        buttons: {
+          [props.buttonCode]: props.i18nConfig.buttons?.[props.buttonCode]
+        }
+      } : undefined // 传递弹窗按钮的 i18n 配置
     })
 
     console.log('[ButtonPageContent] 查询结果:', response)

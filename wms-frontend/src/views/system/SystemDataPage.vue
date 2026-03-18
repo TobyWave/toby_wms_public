@@ -1046,14 +1046,15 @@
     <!-- 弹窗配置页面 - Dialog 类型 -->
     <el-dialog
       v-if="buttonPageConfig?.dialogType === 'dialog' || !buttonPageConfig?.dialogType"
-      v-model="showButtonPageDialog"
+      :model-value="showButtonPageDialog"
+      @update:model-value="(val: boolean) => showButtonPageDialog = val"
       :title="buttonPageDialogTitle"
       :width="buttonPageConfig?.pageWidth || '50%'"
       :close-on-click-modal="false"
       destroy-on-close
     >
       <ButtonPageContent
-        v-if="showButtonPageDialog && buttonPageConfig"
+        v-if="buttonPageConfig"
         :page-config="buttonPageConfig"
         :parent-data="buttonPageParentData"
         :i18n-config="menuI18nConfig"
@@ -1065,7 +1066,8 @@
     <!-- 弹窗配置页面 - Drawer 类型 -->
     <el-drawer
       v-else
-      v-model="showButtonPageDialog"
+      :model-value="showButtonPageDialog"
+      @update:model-value="(val: boolean) => showButtonPageDialog = val"
       :title="buttonPageDialogTitle"
       :size="buttonPageConfig?.pageWidth || '50%'"
       :direction="buttonPageConfig?.drawerDirection || 'rtl'"
@@ -1073,7 +1075,7 @@
       destroy-on-close
     >
       <ButtonPageContent
-        v-if="showButtonPageDialog && buttonPageConfig"
+        v-if="buttonPageConfig"
         :page-config="buttonPageConfig"
         :parent-data="buttonPageParentData"
         :i18n-config="menuI18nConfig"

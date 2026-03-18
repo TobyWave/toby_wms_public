@@ -643,9 +643,21 @@ public class MenuService {
      * @return 查询结果
      */
     public IPage<Map<String, Object>> queryDynamicData(DynamicQueryRequest request) {
-        SysMenu menu = menuMapper.selectById(request.getMenuId());
-        if (menu == null) {
-            throw new BusinessException("菜单不存在");
+        SysMenu menu = null;
+
+        // 如果传入了自定义SQL，只需要menuId用于权限验证，不一定需要对应菜单存在
+        // 使用父页面的menuId来执行查询
+        boolean hasCustomSql = StringUtils.hasText(request.getSql());
+
+        if (!hasCustomSql) {
+            // 没有自定义SQL时，必须验证菜单存在
+            menu = menuMapper.selectById(request.getMenuId());
+            if (menu == null) {
+                throw new BusinessException("菜单不存在");
+            }
+        } else {
+            // 有自定义SQL时，尝试获取菜单（用于排序配置等），不存在也不报错
+            menu = menuMapper.selectById(request.getMenuId());
         }
 
         // 检查是否是增删改操作
@@ -655,7 +667,7 @@ public class MenuService {
 
         // 如果是自定义SQL操作（增删改）
         if (StringUtils.hasText(action) && StringUtils.hasText(customSql)) {
-            return executeCustomSql(menu.getId(), customSql, params, action);
+            return executeCustomSql(menu != null ? menu.getId() : null, customSql, params, action);
         }
 
         // 构建SQL：优先级：从表查询 > 自定义SQL > 菜单配置SQL

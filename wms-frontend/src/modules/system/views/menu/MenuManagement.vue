@@ -2490,8 +2490,8 @@ const parseColumnConfig = (configJson: string | undefined) => {
       apiMethod: btn.apiMethod || '',
       apiParams: btn.apiParams || '',
       pageConfig: btn.pageConfig || undefined,
-      // 读取保存的配置类型，如果没有则推断
-      buttonConfigType: btn.buttonConfigType || inferButtonConfigType(btn)
+      // 读取保存的配置类型，如果没有则默认为sql
+      buttonConfigType: btn.buttonConfigType || 'sql'
     }))
 
     // 解析从表配置
@@ -2550,7 +2550,7 @@ const parseColumnConfig = (configJson: string | undefined) => {
           apiParams: btn.apiParams || '',
           pageConfig: btn.pageConfig || undefined,
           // 读取保存的配置类型，如果没有则推断
-          buttonConfigType: btn.buttonConfigType || inferButtonConfigType(btn)
+          buttonConfigType: btn.buttonConfigType || 'sql'
         }))
       }
 
@@ -2561,18 +2561,6 @@ const parseColumnConfig = (configJson: string | undefined) => {
     buttonList.value = []
     detailTables.value = []
   }
-}
-
-// 推断按钮配置类型（内部使用，不保存到数据库）
-const inferButtonConfigType = (btn: any): 'api' | 'page' | 'sql' => {
-  if (btn.apiUrl && btn.apiUrl.trim()) {
-    return 'api'
-  } else if (btn.pageType && btn.pageType.trim()) {
-    return 'page'
-  } else if (btn.sqlText && btn.sqlText.trim()) {
-    return 'sql'
-  }
-  return 'sql' // 默认
 }
 
 // 下拉菜单操作处理
@@ -3652,8 +3640,8 @@ const openDetailButtonConfigDialog = (tableIndex: number, buttonIndex: number) =
     hasPageConfig: !!currentButtonConfig.value.pageConfig
   })
 
-  // 使用保存的 buttonConfigType，如果没有则推断
-  const configType = currentButtonConfig.value.buttonConfigType || inferButtonConfigType(button)
+  // 使用保存的 buttonConfigType，如果没有则默认为sql
+  const configType = currentButtonConfig.value.buttonConfigType || 'sql'
 
   if (configType === 'api') {
     buttonConfigType.value = 'api'
@@ -4682,8 +4670,8 @@ const openButtonConfigDialog = (button: any) => {
     hasPageConfig: !!currentButtonConfig.value.pageConfig
   })
 
-  // 使用保存的 buttonConfigType，如果没有则推断
-  const configType = currentButtonConfig.value.buttonConfigType || inferButtonConfigType(button)
+  // 使用保存的 buttonConfigType，如果没有则默认为sql
+  const configType = currentButtonConfig.value.buttonConfigType || 'sql'
 
   if (configType === 'api') {
     buttonConfigType.value = 'api'
@@ -5094,15 +5082,96 @@ const moveDownButtonPageButton = (index: number) => {
 }
 
 // 打开弹窗页面数据源配置对话框
-const openButtonPageDataSourceDialog = (columnIndex: number) => {
-  ElMessage.info('数据源配置功能开发中')
-  // TODO: 实现数据源配置对话框
+const openButtonPageDataSourceDialog = async (columnIndex: number) => {
+  if (!currentButtonConfig.value.pageConfig?.columnList) {
+    ElMessage.warning('未找到列配置')
+    return
+  }
+
+  const column = currentButtonConfig.value.pageConfig.columnList[columnIndex]
+  if (!column) {
+    ElMessage.warning('未找到对应的列')
+    return
+  }
+
+  currentColumn.value = column
+  currentColumnField.value = column.field || '未命名字段'
+
+  // 加载数据字典列表
+  try {
+    const { dictApi } = await import('@/modules/system/api/dict')
+    const data = await dictApi.getAllDictTypes() as any
+    dictTypes.value = data
+  } catch (error) {
+    ElMessage.error('加载数据字典失败')
+  }
+
+  // 解析已有的数据源配置
+  const dataSource = column.dataSource || ''
+  if (dataSource.startsWith('DIC:')) {
+    // 数据字典类型
+    const dictId = parseInt(dataSource.substring(4))
+    dataSourceForm.type = 'dict'
+    dataSourceForm.dictTypeId = String(dictId)
+    dataSourceForm.sql = ''
+
+    // 加载字典项
+    if (dictId) {
+      loadDictItems(String(dictId))
+    }
+  } else if (dataSource.startsWith('SQL:')) {
+    // SQL类型
+    dataSourceForm.type = 'sql'
+    dataSourceForm.sql = dataSource.substring(4)
+    dataSourceForm.dictTypeId = null
+  } else {
+    // 默认数据字典类型
+    dataSourceForm.type = 'dict'
+    dataSourceForm.dictTypeId = null
+    dataSourceForm.sql = ''
+  }
+
+  dataSourceDialogVisible.value = true
 }
 
 // 打开弹窗页面验证规则配置对话框
 const openButtonPageValidationDialog = (columnIndex: number) => {
-  ElMessage.info('验证规则配置功能开发中')
-  // TODO: 实现验证规则配置对话框
+  if (!currentButtonConfig.value.pageConfig?.columnList) {
+    ElMessage.warning('未找到列配置')
+    return
+  }
+
+  const column = currentButtonConfig.value.pageConfig.columnList[columnIndex]
+  if (!column) {
+    ElMessage.warning('未找到对应的列')
+    return
+  }
+
+  currentColumn.value = column
+  currentColumnField.value = column.field || '未命名字段'
+
+  // 从当前列的 validationRules 中读取已有配置
+  const rules = column.validationRules || {}
+
+  // 重置表单
+  Object.assign(validationForm, {
+    required: rules.required || false,
+    requiredMessage: rules.requiredMessage || '',
+    maxLength: rules.maxLength !== undefined ? rules.maxLength : null,
+    maxLengthMessage: rules.maxLengthMessage || '',
+    minLength: rules.minLength !== undefined ? rules.minLength : null,
+    minLengthMessage: rules.minLengthMessage || '',
+    exactLength: rules.exactLength !== undefined ? rules.exactLength : null,
+    exactLengthMessage: rules.exactLengthMessage || '',
+    maxValue: rules.maxValue !== undefined ? rules.maxValue : null,
+    maxValueMessage: rules.maxValueMessage || '',
+    minValue: rules.minValue !== undefined ? rules.minValue : null,
+    minValueMessage: rules.minValueMessage || '',
+    pattern: rules.pattern || '',
+    patternMessage: rules.patternMessage || ''
+  })
+
+  validationDialogVisible.value = true
 }
 
 // 打开弹窗页面表格设置对话框

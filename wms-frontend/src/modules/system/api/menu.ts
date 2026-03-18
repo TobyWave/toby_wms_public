@@ -417,6 +417,10 @@ export interface DynamicQueryParams {
   masterKeyValue?: string
   sortField?: string
   sortOrder?: 'ASC' | 'DESC'
+  /** 语言代码（用于多语言） */
+  locale?: string
+  /** 多语言配置 JSON（用于列名、按钮名等翻译） */
+  i18nConfig?: Record<string, any>
 }
 
 /**
