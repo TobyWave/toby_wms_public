@@ -674,3 +674,35 @@ export const MENU_POSITION_MAP = {
   MenuPosition_Top: '顶部菜单',
   MenuPosition_Sidebar: '侧边栏菜单'
 }
+
+// ==================== 弹窗多语言配置类型 ====================
+
+/**
+ * 弹窗多语言配置
+ * 用于配置按钮弹窗内的页面标题、列标签、按钮标签等的多语言翻译
+ */
+export interface I18nDialogConfig {
+  /** 弹窗页面标题翻译 */
+  pageTitle?: Record<string, string>
+  /** 列字段标签翻译，key 为字段名 (field) */
+  columns?: Record<string, {
+    label?: Record<string, string>
+  }>
+  /** 弹窗内按钮标签翻译，key 为按钮编码 (buttonCode) */
+  buttons?: Record<string, {
+    label?: Record<string, string>
+  }>
+  /** 筛选条件标签翻译（可选），key 为筛选字段名 */
+  filters?: Record<string, {
+    label?: Record<string, string>
+  }>
+}
+
+/**
+ * 扩展 ButtonConfig 接口，添加 buttonConfigType 字段
+ */
+export interface ButtonConfigWithDialogType extends ButtonConfig {
+  /** 按钮配置类型: 'sql' | 'api' | 'page' */
+  buttonConfigType?: 'sql' | 'api' | 'page'
+}
+
