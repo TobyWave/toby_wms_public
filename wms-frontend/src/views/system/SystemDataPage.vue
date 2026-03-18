@@ -1056,6 +1056,8 @@
         v-if="showButtonPageDialog && buttonPageConfig"
         :page-config="buttonPageConfig"
         :parent-data="buttonPageParentData"
+        :i18n-config="menuI18nConfig"
+        :button-code="clickedButton?.buttonCode"
         @close="handleButtonPageDialogClose"
       />
     </el-dialog>
@@ -1074,6 +1076,8 @@
         v-if="showButtonPageDialog && buttonPageConfig"
         :page-config="buttonPageConfig"
         :parent-data="buttonPageParentData"
+        :i18n-config="menuI18nConfig"
+        :button-code="clickedButton?.buttonCode"
         @close="handleButtonPageDialogClose"
       />
     </el-drawer>
@@ -1216,6 +1220,7 @@ const route = useRoute()
 const userStore = useUserStore()
 const localeStore = useLocaleStore()
 const { t } = useI18n()
+const { getI18nText } = localeStore
 
 // 状态
 const loading = ref(false)
@@ -1311,6 +1316,21 @@ const showButtonPageDialog = ref(false)
 const buttonPageConfig = ref<any>(null)
 const buttonPageParentData = ref<any>(null)
 const buttonPageDialogTitle = ref('')
+const clickedButton = ref<any>(null) // 当前点击的按钮
+
+// 当前菜单的多语言配置
+const menuI18nConfig = computed(() => {
+  const currentMenuId = getMenuId()
+  // i18nJson 存储在 menusList 中对应的菜单项里
+  const menuItem = userStore.menusList?.find((m: any) => m.id === currentMenuId)
+  if (!menuItem?.i18nJson) return {}
+  try {
+    return JSON.parse(menuItem.i18nJson)
+  } catch (e) {
+    console.error('[SystemDataPage] 解析 i18nJson 失败:', e)
+    return {}
+  }
+})
 
 // 右键菜单状态
 const contextMenuVisible = ref(false)
@@ -2763,9 +2783,20 @@ const openButtonPageDialog = async (btn: any, row: any) => {
     return
   }
 
+  clickedButton.value = btn
   buttonPageConfig.value = btn.pageConfig
   buttonPageParentData.value = row || {}
-  buttonPageDialogTitle.value = btn.pageConfig.pageTitle || '详情'
+
+  // 尝试从 i18n 配置获取翻译标题
+  if (menuI18nConfig.value) {
+    const buttonI18n = menuI18nConfig.value.buttons?.[btn.buttonCode]
+    const pageTitleI18n = buttonI18n?.dialogConfig?.pageTitle
+    const translatedTitle = getI18nText(pageTitleI18n)
+    buttonPageDialogTitle.value = translatedTitle || btn.pageConfig.pageTitle || '详情'
+  } else {
+    buttonPageDialogTitle.value = btn.pageConfig.pageTitle || '详情'
+  }
+
   showButtonPageDialog.value = true
 }
 
@@ -3470,28 +3501,38 @@ const getDetailTableData = (detailTable: any) => {
 
 // 获取从表按钮栏按钮
 const getDetailTableButtonBarButtons = (detailTable: any) => {
+  console.log('[getDetailTableButtonBarButtons] 从表所有按钮:', detailTable.buttonList)
   if (!detailTable.buttonList) return []
   const buttons = detailTable.buttonList.filter((btn: any) =>
     btn.menuPositionCode === 'MenuPosition_ButtonBar' || btn.menuPositionCode === 'ButtonBar'
   )
+  console.log('[getDetailTableButtonBarButtons] 过滤后的按钮栏按钮:', buttons)
   // 根据用户权限过滤按钮
-  return buttons.filter((btn: any) => {
+  const filtered = buttons.filter((btn: any) => {
     if (!btn.id) return true // 如果没有按钮ID，默认显示（向后兼容）
-    return userStore.hasButtonPermission(btn.id)
+    const hasPermission = userStore.hasButtonPermission(btn.id)
+    console.log('[getDetailTableButtonBarButtons] 按钮权限检查:', btn.buttonName, btn.id, hasPermission)
+    return hasPermission
   })
+  console.log('[getDetailTableButtonBarButtons] 权限过滤后:', filtered)
+  return filtered
 }
 
 // 获取从表行按钮
 const getDetailTableRowButtons = (detailTable: any) => {
+  console.log('[getDetailTableRowButtons] 从表所有按钮:', detailTable.buttonList)
   if (!detailTable.buttonList) return []
   const buttons = detailTable.buttonList.filter((btn: any) =>
     btn.menuPositionCode === 'MenuPosition_Row' || btn.menuPositionCode === 'Row'
   )
+  console.log('[getDetailTableRowButtons] 过滤后的行按钮:', buttons)
   // 根据用户权限过滤按钮
-  return buttons.filter((btn: any) => {
+  const filtered = buttons.filter((btn: any) => {
     if (!btn.id) return true // 如果没有按钮ID，默认显示（向后兼容）
     return userStore.hasButtonPermission(btn.id)
   })
+  console.log('[getDetailTableRowButtons] 权限过滤后:', filtered)
+  return filtered
 }
 
 // 获取从表右键菜单按钮
@@ -3797,6 +3838,14 @@ const detailFormRules = computed(() => {
 
 // 从表按钮栏按钮点击
 const handleDetailTableButtonClick = async (detailTable: any, btn: any, dtIndex: number) => {
+  console.log('[从表按钮栏] 点击按钮:', {
+    buttonName: btn.buttonName,
+    buttonCode: btn.buttonCode,
+    typeCode: btn.typeCode,
+    pageType: btn.pageType,
+    hasPageConfig: !!btn.pageConfig,
+    allButtonData: btn
+  })
   currentDetailTableIndex.value = dtIndex
   currentButton.value = btn
 
@@ -3831,13 +3880,65 @@ const handleDetailTableButtonClick = async (detailTable: any, btn: any, dtIndex:
       await handleDetailTableExport(detailTable, dtIndex, btn)
       break
 
+    case 'ButtonType_CustomDialog':
+      // 自定义页面按钮（按钮栏）
+      console.log('[从表按钮栏] CustomDialog分支:', {
+        pageType: btn.pageType,
+        hasPageConfig: !!btn.pageConfig,
+        pageConfig: btn.pageConfig,
+        currentMasterRow: currentMasterRow.value
+      })
+      // 检查是否是弹窗配置页面，传递当前主表行数据
+      if (btn.pageType === 'configPage' && btn.pageConfig) {
+        console.log('[从表按钮栏] 打开弹窗配置页面')
+        await openButtonPageDialog(btn, currentMasterRow.value || {})
+        return
+      }
+      console.log('[从表按钮栏] 调用handleCustomPage')
+      await handleCustomPage(btn, currentMasterRow.value || {})
+      break
+
     default:
-      ElMessage.info(t('message.operationFailed'))
+      console.log('[从表按钮栏] default分支，未处理的按钮类型:', btn.typeCode)
+      // 其他自定义操作按钮
+      try {
+        const menuId = getMenuId()
+        if (!menuId) {
+          ElMessage.error(t('message.loadDataFailed'))
+          return
+        }
+
+        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
+          ElMessage.error('未配置操作API或SQL')
+          return
+        }
+
+        const result = await executeButtonAction(btn, currentMasterRow.value || {}, menuId)
+        if (result && typeof result === 'object' && result.message) {
+          ElMessage.success(result.message)
+        } else {
+          ElMessage.success('操作成功')
+        }
+        await loadDetailTableData(currentMasterRow.value.id)
+      } catch (error: any) {
+        if (error !== 'cancel' && error !== 'close') {
+          ElMessage.error(error.message || t('message.operationFailed'))
+        }
+      }
+      break
   }
 }
 
 // 从表行按钮点击
 const handleDetailTableRowButtonClick = async (detailTable: any, btn: any, row: any, dtIndex: number) => {
+  console.log('[从表行按钮] 点击按钮:', {
+    buttonName: btn.buttonName,
+    buttonCode: btn.buttonCode,
+    typeCode: btn.typeCode,
+    pageType: btn.pageType,
+    hasPageConfig: !!btn.pageConfig,
+    allButtonData: btn
+  })
   currentDetailTableIndex.value = dtIndex
   currentButton.value = btn
   currentDetailRow.value = row
@@ -3880,8 +3981,51 @@ const handleDetailTableRowButtonClick = async (detailTable: any, btn: any, row: 
       }
       break
 
+    case 'ButtonType_CustomDialog':
+      // 自定义页面按钮
+      console.log('[从表行按钮] CustomDialog分支:', {
+        pageType: btn.pageType,
+        hasPageConfig: !!btn.pageConfig,
+        pageConfig: btn.pageConfig
+      })
+      // 检查是否是弹窗配置页面
+      if (btn.pageType === 'configPage' && btn.pageConfig) {
+        console.log('[从表行按钮] 打开弹窗配置页面')
+        await openButtonPageDialog(btn, row)
+        return
+      }
+      console.log('[从表行按钮] 调用handleCustomPage')
+      await handleCustomPage(btn, row)
+      break
+
     default:
-      ElMessage.info(t('message.operationFailed'))
+      console.log('[从表行按钮] default分支，未处理的按钮类型:', btn.typeCode)
+      // 其他自定义操作按钮
+      try {
+        const menuId = getMenuId()
+        if (!menuId) {
+          ElMessage.error(t('message.loadDataFailed'))
+          return
+        }
+
+        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
+          ElMessage.error('未配置操作API或SQL')
+          return
+        }
+
+        const result = await executeButtonAction(btn, ensureDetailPrimaryKeyAsString(row, detailTable), menuId)
+        if (result && typeof result === 'object' && result.message) {
+          ElMessage.success(result.message)
+        } else {
+          ElMessage.success('操作成功')
+        }
+        await loadDetailTableData(currentMasterRow.value.id)
+      } catch (error: any) {
+        if (error !== 'cancel' && error !== 'close') {
+          ElMessage.error(error.message || t('message.operationFailed'))
+        }
+      }
+      break
   }
 }
 
@@ -4512,7 +4656,27 @@ const handleRightButtonClick = async (btn: any) => {
       }
       break
 
+    case 'ButtonType_CustomDialog':
+      // 自定义页面按钮
+      console.log('[handleRightButtonClick] CustomDialog按钮:', {
+        buttonName: btn.buttonName,
+        pageType: btn.pageType,
+        hasPageConfig: !!btn.pageConfig
+      })
+      // 检查是否是弹窗配置页面
+      if (btn.pageType === 'configPage' && btn.pageConfig) {
+        // 按钮栏按钮：传递选中的行或当前树节点作为父数据
+        const parentData = rightSelectedRows.value.length > 0
+          ? rightSelectedRows.value[0]
+          : (rightCurrentRow.value || selectedTreeNode.value || {})
+        await openButtonPageDialog(btn, parentData)
+        return
+      }
+      await handleCustomPage(btn, rightSelectedRows.value.length > 0 ? rightSelectedRows.value[0] : rightCurrentRow.value || selectedTreeNode.value || {})
+      break
+
     default:
+      console.log('[handleRightButtonClick] 未处理的按钮类型:', btn.typeCode)
       ElMessage.info(t('message.operationFailed'))
   }
 }
@@ -4562,7 +4726,24 @@ const handleRightRowButtonClick = async (btn: any, row: any) => {
       }
       break
 
+    case 'ButtonType_CustomDialog':
+      // 自定义页面按钮
+      console.log('[handleRightRowButtonClick] CustomDialog按钮:', {
+        buttonName: btn.buttonName,
+        pageType: btn.pageType,
+        hasPageConfig: !!btn.pageConfig,
+        row: row
+      })
+      // 检查是否是弹窗配置页面
+      if (btn.pageType === 'configPage' && btn.pageConfig) {
+        await openButtonPageDialog(btn, row)
+        return
+      }
+      await handleCustomPage(btn, row)
+      break
+
     default:
+      console.log('[handleRightRowButtonClick] 未处理的按钮类型:', btn.typeCode)
       ElMessage.info(t('message.operationFailed'))
   }
 }
@@ -4705,7 +4886,7 @@ onUnmounted(() => {
 
   .button-bar {
     margin-top: 1px;
-    padding-top: 8px;
+    padding:8px 0px 8px 0px; 
     border-top: 1px solid #ebeef5;
     display: flex;
     gap: 8px;
@@ -4800,7 +4981,7 @@ onUnmounted(() => {
         flex-direction: row;
         gap: 8px;
         align-self: flex-start;
-        margin-top: 2px;
+        padding:0px 0px 4px 0px; 
       }
     }
 
