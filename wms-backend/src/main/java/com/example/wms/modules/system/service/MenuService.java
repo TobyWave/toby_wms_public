@@ -800,6 +800,11 @@ public class MenuService {
         String dataSql = sql + orderByClause + " LIMIT " + pageSize + " OFFSET " + offset;
         List<Map<String, Object>> records = jdbcTemplate.queryForList(dataSql);
 
+        // 应用多语言翻译到列数据
+        if (StringUtils.hasText(request.getI18nConfig()) && StringUtils.hasText(request.getLocale())) {
+            records = applyI18nToRecords(records, request.getI18nConfig(), request.getLocale());
+        }
+
         // 构建分页结果
         Page<Map<String, Object>> page = new Page<>(pageNum, pageSize, total);
         page.setRecords(records);
@@ -1010,6 +1015,77 @@ public class MenuService {
         } catch (Exception e) {
             throw new BusinessException("执行SQL失败: " + e.getMessage());
         }
+    }
+
+    /**
+     * 应用多语言翻译到查询结果记录
+     * @param records 查询结果记录
+     * @param i18nConfigJson 多语言配置JSON
+     * @param locale 语言代码
+     * @return 应用翻译后的记录
+     */
+    private List<Map<String, Object>> applyI18nToRecords(
+            List<Map<String, Object>> records,
+            String i18nConfigJson,
+            String locale) {
+        if (records == null || records.isEmpty()) {
+            return records;
+        }
+
+        try {
+            // 解析 i18n 配置
+            Map<String, Object> i18nConfig = objectMapper.readValue(i18nConfigJson, new TypeReference<Map<String, Object>>() {});
+
+            // 获取弹窗按钮的翻译配置
+            Map<String, Object> buttons = (Map<String, Object>) i18nConfig.get("buttons");
+            if (buttons == null || buttons.isEmpty()) {
+                return records;
+            }
+
+            // 遍历每个按钮的翻译配置
+            for (Map.Entry<String, Object> buttonEntry : buttons.entrySet()) {
+                Map<String, Object> buttonConfig = (Map<String, Object>) buttonEntry.getValue();
+                Map<String, Object> dialogConfig = (Map<String, Object>) buttonConfig.get("dialogConfig");
+                if (dialogConfig == null) {
+                    continue;
+                }
+
+                // 应用列字段翻译
+                Map<String, Object> columns = (Map<String, Object>) dialogConfig.get("columns");
+                if (columns != null && !columns.isEmpty()) {
+                    for (Map<String, Object> record : records) {
+                        for (Map.Entry<String, Object> columnEntry : columns.entrySet()) {
+                            String fieldName = columnEntry.getKey();
+                            Map<String, Object> columnI18n = (Map<String, Object>) columnEntry.getValue();
+                            Map<String, Object> labelConfig = (Map<String, Object>) columnI18n.get("label");
+
+                            if (labelConfig != null && labelConfig.containsKey(locale)) {
+                                String translatedLabel = (String) labelConfig.get(locale);
+                                // 如果记录中有这个字段，替换其值
+                                if (record.containsKey(fieldName)) {
+                                    Object originalValue = record.get(fieldName);
+                                    record.put(fieldName + "_i18n", translatedLabel);
+                                    // 保留原始值在另一个字段中（如果需要）
+                                    // record.put(fieldName + "_original", originalValue);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 应用按钮翻译
+                Map<String, Object> dialogButtons = (Map<String, Object>) dialogConfig.get("buttons");
+                if (dialogButtons != null && !dialogButtons.isEmpty()) {
+                    // 按钮翻译通常用于前端显示，这里可以记录到某个特殊字段
+                    // 或者直接忽略，因为按钮翻译主要在前端处理
+                }
+            }
+
+        } catch (JsonProcessingException e) {
+            log.warn("解析 i18n 配置失败: {}", e.getMessage());
+        }
+
+        return records;
     }
 
     /**

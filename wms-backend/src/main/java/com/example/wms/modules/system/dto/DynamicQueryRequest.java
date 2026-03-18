@@ -61,4 +61,14 @@ public class DynamicQueryRequest {
      */
     private String sortOrder;
 
+    /**
+     * 语言代码（用于多语言）
+     */
+    private String locale;
+
+    /**
+     * 多语言配置 JSON（用于列名、按钮名等翻译）
+     */
+    private String i18nConfig;
+
 }
