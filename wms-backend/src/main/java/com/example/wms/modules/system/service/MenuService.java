@@ -19,6 +19,7 @@ import com.example.wms.modules.system.mapper.MenuMapper;
 import com.example.wms.modules.system.mapper.ButtonMapper;
 import com.example.wms.modules.system.mapper.MenuArchiveMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
