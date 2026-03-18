@@ -9,7 +9,7 @@
         :type="getButtonType(btn.typeCode)"
         @click="handleToolbarButtonClick(btn)"
       >
-        {{ btn.buttonName }}
+        {{ getButtonLabel(btn) }}
       </el-button>
     </div>
 
@@ -32,10 +32,11 @@
         v-for="col in columns"
         :key="col.field"
         :prop="col.field"
-        :label="col.label || col.field"
+        :label="getColumnLabel(col)"
         :width="col.width"
         :sortable="col.isSortable ? 'custom' : false"
-        :align="col.align || 'left'"
+        :align="'center'"
+        :show-overflow-tooltip="true"
       >
         <template #default="{ row }">
           <span>{{ formatCellValue(row, col) }}</span>
@@ -58,7 +59,7 @@
             link
             @click="handleRowButtonClick(btn, row)"
           >
-            {{ btn.buttonName }}
+            {{ getButtonLabel(btn) }}
           </el-button>
         </template>
       </el-table-column>
@@ -81,17 +82,28 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { menuApi } from '@/modules/system/api/menu'
 import type { ButtonPageConfig, ButtonConfig } from '@/modules/system/api/menu'
+import { useLocaleStore } from '@/store/modules/locale'
 
 interface Props {
   pageConfig: ButtonPageConfig
   parentData: any
+  /** 多语言配置 */
+  i18nConfig?: Record<string, any>
+  /** 按钮代码（用于查找对应的翻译） */
+  buttonCode?: string
 }
 
 const props = defineProps<Props>()
 const emit = defineEmits(['close'])
+const route = useRoute()
+
+// 引入 locale store
+const localeStore = useLocaleStore()
+const { getI18nText } = localeStore
 
 // 响应式数据
 const loading = ref(false)
@@ -122,6 +134,50 @@ const rowButtons = computed(() => {
   )
 })
 
+// 获取列标签（支持多语言）
+const getColumnLabel = (col: any) => {
+  // 如果有 i18n 配置，尝试获取翻译
+  if (props.i18nConfig && props.buttonCode) {
+    const buttonI18n = props.i18nConfig.buttons?.[props.buttonCode]
+    const columnI18n = buttonI18n?.dialogConfig?.columns?.[col.field]
+    const translatedLabel = getI18nText(columnI18n?.label)
+    if (translatedLabel) return translatedLabel
+  }
+  // 回退到原始列名
+  return col.columnName || col.field
+}
+
+// 获取按钮标签（支持多语言）
+const getButtonLabel = (btn: ButtonConfig) => {
+  // 如果有 i18n 配置，尝试获取翻译
+  if (props.i18nConfig && props.buttonCode) {
+    const buttonI18n = props.i18nConfig.buttons?.[props.buttonCode]
+    const btnI18n = buttonI18n?.dialogConfig?.buttons?.[btn.buttonCode]
+    const translatedLabel = getI18nText(btnI18n?.label)
+    if (translatedLabel) return translatedLabel
+  }
+  // 回退到原始按钮名
+  return btn.buttonName || ''
+}
+
+// 获取当前页面的 menuId
+const getCurrentMenuId = (): string => {
+  const paramsMenuId = route.params.menuId
+  if (paramsMenuId) {
+    return Array.isArray(paramsMenuId) ? paramsMenuId[0] : paramsMenuId
+  }
+
+  const queryMenuId = route.query.menuId
+  if (queryMenuId) {
+    if (Array.isArray(queryMenuId)) {
+      return queryMenuId[0] || ''
+    }
+    return queryMenuId || ''
+  }
+
+  return ''
+}
+
 // 构建查询参数
 const buildQueryParams = () => {
   const params: Record<string, any> = {}
@@ -138,15 +194,38 @@ const buildQueryParams = () => {
       mappings = []
     }
 
+    console.log('[ButtonPageContent] 解析后的数据映射:', mappings)
+    console.log('[ButtonPageContent] 父页面数据:', props.parentData)
+
     if (Array.isArray(mappings) && mappings.length > 0) {
       mappings.forEach((mapping: any) => {
+        console.log('[ButtonPageContent] 处理映射:', mapping)
         if (mapping.sourceField && mapping.targetField) {
-          params[mapping.targetField] = props.parentData[mapping.sourceField]
+          // 尝试直接匹配（区分大小写）
+          let sourceValue = props.parentData?.[mapping.sourceField]
+
+          // 如果没找到，尝试不区分大小写匹配
+          if (sourceValue === undefined && props.parentData) {
+            const keyLower = mapping.sourceField.toLowerCase()
+            const matchedKey = Object.keys(props.parentData).find(
+              k => k.toLowerCase() === keyLower
+            )
+            if (matchedKey) {
+              sourceValue = props.parentData[matchedKey]
+              console.log('[ButtonPageContent] 不区分大小写匹配到字段:', mapping.sourceField, '->', matchedKey)
+            }
+          }
+
+          console.log('[ButtonPageContent] 源字段值:', mapping.sourceField, '=', sourceValue)
+          if (sourceValue !== undefined && sourceValue !== null) {
+            params[mapping.targetField] = sourceValue
+          }
         }
       })
     }
   }
 
+  console.log('[ButtonPageContent] 最终构建的查询参数:', params)
   return params
 }
 
@@ -154,8 +233,12 @@ const buildQueryParams = () => {
 const replaceSqlPlaceholders = (sql: string, params: Record<string, any>) => {
   let result = sql
   Object.entries(params).forEach(([key, value]) => {
-    const regex = new RegExp(`\\{\\{?${key}\\}?\\}`, 'g')
-    result = result.replace(regex, String(value))
+    // 替换 #{key} 格式的占位符，值需要加单引号（字符串类型）
+    const regex1 = new RegExp(`#\\{${key}\\}`, 'g')
+    result = result.replace(regex1, `'${String(value).replace(/'/g, "''")}'`)
+    // 替换 {{key}} 和 {key} 格式的占位符，值也需要加单引号
+    const regex2 = new RegExp(`\\{\\{?${key}\\}?\\}`, 'g')
+    result = result.replace(regex2, `'${String(value).replace(/'/g, "''")}'`)
   })
   return result
 }
@@ -167,52 +250,61 @@ const buildSqlWithWhere = (baseSql: string, params: Record<string, any>) => {
   }
 
   const trimmedSql = baseSql.trim()
-  const upperSql = trimmedSql.toUpperCase()
 
   // 检查SQL是否已包含WHERE子句
   const hasWhere = /\bWHERE\b/i.test(trimmedSql)
 
-  // 构建WHERE条件
-  const conditions = Object.keys(params).map(key => `${key} = #{${key}}`)
-  const whereClause = conditions.join(' AND ')
-
-  if (hasWhere) {
-    // 已有WHERE，直接替换占位符
-    return replaceSqlPlaceholders(trimmedSql, params)
-  } else {
-    // 没有WHERE，添加WHERE子句
+  if (!hasWhere) {
+    // 没有WHERE，添加WHERE子句（使用 #{key} 格式的占位符）
+    const conditions = Object.keys(params).map(key => `${key} = #{${key}}`)
+    const whereClause = conditions.join(' AND ')
     return `${trimmedSql} WHERE ${whereClause}`
   }
+
+  return trimmedSql
 }
 
 // 加载数据
 const loadData = async () => {
   loading.value = true
   try {
+    console.log('[ButtonPageContent] 开始加载数据:', {
+      pageConfig: props.pageConfig,
+      parentData: props.parentData
+    })
+
     const params = buildQueryParams()
+    console.log('[ButtonPageContent] 构建的查询参数:', params)
+
     let sql = props.pageConfig.sqlText || ''
+    console.log('[ButtonPageContent] 原始SQL:', sql)
 
     // 如果有数据映射参数，自动添加WHERE条件
     if (sql && Object.keys(params).length > 0) {
       sql = buildSqlWithWhere(sql, params)
+      console.log('[ButtonPageContent] 添加WHERE后的SQL:', sql)
       // 然后替换占位符为实际值
       sql = replaceSqlPlaceholders(sql, params)
+      console.log('[ButtonPageContent] 替换占位符后的SQL:', sql)
     }
 
     const response = await menuApi.queryDynamicData({
-      menuId: '', // 弹窗页面没有独立的menuId
+      menuId: getCurrentMenuId(), // 使用当前页面的menuId
       sql: sql,
       pageNum: currentPage.value,
       pageSize: pageSize.value,
-      params: params,
+      params: params, // 使用数据映射构建的参数
       sortField: props.pageConfig.sortField,
       sortOrder: (props.pageConfig.sortOrder || 'asc').toUpperCase() as any
     })
 
-    tableData.value = response.records || []
-    total.value = response.total || 0
+    console.log('[ButtonPageContent] 查询结果:', response)
+    tableData.value = response.data?.records || response.data?.list || response.records || response.list || []
+    total.value = response.data?.total || response.total || 0
+    console.log('[ButtonPageContent] 处理后的数据:', { tableData: tableData.value, total: total.value })
   } catch (error: any) {
-    ElMessage.error(error.message || '加载数据失败')
+    console.error('[ButtonPageContent] 加载数据失败:', error)
+    ElMessage.error(error.message || error.errorMsg || '加载数据失败')
   } finally {
     loading.value = false
   }
@@ -227,8 +319,8 @@ const formatCellValue = (row: any, col: any) => {
   if (col.dataSource) {
     try {
       const dataSource = JSON.parse(col.dataSource)
-      const found = dataSource.find((item: any) => item.value === value)
-      return found ? found.label : value
+      const found = dataSource.find((item: any) => item.value === value || item.id === value)
+      return found ? (found.label || found.text || found.name) : value
     } catch {
       return value
     }
@@ -265,12 +357,14 @@ const handleCurrentChange = (page: number) => {
 
 // 工具栏按钮点击
 const handleToolbarButtonClick = async (btn: ButtonConfig) => {
+  console.log('[ButtonPageContent] 工具栏按钮点击:', btn)
   ElMessage.info(`点击按钮: ${btn.buttonName}`)
   // TODO: 根据按钮类型执行相应操作
 }
 
 // 行按钮点击
 const handleRowButtonClick = async (btn: ButtonConfig, row: any) => {
+  console.log('[ButtonPageContent] 行按钮点击:', btn, row)
   ElMessage.info(`点击按钮: ${btn.buttonName}`)
   // TODO: 根据按钮类型执行相应操作
 }
