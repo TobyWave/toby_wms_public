@@ -165,6 +165,80 @@
             </el-tab-pane>
           </el-tabs>
         </el-tab-pane>
+
+        <!-- 弹窗按钮配置 -->
+        <el-tab-pane label="弹窗按钮" name="dialogButtons">
+          <el-form label-width="120px">
+            <!-- 选择弹窗按钮 -->
+            <el-form-item label="选择弹窗按钮">
+              <el-select
+                v-model="selectedDialogButton"
+                placeholder="请选择要配置翻译的弹窗按钮"
+                style="width: 100%"
+              >
+                <el-option
+                  v-for="option in dialogButtonOptions"
+                  :key="option.value"
+                  :label="option.label"
+                  :value="option.value"
+                />
+              </el-select>
+            </el-form-item>
+
+            <!-- 配置区域（选中按钮后显示） -->
+            <div v-if="selectedDialogButton" class="dialog-button-config">
+              <!-- 页面标题 -->
+              <div class="config-section">
+                <h4>页面标题</h4>
+                <el-input
+                  v-model="currentDialogConfig.pageTitle[currentLocale]"
+                  placeholder="请输入页面标题"
+                />
+              </div>
+
+              <!-- 列字段翻译 -->
+              <div v-if="availableColumns.length > 0" class="config-section">
+                <h4>列字段翻译</h4>
+                <el-table :data="availableColumns" border max-height="300">
+                  <el-table-column label="字段名" prop="field" width="150" />
+                  <el-table-column label="列名" width="200">
+                    <template #default="{ row }">
+                      <el-input
+                        v-model="currentDialogConfig.columns[row.field].label[currentLocale]"
+                        placeholder="请输入列名"
+                        size="small"
+                      />
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+
+              <!-- 按钮翻译 -->
+              <div v-if="availableButtons.length > 0" class="config-section">
+                <h4>按钮翻译</h4>
+                <el-table :data="availableButtons" border max-height="300">
+                  <el-table-column label="按钮编码" prop="buttonCode" width="150" />
+                  <el-table-column label="按钮文本" width="200">
+                    <template #default="{ row }">
+                      <el-input
+                        v-model="currentDialogConfig.buttons[row.buttonCode].label[currentLocale]"
+                        placeholder="请输入按钮文本"
+                        size="small"
+                      />
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </div>
+
+            <!-- 未选中按钮时的提示 -->
+            <el-empty
+              v-else
+              description="请先选择一个弹窗按钮进行配置"
+              :image-size="100"
+            />
+          </el-form>
+        </el-tab-pane>
       </el-tabs>
     </div>
 
@@ -225,6 +299,21 @@ const availableLanguages = computed(() => {
 // 激活的标签页
 const activeTab = ref('menuName')
 const activeDetailTabIndex = ref('0')
+
+// ========== 弹窗按钮配置相关 ==========
+// 选中的弹窗按钮
+const selectedDialogButton = ref<any>(null)
+// 当前弹窗的翻译配置
+const currentDialogConfig = ref<any>({
+  pageTitle: {},
+  columns: {},
+  buttons: {},
+  filters: {}
+})
+// 可用的列列表（从 pageConfig 获取）
+const availableColumns = ref<any[]>([])
+// 可用的按钮列表（从 pageConfig 获取）
+const availableButtons = ref<any[]>([])
 
 // i18n 配置
 const i18nConfig = ref<any>({
@@ -443,8 +532,160 @@ const addValidationMessage = (row: any) => {
   })
 }
 
+// ========== 弹窗按钮配置相关 ==========
+
+/**
+ * 获取所有需要配置弹窗翻译的按钮
+ * 扫描主表和从表的按钮，找出有 buttonConfigType 的按钮
+ */
+const getDialogButtons = (): any[] => {
+  const dialogButtons: any[] = []
+
+  // 主表按钮
+  if (props.buttonList) {
+    props.buttonList.forEach((btn: any) => {
+      if (btn.buttonConfigType) {
+        dialogButtons.push({
+          buttonCode: btn.buttonCode,
+          buttonName: btn.buttonName,
+          source: 'main',
+          pageConfig: btn.pageConfig
+        })
+      }
+    })
+  }
+
+  // 从表按钮
+  if (props.detailTableList) {
+    props.detailTableList.forEach((table: any, tableIndex: number) => {
+      if (table.buttonList) {
+        table.buttonList.forEach((btn: any) => {
+          if (btn.buttonConfigType) {
+            dialogButtons.push({
+              buttonCode: btn.buttonCode,
+              buttonName: btn.buttonName,
+              source: `detail_${tableIndex}`,
+              tableLabel: table.tableLabel,
+              pageConfig: btn.pageConfig
+            })
+          }
+        })
+      }
+    })
+  }
+
+  return dialogButtons
+}
+
+/**
+ * 弹窗按钮选项列表（用于下拉选择）
+ */
+const dialogButtonOptions = computed(() => {
+  return getDialogButtons().map(btn => ({
+    value: btn.buttonCode,
+    label: btn.source === 'main'
+      ? `主表按钮 > ${btn.buttonName}`
+      : `${btn.tableLabel || '从表'} > ${btn.buttonName}`,
+    data: btn
+  }))
+})
+
+/**
+ * 加载选中按钮的弹窗翻译配置
+ */
+const loadSelectedButtonTranslations = () => {
+  if (!selectedDialogButton.value) return
+
+  const buttonCode = selectedDialogButton.value
+  const buttonI18n = i18nConfig.value.buttons?.[buttonCode]
+
+  // 加载已保存的翻译配置
+  currentDialogConfig.value = {
+    pageTitle: buttonI18n?.dialogConfig?.pageTitle || {},
+    columns: buttonI18n?.dialogConfig?.columns || {},
+    buttons: buttonI18n?.dialogConfig?.buttons || {},
+    filters: buttonI18n?.dialogConfig?.filters || {}
+  }
+
+  // 从 pageConfig 获取可用的列和按钮列表
+  const selectedBtnData = getDialogButtons().find(b => b.buttonCode === buttonCode)
+  if (selectedBtnData?.pageConfig) {
+    availableColumns.value = selectedBtnData.pageConfig.columnList || []
+    availableButtons.value = selectedBtnData.pageConfig.buttonList || []
+  }
+
+  // 确保当前语言的键存在
+  ensureDialogLocaleKeys(currentLocale.value)
+}
+
+/**
+ * 确保弹窗配置的语言键存在
+ */
+const ensureDialogLocaleKeys = (locale: string) => {
+  // 页面标题
+  if (!currentDialogConfig.value.pageTitle) {
+    currentDialogConfig.value.pageTitle = {}
+  }
+  if (!currentDialogConfig.value.pageTitle[locale]) {
+    currentDialogConfig.value.pageTitle[locale] = ''
+  }
+
+  // 列配置
+  availableColumns.value.forEach((col: any) => {
+    if (!currentDialogConfig.value.columns[col.field]) {
+      currentDialogConfig.value.columns[col.field] = { label: {} }
+    }
+    if (!currentDialogConfig.value.columns[col.field].label[locale]) {
+      currentDialogConfig.value.columns[col.field].label[locale] = ''
+    }
+  })
+
+  // 按钮配置
+  availableButtons.value.forEach((btn: any) => {
+    if (!currentDialogConfig.value.buttons[btn.buttonCode]) {
+      currentDialogConfig.value.buttons[btn.buttonCode] = { label: {} }
+    }
+    if (!currentDialogConfig.value.buttons[btn.buttonCode].label[locale]) {
+      currentDialogConfig.value.buttons[btn.buttonCode].label[locale] = ''
+    }
+  })
+}
+
+/**
+ * 保存当前弹窗按钮的翻译配置到 i18nConfig
+ */
+const saveCurrentDialogTranslations = () => {
+  if (!selectedDialogButton.value) return
+
+  const buttonCode = selectedDialogButton.value
+  if (!i18nConfig.value.buttons) {
+    i18nConfig.value.buttons = {}
+  }
+  if (!i18nConfig.value.buttons[buttonCode]) {
+    i18nConfig.value.buttons[buttonCode] = {}
+  }
+  i18nConfig.value.buttons[buttonCode].dialogConfig = currentDialogConfig.value
+}
+
+// 监听弹窗按钮选择变化
+watch(selectedDialogButton, () => {
+  loadSelectedButtonTranslations()
+})
+
+// 监听语言切换，确保语言键存在
+watch(currentLocale, (newLocale) => {
+  if (selectedDialogButton.value) {
+    ensureDialogLocaleKeys(newLocale)
+  }
+})
+
 // 保存
 const handleSave = () => {
+  // 保存当前弹窗按钮的翻译配置
+  if (selectedDialogButton.value) {
+    saveCurrentDialogTranslations()
+  }
+
   // 清理空值
   const cleanedConfig = cleanEmptyValues(i18nConfig.value)
 
@@ -540,6 +781,27 @@ const handleClose = () => {
       margin: 16px 0 8px;
       font-weight: 500;
       color: #606266;
+    }
+  }
+
+  .dialog-button-config {
+    padding: 16px;
+    background: #f9f9f9;
+    border-radius: 4px;
+
+    .config-section {
+      margin-bottom: 24px;
+
+      &:last-child {
+        margin-bottom: 0;
+      }
+
+      h4 {
+        margin: 0 0 12px;
+        font-weight: 500;
+        color: #303133;
+        font-size: 14px;
+      }
     }
   }
 }
