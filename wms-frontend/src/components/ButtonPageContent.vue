@@ -593,10 +593,11 @@ defineExpose({
 .search-form {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  align-items: center;
 }
 
 .search-form .el-form-item {
+  margin-right: 16px;
   margin-bottom: 0;
 }
 
