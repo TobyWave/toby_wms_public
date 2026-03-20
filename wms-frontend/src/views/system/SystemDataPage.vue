@@ -1322,16 +1322,12 @@ const clickedButton = ref<any>(null) // 当前点击的按钮
 
 // 当前菜单的多语言配置
 const menuI18nConfig = computed(() => {
-  const currentMenuId = getMenuId()
-  // i18nJson 存储在 menusList 中对应的菜单项里
-  const menuItem = userStore.menusList?.find((m: any) => m.id === currentMenuId)
-  if (!menuItem?.i18nJson) return {}
-  try {
-    return JSON.parse(menuItem.i18nJson)
-  } catch (e) {
-    console.error('[SystemDataPage] 解析 i18nJson 失败:', e)
-    return {}
-  }
+  // 直接从 menuConfig 获取 i18nData，因为它已经在 getPageConfig 中解析过了
+  const i18nData = menuConfig.value?.i18nData
+  console.log('[SystemDataPage] menuI18nConfig - menuConfig.value:', menuConfig.value)
+  console.log('[SystemDataPage] menuI18nConfig - i18nData:', i18nData)
+  console.log('[SystemDataPage] menuI18nConfig - i18nData?.buttons:', i18nData?.buttons)
+  return i18nData || {}
 })
 
 // 右键菜单状态

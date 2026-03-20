@@ -139,8 +139,11 @@ const getColumnLabel = (col: any) => {
   // 如果有 i18n 配置，尝试获取翻译
   if (props.i18nConfig && props.buttonCode) {
     const buttonI18n = props.i18nConfig.buttons?.[props.buttonCode]
+    console.log('[ButtonPageContent] getColumnLabel - buttonCode:', props.buttonCode, 'buttonI18n:', buttonI18n)
     const columnI18n = buttonI18n?.dialogConfig?.columns?.[col.field]
+    console.log('[ButtonPageContent] getColumnLabel - col.field:', col.field, 'columnI18n:', columnI18n)
     const translatedLabel = getI18nText(columnI18n?.label)
+    console.log('[ButtonPageContent] getColumnLabel - translatedLabel:', translatedLabel)
     if (translatedLabel) return translatedLabel
   }
   // 回退到原始列名
@@ -380,6 +383,13 @@ const handleRowButtonClick = async (btn: ButtonConfig, row: any) => {
 
 // 初始化
 onMounted(() => {
+  console.log('[ButtonPageContent] onMounted - props:', {
+    pageConfig: props.pageConfig,
+    i18nConfig: props.i18nConfig,
+    buttonCode: props.buttonCode
+  })
+  console.log('[ButtonPageContent] onMounted - i18nConfig.buttons:', props.i18nConfig?.buttons)
+  console.log('[ButtonPageContent] onMounted - specific button i18n:', props.i18nConfig?.buttons?.[props.buttonCode || ''])
   loadData()
 })
 
