@@ -684,13 +684,14 @@ defineExpose({
 }
 
 .search-form-wrapper {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
 
 .search-form-wrapper .search-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  flex: 1;
+  min-width: 0;
 }
 
 .search-form-wrapper :deep(.el-form) {
@@ -704,53 +705,22 @@ defineExpose({
   margin-right: 10px;
 }
 
-.search-form-wrapper :deep(.el-form-item .el-form-item__label) {
-  width: auto;
-  min-width: 50px;
-  max-width: 100px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding-right: 8px;
-}
-
 .search-form-wrapper :deep(.el-form-item .el-form-item__content) {
-  width: 140px;
+  width: 190px;
 }
 
-/* 日期范围选择器 */
-.search-form-wrapper :deep(.date-range-picker) {
-  width: 200px;
-}
-
-.search-form-wrapper :deep(.datetime-range-picker) {
-  width: 320px;
-}
-
-/* 下拉框 */
-.search-form-wrapper :deep(.form-select) {
-  width: 140px;
-}
-
-/* 数字输入框 */
-.search-form-wrapper :deep(.form-input-number) {
-  width: 140px;
-}
-
-/* 文本输入框 */
-.search-form-wrapper :deep(.form-input) {
-  width: 140px;
-}
-
+/* 日期范围选择器需要更宽的空间 */
 .search-form-wrapper :deep(.el-form-item.date-range-item .el-form-item__content) {
   width: auto;
 }
 
 .search-form-wrapper .search-actions {
-  display: inline-flex;
+  display: flex;
+  align-items: center;
   gap: 8px;
-  align-items: flex-start;
-  margin-left: 10px;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 2px;
 }
 
 /* 确保所有表格单元格居中对齐 */
@@ -760,24 +730,6 @@ defineExpose({
 
 .button-page-content :deep(.el-table__header-wrapper .el-table__cell) {
   text-align: center !important;
-}
-
-/* 全屏时优化查询栏布局 */
-.button-page-content.is-fullscreen :deep(.search-form-wrapper .el-form-item) {
-  margin-bottom: 8px;
-  margin-right: 8px;
-}
-
-.button-page-content.is-fullscreen :deep(.search-form-wrapper .el-form-item .el-form-item__label) {
-  max-width: 120px;
-}
-
-.button-page-content.is-fullscreen :deep(.search-form-wrapper .el-form-item .el-form-item__content) {
-  width: 160px;
-}
-
-.button-page-content.is-fullscreen :deep(.date-range-picker) {
-  width: 220px;
 }
 
 .button-page-content.is-fullscreen :deep(.datetime-range-picker) {
