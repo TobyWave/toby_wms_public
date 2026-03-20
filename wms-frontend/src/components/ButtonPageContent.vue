@@ -522,20 +522,12 @@ defineExpose({
   margin-bottom: 16px;
 }
 
-/* 确保表格单元格对齐生效 */
-.button-page-content :deep(.el-table) .el-table__cell {
-  text-align: inherit;
+/* 确保所有表格单元格居中对齐 */
+.button-page-content :deep(.el-table__body-wrapper .el-table__cell) {
+  text-align: center !important;
 }
 
-.button-page-content :deep(.el-table .el-table__cell.right) {
-  text-align: right;
-}
-
-.button-page-content :deep(.el-table .el-table__cell.center) {
-  text-align: center;
-}
-
-.button-page-content :deep(.el-table .el-table__cell.left) {
-  text-align: left;
+.button-page-content :deep(.el-table__header-wrapper .el-table__cell) {
+  text-align: center !important;
 }
 </style>
