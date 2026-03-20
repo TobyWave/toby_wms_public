@@ -720,7 +720,7 @@ defineExpose({
   width: 140px;
 }
 
-// 日期范围选择器
+/* 日期范围选择器 */
 .search-form-wrapper :deep(.date-range-picker) {
   width: 200px;
 }
@@ -729,17 +729,17 @@ defineExpose({
   width: 320px;
 }
 
-// 下拉框
+/* 下拉框 */
 .search-form-wrapper :deep(.form-select) {
   width: 140px;
 }
 
-// 数字输入框
+/* 数字输入框 */
 .search-form-wrapper :deep(.form-input-number) {
   width: 140px;
 }
 
-// 文本输入框
+/* 文本输入框 */
 .search-form-wrapper :deep(.form-input) {
   width: 140px;
 }
