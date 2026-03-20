@@ -594,6 +594,7 @@ defineExpose({
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-start;
 }
 
 .search-form .el-form-item {
