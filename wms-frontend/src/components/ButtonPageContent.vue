@@ -100,7 +100,7 @@
         <div class="search-actions">
           <!-- 查询和重置按钮 -->
           <el-button @click="handleReset">
-            重置
+            刷新
           </el-button>
           <el-button type="primary" @click="handleSearch">
             查询
@@ -715,10 +715,20 @@ defineExpose({
 .search-form-wrapper :deep(.el-form-item) {
   margin-bottom: 10px;
   margin-right: 10px;
+  display: inline-flex;
+}
+
+.search-form-wrapper :deep(.el-form-item .el-form-item__label) {
+  width: auto;
+  min-width: 60px;
+  max-width: 120px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .search-form-wrapper :deep(.el-form-item .el-form-item__content) {
-  width: 190px;
+  width: 160px;
 }
 
 .search-form-wrapper :deep(.el-form-item.date-range-item .el-form-item__content) {
@@ -748,7 +758,7 @@ defineExpose({
 }
 
 .button-page-content.is-fullscreen :deep(.search-form-wrapper .el-form-item .el-form-item__content) {
-  width: 200px;
+  width: 180px;
 }
 
 .button-page-content.is-fullscreen :deep(.search-form-wrapper .el-form-item.date-range-item .el-form-item__content) {
