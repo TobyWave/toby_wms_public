@@ -190,9 +190,10 @@
               <!-- 页面标题 -->
               <div class="config-section">
                 <h4>页面标题</h4>
+                <!-- @ts-expect-error -->
                 <el-input
                   :model-value="currentDialogConfig.pageTitle?.[currentLocale] || ''"
-                  @input="updateDialogTitle"
+                  @input="(val: any) => updateDialogTitle(val)"
                   placeholder="请输入页面标题"
                 />
               </div>
@@ -546,37 +547,41 @@ const addValidationMessage = (row: any) => {
 const getDialogButtons = (): any[] => {
   const dialogButtons: any[] = []
 
-  // 主表按钮
-  if (props.buttonList) {
-    props.buttonList.forEach((btn: any) => {
-      if (btn.buttonConfigType) {
-        dialogButtons.push({
-          buttonCode: btn.buttonCode,
-          buttonName: btn.buttonName,
-          source: 'main',
-          pageConfig: btn.pageConfig
-        })
-      }
-    })
-  }
+  try {
+    // 主表按钮
+    if (props.buttonList && Array.isArray(props.buttonList)) {
+      props.buttonList.forEach((btn: any) => {
+        if (btn && btn.buttonConfigType) {
+          dialogButtons.push({
+            buttonCode: btn.buttonCode || '',
+            buttonName: btn.buttonName || '',
+            source: 'main',
+            pageConfig: btn.pageConfig
+          })
+        }
+      })
+    }
 
-  // 从表按钮
-  if (props.detailTableList) {
-    props.detailTableList.forEach((table: any, tableIndex: number) => {
-      if (table.buttonList) {
-        table.buttonList.forEach((btn: any) => {
-          if (btn.buttonConfigType) {
-            dialogButtons.push({
-              buttonCode: btn.buttonCode,
-              buttonName: btn.buttonName,
-              source: `detail_${tableIndex}`,
-              tableLabel: table.tableLabel,
-              pageConfig: btn.pageConfig
-            })
-          }
-        })
-      }
-    })
+    // 从表按钮
+    if (props.detailTableList && Array.isArray(props.detailTableList)) {
+      props.detailTableList.forEach((table: any, tableIndex: number) => {
+        if (table && table.buttonList && Array.isArray(table.buttonList)) {
+          table.buttonList.forEach((btn: any) => {
+            if (btn && btn.buttonConfigType) {
+              dialogButtons.push({
+                buttonCode: btn.buttonCode || '',
+                buttonName: btn.buttonName || '',
+                source: `detail_${tableIndex}`,
+                tableLabel: table.tableLabel,
+                pageConfig: btn.pageConfig
+              })
+            }
+          })
+        }
+      })
+    }
+  } catch (error) {
+    console.error('[I18nConfigDialog] getDialogButtons error:', error)
   }
 
   return dialogButtons
@@ -586,13 +591,19 @@ const getDialogButtons = (): any[] => {
  * 弹窗按钮选项列表（用于下拉选择）
  */
 const dialogButtonOptions = computed(() => {
-  return getDialogButtons().map(btn => ({
-    value: btn.buttonCode,
-    label: btn.source === 'main'
-      ? `主表按钮 > ${btn.buttonName}`
-      : `${btn.tableLabel || '从表'} > ${btn.buttonName}`,
-    data: btn
-  }))
+  try {
+    const buttons = getDialogButtons()
+    return buttons.map(btn => ({
+      value: btn.buttonCode,
+      label: btn.source === 'main'
+        ? `主表按钮 > ${btn.buttonName || ''}`
+        : `${btn.tableLabel || '从表'} > ${btn.buttonName || ''}`,
+      data: btn
+    }))
+  } catch (error) {
+    console.error('[I18nConfigDialog] dialogButtonOptions error:', error)
+    return []
+  }
 })
 
 /**
@@ -601,59 +612,84 @@ const dialogButtonOptions = computed(() => {
 const loadSelectedButtonTranslations = () => {
   if (!selectedDialogButton.value) return
 
-  const buttonCode = selectedDialogButton.value
-  const buttonI18n = i18nConfig.value.buttons?.[buttonCode]
+  try {
+    const buttonCode = selectedDialogButton.value
+    const buttonI18n = i18nConfig.value.buttons?.[buttonCode]
 
-  // 加载已保存的翻译配置
-  currentDialogConfig.value = {
-    pageTitle: buttonI18n?.dialogConfig?.pageTitle || {},
-    columns: buttonI18n?.dialogConfig?.columns || {},
-    buttons: buttonI18n?.dialogConfig?.buttons || {},
-    filters: buttonI18n?.dialogConfig?.filters || {}
+    // 加载已保存的翻译配置
+    currentDialogConfig.value = {
+      pageTitle: buttonI18n?.dialogConfig?.pageTitle || {},
+      columns: buttonI18n?.dialogConfig?.columns || {},
+      buttons: buttonI18n?.dialogConfig?.buttons || {},
+      filters: buttonI18n?.dialogConfig?.filters || {}
+    }
+
+    // 从 pageConfig 获取可用的列和按钮列表
+    const selectedBtnData = getDialogButtons().find(b => b.buttonCode === buttonCode)
+    if (selectedBtnData?.pageConfig) {
+      availableColumns.value = selectedBtnData.pageConfig.columnList || []
+      availableButtons.value = selectedBtnData.pageConfig.buttonList || []
+    } else {
+      availableColumns.value = []
+      availableButtons.value = []
+    }
+
+    // 确保当前语言的键存在
+    ensureDialogLocaleKeys(currentLocale.value)
+  } catch (error) {
+    console.error('[I18nConfigDialog] loadSelectedButtonTranslations error:', error)
   }
-
-  // 从 pageConfig 获取可用的列和按钮列表
-  const selectedBtnData = getDialogButtons().find(b => b.buttonCode === buttonCode)
-  if (selectedBtnData?.pageConfig) {
-    availableColumns.value = selectedBtnData.pageConfig.columnList || []
-    availableButtons.value = selectedBtnData.pageConfig.buttonList || []
-  }
-
-  // 确保当前语言的键存在
-  ensureDialogLocaleKeys(currentLocale.value)
 }
 
 /**
  * 确保弹窗配置的语言键存在
  */
 const ensureDialogLocaleKeys = (locale: string) => {
-  // 页面标题
-  if (!currentDialogConfig.value.pageTitle) {
-    currentDialogConfig.value.pageTitle = {}
-  }
-  if (!currentDialogConfig.value.pageTitle[locale]) {
-    currentDialogConfig.value.pageTitle[locale] = ''
-  }
+  try {
+    // 页面标题
+    if (!currentDialogConfig.value.pageTitle) {
+      currentDialogConfig.value.pageTitle = {}
+    }
+    if (!currentDialogConfig.value.pageTitle[locale]) {
+      currentDialogConfig.value.pageTitle[locale] = ''
+    }
 
-  // 列配置
-  availableColumns.value.forEach((col: any) => {
-    if (!currentDialogConfig.value.columns[col.field]) {
-      currentDialogConfig.value.columns[col.field] = { label: {} }
+    // 列配置
+    if (availableColumns.value && Array.isArray(availableColumns.value)) {
+      availableColumns.value.forEach((col: any) => {
+        if (col && col.field) {
+          if (!currentDialogConfig.value.columns[col.field]) {
+            currentDialogConfig.value.columns[col.field] = { label: {} }
+          }
+          if (!currentDialogConfig.value.columns[col.field].label) {
+            currentDialogConfig.value.columns[col.field].label = {}
+          }
+          if (!currentDialogConfig.value.columns[col.field].label[locale]) {
+            currentDialogConfig.value.columns[col.field].label[locale] = ''
+          }
+        }
+      })
     }
-    if (!currentDialogConfig.value.columns[col.field].label[locale]) {
-      currentDialogConfig.value.columns[col.field].label[locale] = ''
-    }
-  })
 
-  // 按钮配置
-  availableButtons.value.forEach((btn: any) => {
-    if (!currentDialogConfig.value.buttons[btn.buttonCode]) {
-      currentDialogConfig.value.buttons[btn.buttonCode] = { label: {} }
+    // 按钮配置
+    if (availableButtons.value && Array.isArray(availableButtons.value)) {
+      availableButtons.value.forEach((btn: any) => {
+        if (btn && btn.buttonCode) {
+          if (!currentDialogConfig.value.buttons[btn.buttonCode]) {
+            currentDialogConfig.value.buttons[btn.buttonCode] = { label: {} }
+          }
+          if (!currentDialogConfig.value.buttons[btn.buttonCode].label) {
+            currentDialogConfig.value.buttons[btn.buttonCode].label = {}
+          }
+          if (!currentDialogConfig.value.buttons[btn.buttonCode].label[locale]) {
+            currentDialogConfig.value.buttons[btn.buttonCode].label[locale] = ''
+          }
+        }
+      })
     }
-    if (!currentDialogConfig.value.buttons[btn.buttonCode].label[locale]) {
-      currentDialogConfig.value.buttons[btn.buttonCode].label[locale] = ''
-    }
-  })
+  } catch (error) {
+    console.error('[I18nConfigDialog] ensureDialogLocaleKeys error:', error)
+  }
 }
 
 /**
