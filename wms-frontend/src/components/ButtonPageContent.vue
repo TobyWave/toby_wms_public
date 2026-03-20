@@ -307,8 +307,9 @@ const loadData = async () => {
     })
 
     console.log('[ButtonPageContent] 查询结果:', response)
-    tableData.value = response.data?.records || response.data?.list || response.records || response.list || []
-    total.value = response.data?.total || response.total || 0
+    const responseData = (response as any).data || response
+    tableData.value = responseData.records || []
+    total.value = responseData.total || 0
     console.log('[ButtonPageContent] 处理后的数据:', { tableData: tableData.value, total: total.value })
   } catch (error: any) {
     console.error('[ButtonPageContent] 加载数据失败:', error)

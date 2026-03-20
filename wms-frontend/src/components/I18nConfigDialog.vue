@@ -191,7 +191,8 @@
               <div class="config-section">
                 <h4>页面标题</h4>
                 <el-input
-                  v-model="currentDialogConfig.pageTitle[currentLocale]"
+                  :model-value="currentDialogConfig.pageTitle?.[currentLocale] || ''"
+                  @input="updateDialogTitle"
                   placeholder="请输入页面标题"
                 />
               </div>
@@ -203,8 +204,10 @@
                   <el-table-column label="字段名" prop="field" width="150" />
                   <el-table-column label="列名" width="200">
                     <template #default="{ row }">
+                      <!-- @ts-expect-error -->
                       <el-input
-                        v-model="currentDialogConfig.columns[row.field].label[currentLocale]"
+                        :model-value="currentDialogConfig.columns?.[row.field]?.label?.[currentLocale] || ''"
+                        @input="(val: any) => updateColumnLabel(row.field, val)"
                         placeholder="请输入列名"
                         size="small"
                       />
@@ -220,8 +223,10 @@
                   <el-table-column label="按钮编码" prop="buttonCode" width="150" />
                   <el-table-column label="按钮文本" width="200">
                     <template #default="{ row }">
+                      <!-- @ts-expect-error -->
                       <el-input
-                        v-model="currentDialogConfig.buttons[row.buttonCode].label[currentLocale]"
+                        :model-value="currentDialogConfig.buttons?.[row.buttonCode]?.label?.[currentLocale] || ''"
+                        @input="(val: any) => updateButtonLabel(row.buttonCode, val)"
                         placeholder="请输入按钮文本"
                         size="small"
                       />
@@ -649,6 +654,42 @@ const ensureDialogLocaleKeys = (locale: string) => {
       currentDialogConfig.value.buttons[btn.buttonCode].label[locale] = ''
     }
   })
+}
+
+/**
+ * 更新弹窗标题
+ */
+const updateDialogTitle = (value: string) => {
+  if (!currentDialogConfig.value.pageTitle) {
+    currentDialogConfig.value.pageTitle = {}
+  }
+  currentDialogConfig.value.pageTitle[currentLocale.value] = value
+}
+
+/**
+ * 更新列标签
+ */
+const updateColumnLabel = (field: string, value: any) => {
+  if (!currentDialogConfig.value.columns[field]) {
+    currentDialogConfig.value.columns[field] = { label: {} }
+  }
+  if (!currentDialogConfig.value.columns[field].label) {
+    currentDialogConfig.value.columns[field].label = {}
+  }
+  currentDialogConfig.value.columns[field].label[currentLocale.value] = value
+}
+
+/**
+ * 更新按钮标签
+ */
+const updateButtonLabel = (buttonCode: string, value: any) => {
+  if (!currentDialogConfig.value.buttons[buttonCode]) {
+    currentDialogConfig.value.buttons[buttonCode] = { label: {} }
+  }
+  if (!currentDialogConfig.value.buttons[buttonCode].label) {
+    currentDialogConfig.value.buttons[buttonCode].label = {}
+  }
+  currentDialogConfig.value.buttons[buttonCode].label[currentLocale.value] = value
 }
 
 /**
