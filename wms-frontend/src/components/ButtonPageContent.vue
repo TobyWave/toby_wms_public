@@ -337,19 +337,103 @@ const loadData = async () => {
   }
 }
 
+// 数据源缓存（避免重复查询）
+const dataSourceCache = ref<Record<string, any[]>>({})
+const dataSourceLoading = ref<Record<string, boolean>>({})
+
+// 预加载所有列的数据源
+const preloadDataSources = async () => {
+  const columns = props.pageConfig.columnList || []
+  const promises: Promise<void>[] = []
+
+  columns.forEach((col: any) => {
+    if (col.dataSource) {
+      promises.push(loadDataSourceForColumn(col))
+    }
+  })
+
+  await Promise.allSettled(promises)
+  console.log('[ButtonPageContent] 数据源预加载完成:', dataSourceCache.value)
+}
+
+// 为单个列加载数据源
+const loadDataSourceForColumn = async (col: any) => {
+  const dataSourceKey = `${col.field}_${col.dataSource}`
+
+  // 如果已经在加载中，跳过
+  if (dataSourceLoading.value[dataSourceKey]) return
+
+  // 如果已经加载过，跳过
+  if (dataSourceCache.value[dataSourceKey]) return
+
+  dataSourceLoading.value[dataSourceKey] = true
+
+  try {
+    const data = await loadDataSource(col.dataSource)
+    if (data) {
+      dataSourceCache.value[dataSourceKey] = data
+    }
+  } catch (error) {
+    console.error(`[ButtonPageContent] 加载列 ${col.field} 的数据源失败:`, error)
+  } finally {
+    dataSourceLoading.value[dataSourceKey] = false
+  }
+}
+
+// 加载数据源
+const loadDataSource = async (dataSourceConfig: string): Promise<any[] | null> => {
+  if (!dataSourceConfig) return null
+
+  try {
+    // SQL 数据源
+    if (dataSourceConfig.startsWith('SQL:')) {
+      const sql = dataSourceConfig.substring(4).trim()
+      const response = await menuApi.queryDataSource(sql)
+      return response || []
+    }
+
+    // 字典数据源
+    if (dataSourceConfig.startsWith('DIC:')) {
+      const dictCode = dataSourceConfig.substring(4).trim()
+      // TODO: 从字典服务加载
+      console.log('[ButtonPageContent] 字典数据源:', dictCode)
+      return null
+    }
+
+    // JSON 数组数据源
+    if (dataSourceConfig.startsWith('[') || dataSourceConfig.startsWith('{')) {
+      return JSON.parse(dataSourceConfig)
+    }
+
+    return null
+  } catch (error) {
+    console.error('[ButtonPageContent] 解析数据源配置失败:', error)
+    return null
+  }
+}
+
 // 格式化单元格值
 const formatCellValue = (row: any, col: any) => {
   const value = row[col.field]
   if (value === null || value === undefined) return ''
 
+  // 处理布尔类型
+  if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+    return value === 1 || value === '1' || value === true ? '是' : '否'
+  }
+
   // 处理下拉框等数据源
   if (col.dataSource) {
-    try {
-      const dataSource = JSON.parse(col.dataSource)
-      const found = dataSource.find((item: any) => item.value === value || item.id === value)
-      return found ? (found.label || found.text || found.name) : value
-    } catch {
-      return value
+    const dataSourceKey = `${col.field}_${col.dataSource}`
+    const dataSource = dataSourceCache.value[dataSourceKey]
+
+    if (dataSource && Array.isArray(dataSource)) {
+      const found = dataSource.find((item: any) =>
+        String(item.value) === String(value) ||
+        String(item.id) === String(value) ||
+        String(item.code) === String(value)
+      )
+      return found ? (found.label || found.text || found.name || found.description) : value
     }
   }
 
@@ -408,7 +492,7 @@ const handleRowButtonClick = async (btn: ButtonConfig, row: any) => {
 }
 
 // 初始化
-onMounted(() => {
+onMounted(async () => {
   console.log('[ButtonPageContent] onMounted - props:', {
     pageConfig: props.pageConfig,
     i18nConfig: props.i18nConfig,
@@ -416,6 +500,11 @@ onMounted(() => {
   })
   console.log('[ButtonPageContent] onMounted - i18nConfig.buttons:', props.i18nConfig?.buttons)
   console.log('[ButtonPageContent] onMounted - specific button i18n:', props.i18nConfig?.buttons?.[props.buttonCode || ''])
+
+  // 预加载数据源
+  await preloadDataSources()
+
+  // 加载数据
   loadData()
 })
 
