@@ -684,14 +684,13 @@ defineExpose({
 }
 
 .search-form-wrapper {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  display: block;
 }
 
 .search-form-wrapper .search-form {
-  flex: 1;
-  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
 }
 
 .search-form-wrapper :deep(.el-form) {
@@ -703,7 +702,6 @@ defineExpose({
 .search-form-wrapper :deep(.el-form-item) {
   margin-bottom: 10px;
   margin-right: 10px;
-  display: inline-flex;
 }
 
 .search-form-wrapper :deep(.el-form-item .el-form-item__label) {
@@ -749,10 +747,10 @@ defineExpose({
 }
 
 .search-form-wrapper .search-actions {
-  display: flex;
+  display: inline-flex;
   gap: 8px;
   align-items: flex-start;
-  flex-shrink: 0;
+  margin-left: 10px;
 }
 
 /* 确保所有表格单元格居中对齐 */
