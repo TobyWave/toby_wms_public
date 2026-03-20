@@ -644,6 +644,14 @@ onMounted(async () => {
   console.log('[ButtonPageContent] onMounted - props:', {
     pageConfig: props.pageConfig,
     i18nConfig: props.i18nConfig,
+    buttonCode: props.buttonCode,
+    isFullscreen: props.isFullscreen
+  })
+  console.log('[ButtonPageContent] onMounted - i18nConfig.buttons:', props.i18nConfig?.buttons)
+  console.log('[ButtonPageContent] onMounted - specific button i18n:', props.i18nConfig?.buttons?.[props.buttonCode || ''])
+  console.log('[ButtonPageContent] onMounted - props:', {
+    pageConfig: props.pageConfig,
+    i18nConfig: props.i18nConfig,
     buttonCode: props.buttonCode
   })
   console.log('[ButtonPageContent] onMounted - i18nConfig.buttons:', props.i18nConfig?.buttons)
@@ -734,18 +742,16 @@ defineExpose({
 }
 
 /* 全屏时优化查询栏布局 */
-.button-page-content.is-fullscreen {
-  .search-form-wrapper :deep(.el-form-item) {
-    margin-bottom: 8px;
-    margin-right: 8px;
+.button-page-content.is-fullscreen :deep(.search-form-wrapper .el-form-item) {
+  margin-bottom: 8px;
+  margin-right: 8px;
+}
 
-    .el-form-item__content {
-      width: 200px;
-    }
-  }
+.button-page-content.is-fullscreen :deep(.search-form-wrapper .el-form-item .el-form-item__content) {
+  width: 200px;
+}
 
-  .search-form-wrapper :deep(.el-form-item.date-range-item .el-form-item__content) {
-    width: auto;
-  }
+.button-page-content.is-fullscreen :deep(.search-form-wrapper .el-form-item.date-range-item .el-form-item__content) {
+  width: auto;
 }
 </style>

@@ -4723,15 +4723,15 @@ const handleRightButtonClick = async (btn: any) => {
       })
       // 检查是否是弹窗配置页面
       if (btn.pageType === 'configPage' && btn.pageConfig) {
-        // 按钮栏按钮：必须选择一行数据才能打开弹窗
-        if (rightSelectedRows.value.length === 0 && !rightCurrentRow.value && !selectedTreeNode.value) {
+        // 按钮栏按钮：必须选择表格行数据才能打开弹窗（树节点不算）
+        if (rightSelectedRows.value.length === 0 && !rightCurrentRow.value) {
           ElMessage.warning('请先选择一行数据')
           return
         }
-        // 按钮栏按钮：传递选中的行或当前树节点作为父数据
+        // 按钮栏按钮：传递选中的行作为父数据
         const parentData = rightSelectedRows.value.length > 0
           ? rightSelectedRows.value[0]
-          : (rightCurrentRow.value || selectedTreeNode.value || {})
+          : rightCurrentRow.value
         await openButtonPageDialog(btn, parentData)
         return
       }
