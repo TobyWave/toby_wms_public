@@ -1,5 +1,5 @@
 <template>
-  <div class="button-page-content" :class="{ 'is-fullscreen': isFullscreen }">
+  <div class="button-page-content" :class="{ 'is-fullscreen': props.isFullscreen }">
     <!-- 工具栏按钮 -->
     <div v-if="toolbarButtons.length > 0" class="toolbar-actions">
       <el-button
