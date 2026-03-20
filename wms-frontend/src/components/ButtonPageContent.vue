@@ -19,6 +19,7 @@
       :stripe="true"
       v-loading="loading"
       @selection-change="handleSelectionChange"
+      @sort-change="handleSortChange"
     >
       <!-- 复选框列 -->
       <el-table-column
@@ -27,15 +28,15 @@
         width="55"
       />
 
-      <!-- 动态列 -->
+      <!-- 动态列（过滤隐藏列） -->
       <el-table-column
-        v-for="col in columns"
+        v-for="col in visibleColumns"
         :key="col.field"
         :prop="col.field"
         :label="getColumnLabel(col)"
-        :width="col.width"
+        :width="col.width || undefined"
         :sortable="col.isSortable ? 'custom' : false"
-        :align="'center'"
+        :align="getColumnAlign(col)"
         :show-overflow-tooltip="true"
       >
         <template #default="{ row }">
@@ -118,6 +119,11 @@ const columns = computed(() => {
   return props.pageConfig.columnList || []
 })
 
+// 可见列（过滤隐藏列）
+const visibleColumns = computed(() => {
+  return columns.value.filter((col: any) => !col.isHidden)
+})
+
 // 按钮配置
 const allButtons = computed(() => {
   return props.pageConfig.buttonList || []
@@ -161,6 +167,15 @@ const getButtonLabel = (btn: ButtonConfig) => {
   }
   // 回退到原始按钮名
   return btn.buttonName || ''
+}
+
+// 获取列对齐方式
+const getColumnAlign = (col: any): string => {
+  // 可以根据列类型或配置返回不同的对齐方式
+  if (col.controlTypeCode === 'ControlType_Number') {
+    return 'right'
+  }
+  return 'center'
 }
 
 // 获取当前页面的 menuId
@@ -354,6 +369,17 @@ const getButtonType = (typeCode: string) => {
 // 选择变化
 const handleSelectionChange = (selection: any[]) => {
   selectedRows.value = selection
+}
+
+// 排序变化
+const handleSortChange = (sortData: { column: any; prop: string; order: string | null }) => {
+  console.log('[ButtonPageContent] 排序变化:', sortData)
+  // 更新排序参数并重新加载数据
+  if (sortData.prop) {
+    props.pageConfig.sortField = sortData.prop
+    props.pageConfig.sortOrder = sortData.order === 'descending' ? 'desc' : 'asc'
+    loadData()
+  }
 }
 
 // 分页变化
