@@ -1073,6 +1073,7 @@
         :parent-data="buttonPageParentData"
         :i18n-config="menuI18nConfig"
         :button-code="clickedButton?.buttonCode"
+        :is-fullscreen="isButtonPageFullscreen"
         @close="handleButtonPageDialogClose"
       />
     </el-dialog>
@@ -1107,6 +1108,7 @@
         :parent-data="buttonPageParentData"
         :i18n-config="menuI18nConfig"
         :button-code="clickedButton?.buttonCode"
+        :is-fullscreen="isButtonPageFullscreen"
         @close="handleButtonPageDialogClose"
       />
     </el-drawer>
@@ -5360,6 +5362,20 @@ onUnmounted(() => {
     .header-actions {
       display: flex;
       gap: 8px;
+    }
+  }
+}
+
+// 按钮弹窗全屏时优化查询栏布局
+.button-page-dialog.is-fullscreen {
+  :deep(.el-dialog__body) {
+    .search-form-wrapper :deep(.el-form-item) {
+      margin-bottom: 8px;
+      margin-right: 8px;
+
+      .el-form-item__content {
+        width: 200px;
+      }
     }
   }
 }

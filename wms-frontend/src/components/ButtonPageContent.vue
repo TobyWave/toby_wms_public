@@ -1,5 +1,5 @@
 <template>
-  <div class="button-page-content">
+  <div class="button-page-content" :class="{ 'is-fullscreen': isFullscreen }">
     <!-- 工具栏按钮 -->
     <div v-if="toolbarButtons.length > 0" class="toolbar-actions">
       <el-button
@@ -192,6 +192,8 @@ interface Props {
   i18nConfig?: Record<string, any>
   /** 按钮代码（用于查找对应的翻译） */
   buttonCode?: string
+  /** 是否全屏 */
+  isFullscreen?: boolean
 }
 
 const props = defineProps<Props>()
@@ -729,5 +731,21 @@ defineExpose({
 
 .button-page-content :deep(.el-table__header-wrapper .el-table__cell) {
   text-align: center !important;
+}
+
+/* 全屏时优化查询栏布局 */
+.button-page-content.is-fullscreen {
+  .search-form-wrapper :deep(.el-form-item) {
+    margin-bottom: 8px;
+    margin-right: 8px;
+
+    .el-form-item__content {
+      width: 200px;
+    }
+  }
+
+  .search-form-wrapper :deep(.el-form-item.date-range-item .el-form-item__content) {
+    width: auto;
+  }
 }
 </style>
