@@ -419,8 +419,8 @@ export interface DynamicQueryParams {
   sortOrder?: 'ASC' | 'DESC'
   /** 语言代码（用于多语言） */
   locale?: string
-  /** 多语言配置 JSON（用于列名、按钮名等翻译） */
-  i18nConfig?: Record<string, any>
+  /** 多语言配置 JSON 字符串（用于列名、按钮名等翻译） */
+  i18nConfig?: string
 }
 
 /**

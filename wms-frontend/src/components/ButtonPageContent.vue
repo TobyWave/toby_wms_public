@@ -13,6 +13,32 @@
       </el-button>
     </div>
 
+    <!-- 查询区域 -->
+    <el-card v-if="hasSearchableColumns" shadow="never" class="search-card">
+      <el-form :inline="true" :model="searchForm" class="search-form">
+        <!-- 普通查询条件 -->
+        <template v-for="col in normalSearchColumns" :key="col.field">
+          <el-form-item :label="getColumnLabel(col)">
+            <!-- 文本框 -->
+            <el-input
+              v-model="searchForm[col.field]"
+              :placeholder="getSearchPlaceholder(col)"
+              clearable
+              style="width: 200px"
+            />
+          </el-form-item>
+        </template>
+
+        <!-- 查询按钮 -->
+        <el-form-item>
+          <el-button type="primary" @click="handleSearch">
+            查询
+          </el-button>
+          <el-button @click="handleReset">重置</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
     <el-table
       :data="tableData"
       :border="true"
@@ -114,6 +140,9 @@ const pageSize = ref(props.pageConfig.defaultPageSize || 20)
 const total = ref(0)
 const selectedRows = ref<any[]>([])
 
+// 查询表单
+const searchForm = ref<Record<string, any>>({})
+
 // 列配置
 const columns = computed(() => {
   return props.pageConfig.columnList || []
@@ -138,6 +167,16 @@ const rowButtons = computed(() => {
     btn.menuPositionCode === 'MenuPosition_Row' ||
     btn.menuPositionCode === 'MenuPosition_ContextMenu'
   )
+})
+
+// 是否有可查询列
+const hasSearchableColumns = computed(() => {
+  return normalSearchColumns.value.length > 0
+})
+
+// 普通查询列（非高级查询）
+const normalSearchColumns = computed(() => {
+  return columns.value.filter((col: any) => col.isSearchable && !col.isAdvancedSearch)
 })
 
 // 获取列标签（支持多语言）
@@ -167,6 +206,24 @@ const getButtonLabel = (btn: ButtonConfig) => {
   }
   // 回退到原始按钮名
   return btn.buttonName || ''
+}
+
+// 获取查询占位符
+const getSearchPlaceholder = (col: any) => {
+  return `请输入${getColumnLabel(col)}`
+}
+
+// 查询
+const handleSearch = () => {
+  currentPage.value = 1
+  loadData()
+}
+
+// 重置查询
+const handleReset = () => {
+  searchForm.value = {}
+  currentPage.value = 1
+  loadData()
 }
 
 // 获取当前页面的 menuId
@@ -233,6 +290,13 @@ const buildQueryParams = () => {
       })
     }
   }
+
+  // 添加查询表单的参数（排除空值）
+  Object.entries(searchForm.value).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      params[key] = value
+    }
+  })
 
   console.log('[ButtonPageContent] 最终构建的查询参数:', params)
   return params
@@ -380,7 +444,7 @@ const loadDataSource = async (dataSourceConfig: string): Promise<any[] | null> =
     if (dataSourceConfig.startsWith('SQL:')) {
       const sql = dataSourceConfig.substring(4).trim()
       const response = await menuApi.queryDataSource(sql)
-      return response || []
+      return (response as any).data || response || []
     }
 
     // 字典数据源
@@ -520,6 +584,20 @@ defineExpose({
   display: flex;
   gap: 8px;
   margin-bottom: 16px;
+}
+
+.search-card {
+  margin-bottom: 16px;
+}
+
+.search-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.search-form .el-form-item {
+  margin-bottom: 0;
 }
 
 /* 确保所有表格单元格居中对齐 */

@@ -2278,6 +2278,30 @@ const handleButtonClick = async (btn: any) => {
       }
       break
 
+    case 'ButtonType_CustomDialog':
+      // 自定义页面按钮
+      console.log('[handleButtonClick] CustomDialog按钮:', {
+        buttonName: btn.buttonName,
+        pageType: btn.pageType,
+        hasPageConfig: !!btn.pageConfig
+      })
+      // 检查是否是弹窗配置页面
+      if (btn.pageType === 'configPage' && btn.pageConfig) {
+        // 按钮栏按钮：必须选择一行数据才能打开弹窗
+        if (selectedRows.value.length === 0 && !currentRow.value) {
+          ElMessage.warning('请先选择一行数据')
+          return
+        }
+        // 按钮栏按钮：传递选中的行或当前行作为父数据
+        const parentData = selectedRows.value.length > 0
+          ? selectedRows.value[0]
+          : currentRow.value
+        await openButtonPageDialog(btn, parentData)
+        return
+      }
+      await handleCustomPage(btn, selectedRows.value.length > 0 ? selectedRows.value[0] : currentRow.value)
+      break
+
     case 'ButtonType_OperationButton':
       // 工具栏操作按钮：批量操作或自定义操作
       try {
@@ -4663,6 +4687,11 @@ const handleRightButtonClick = async (btn: any) => {
       })
       // 检查是否是弹窗配置页面
       if (btn.pageType === 'configPage' && btn.pageConfig) {
+        // 按钮栏按钮：必须选择一行数据才能打开弹窗
+        if (rightSelectedRows.value.length === 0 && !rightCurrentRow.value && !selectedTreeNode.value) {
+          ElMessage.warning('请先选择一行数据')
+          return
+        }
         // 按钮栏按钮：传递选中的行或当前树节点作为父数据
         const parentData = rightSelectedRows.value.length > 0
           ? rightSelectedRows.value[0]
