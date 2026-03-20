@@ -36,7 +36,7 @@
         :label="getColumnLabel(col)"
         :width="col.width || undefined"
         :sortable="col.isSortable ? 'custom' : false"
-        :align="getColumnAlign(col)"
+        align="center"
         :show-overflow-tooltip="true"
       >
         <template #default="{ row }">
@@ -167,15 +167,6 @@ const getButtonLabel = (btn: ButtonConfig) => {
   }
   // 回退到原始按钮名
   return btn.buttonName || ''
-}
-
-// 获取列对齐方式
-const getColumnAlign = (col: any): string => {
-  // 可以根据列类型或配置返回不同的对齐方式
-  if (col.controlTypeCode === 'ControlType_Number') {
-    return 'right'
-  }
-  return 'center'
 }
 
 // 获取当前页面的 menuId
@@ -529,5 +520,22 @@ defineExpose({
   display: flex;
   gap: 8px;
   margin-bottom: 16px;
+}
+
+/* 确保表格单元格对齐生效 */
+.button-page-content :deep(.el-table) .el-table__cell {
+  text-align: inherit;
+}
+
+.button-page-content :deep(.el-table .el-table__cell.right) {
+  text-align: right;
+}
+
+.button-page-content :deep(.el-table .el-table__cell.center) {
+  text-align: center;
+}
+
+.button-page-content :deep(.el-table .el-table__cell.left) {
+  text-align: left;
 }
 </style>
