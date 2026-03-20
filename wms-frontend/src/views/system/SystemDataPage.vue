@@ -1048,11 +1048,25 @@
       v-if="buttonPageConfig?.dialogType === 'dialog' || !buttonPageConfig?.dialogType"
       :model-value="showButtonPageDialog"
       @update:model-value="(val: boolean) => showButtonPageDialog = val"
-      :title="buttonPageDialogTitle"
-      :width="buttonPageConfig?.pageWidth || '50%'"
+      :fullscreen="isButtonPageFullscreen"
+      :width="isButtonPageFullscreen ? '100%' : (buttonPageConfig?.pageWidth || '50%')"
       :close-on-click-modal="false"
       destroy-on-close
+      class="button-page-dialog"
     >
+      <template #header="{ titleId, titleClass }">
+        <div class="dialog-header">
+          <span :id="titleId" :class="titleClass">{{ buttonPageDialogTitle }}</span>
+          <div class="header-actions">
+            <el-button circle @click="toggleButtonPageFullscreen">
+              <template #icon>
+                <svg v-if="isButtonPageFullscreen" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><path fill="currentColor" d="M512 64a448 448 0 1 1 0 896 448 448 0 0 1 0-896zm0 393.664H352.256a32 32 0 1 0 0 64H448V613.44a32 32 0 0 0 64 0v-91.776h95.744a32 32 0 1 0 0-64H512v-91.776a32 32 0 1 0-64 0v91.776z"></path></svg>
+                <svg v-else xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><path fill="currentColor" d="M160 96h704a32 32 0 0 1 32 32v704a32 32 0 0 1-32 32H160a32 32 0 0 1-32-32V128a32 32 0 0 1 32-32zm32 64v640h640V160H192z"></path></svg>
+              </template>
+            </el-button>
+          </div>
+        </div>
+      </template>
       <ButtonPageContent
         v-if="buttonPageConfig"
         :page-config="buttonPageConfig"
@@ -1074,6 +1088,19 @@
       :close-on-click-modal="false"
       destroy-on-close
     >
+      <template #header>
+        <div class="drawer-header">
+          <span>{{ buttonPageDialogTitle }}</span>
+          <div class="header-actions">
+            <el-button circle @click="toggleButtonPageFullscreen">
+              <template #icon>
+                <svg v-if="isButtonPageFullscreen" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><path fill="currentColor" d="M512 64a448 448 0 1 1 0 896 448 448 0 0 1 0-896zm0 393.664H352.256a32 32 0 1 0 0 64H448V613.44a32 32 0 0 0 64 0v-91.776h95.744a32 32 0 1 0 0-64H512v-91.776a32 32 0 1 0-64 0v91.776z"></path></svg>
+                <svg v-else xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><path fill="currentColor" d="M160 96h704a32 32 0 0 1 32 32v704a32 32 0 0 1-32 32H160a32 32 0 0 1-32-32V128a32 32 0 0 1 32-32zm32 64v640h640V160H192z"></path></svg>
+              </template>
+            </el-button>
+          </div>
+        </div>
+      </template>
       <ButtonPageContent
         v-if="buttonPageConfig"
         :page-config="buttonPageConfig"
@@ -1319,6 +1346,7 @@ const buttonPageConfig = ref<any>(null)
 const buttonPageParentData = ref<any>(null)
 const buttonPageDialogTitle = ref('')
 const clickedButton = ref<any>(null) // 当前点击的按钮
+const isButtonPageFullscreen = ref(false) // 按钮弹窗全屏状态
 
 // 当前菜单的多语言配置
 const menuI18nConfig = computed(() => {
@@ -2827,7 +2855,13 @@ const handleButtonPageDialogClose = () => {
   showButtonPageDialog.value = false
   buttonPageConfig.value = null
   buttonPageParentData.value = null
+  isButtonPageFullscreen.value = false // 重置全屏状态
   getPageData() // 刷新列表
+}
+
+// 切换按钮弹窗全屏
+const toggleButtonPageFullscreen = () => {
+  isButtonPageFullscreen.value = !isButtonPageFullscreen.value
 }
 
 // 处理自定义对话框
@@ -5296,6 +5330,36 @@ onUnmounted(() => {
     // 其他 span 标签文字大小统一
     span {
       font-size: 13px;
+    }
+  }
+}
+
+// 按钮弹窗全屏样式
+.button-page-dialog {
+  .dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+
+    .header-actions {
+      display: flex;
+      gap: 8px;
+    }
+  }
+}
+
+// Drawer 头部样式
+:deep(.el-drawer) {
+  .drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+
+    .header-actions {
+      display: flex;
+      gap: 8px;
     }
   }
 }
