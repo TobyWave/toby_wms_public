@@ -299,11 +299,11 @@ const loadData = async () => {
       sortField: props.pageConfig.sortField,
       sortOrder: (props.pageConfig.sortOrder || 'asc').toUpperCase() as any,
       locale: localeStore.locale, // 传递当前语言
-      i18nConfig: props.i18nConfig && props.buttonCode ? {
+      i18nConfig: props.i18nConfig && props.buttonCode ? JSON.stringify({
         buttons: {
           [props.buttonCode]: props.i18nConfig.buttons?.[props.buttonCode]
         }
-      } : undefined // 传递弹窗按钮的 i18n 配置
+      }) : undefined // 传递弹窗按钮的 i18n 配置（转换为 JSON 字符串）
     })
 
     console.log('[ButtonPageContent] 查询结果:', response)
