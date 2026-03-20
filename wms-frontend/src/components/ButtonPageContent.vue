@@ -32,7 +32,7 @@
                 end-placeholder="结束日期"
                 clearable
                 value-format="YYYY-MM-DD"
-                style="width: 220px"
+                class="date-range-picker"
               />
               <!-- 日期时间范围选择器 -->
               <el-date-picker
@@ -43,7 +43,7 @@
                 end-placeholder="结束时间"
                 clearable
                 value-format="YYYY-MM-DD HH:mm:ss"
-                style="width: 360px"
+                class="datetime-range-picker"
               />
               <!-- 下拉框（仅当配置了数据源时才显示选项） -->
               <el-select
@@ -51,7 +51,7 @@
                 v-model="searchForm[col.field]"
                 :placeholder="`请选择${getColumnLabelForForm(col)}`"
                 clearable
-                style="width: 190px"
+                class="form-select"
               >
                 <el-option
                   v-for="item in getDictionaryData(col.field)"
@@ -69,7 +69,7 @@
                 multiple
                 collapse-tags
                 collapse-tags-tooltip
-                style="width: 190px"
+                class="form-select"
               >
                 <el-option
                   v-for="item in getDictionaryData(col.field)"
@@ -84,6 +84,7 @@
                 v-model="searchForm[col.field]"
                 :placeholder="`请输入${getColumnLabelForForm(col)}`"
                 clearable
+                class="form-input-number"
               />
               <!-- 文本框（兜底） -->
               <el-input
@@ -91,6 +92,7 @@
                 v-model="searchForm[col.field]"
                 :placeholder="`请输入${getColumnLabelForForm(col)}`"
                 clearable
+                class="form-input"
               />
             </el-form-item>
           </template>
@@ -278,11 +280,6 @@ const getButtonLabel = (btn: ButtonConfig) => {
   }
   // 回退到原始按钮名
   return btn.buttonName || ''
-}
-
-// 获取查询占位符
-const getSearchPlaceholder = (col: any) => {
-  return `请输入${getColumnLabel(col)}`
 }
 
 // 获取列标签（用于表单，支持多语言）
@@ -647,15 +644,6 @@ onMounted(async () => {
     buttonCode: props.buttonCode,
     isFullscreen: props.isFullscreen
   })
-  console.log('[ButtonPageContent] onMounted - i18nConfig.buttons:', props.i18nConfig?.buttons)
-  console.log('[ButtonPageContent] onMounted - specific button i18n:', props.i18nConfig?.buttons?.[props.buttonCode || ''])
-  console.log('[ButtonPageContent] onMounted - props:', {
-    pageConfig: props.pageConfig,
-    i18nConfig: props.i18nConfig,
-    buttonCode: props.buttonCode
-  })
-  console.log('[ButtonPageContent] onMounted - i18nConfig.buttons:', props.i18nConfig?.buttons)
-  console.log('[ButtonPageContent] onMounted - specific button i18n:', props.i18nConfig?.buttons?.[props.buttonCode || ''])
 
   // 预加载数据源
   await preloadDataSources()
@@ -720,15 +708,40 @@ defineExpose({
 
 .search-form-wrapper :deep(.el-form-item .el-form-item__label) {
   width: auto;
-  min-width: 60px;
-  max-width: 120px;
+  min-width: 50px;
+  max-width: 100px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  padding-right: 8px;
 }
 
 .search-form-wrapper :deep(.el-form-item .el-form-item__content) {
-  width: 160px;
+  width: 140px;
+}
+
+// 日期范围选择器
+.search-form-wrapper :deep(.date-range-picker) {
+  width: 200px;
+}
+
+.search-form-wrapper :deep(.datetime-range-picker) {
+  width: 320px;
+}
+
+// 下拉框
+.search-form-wrapper :deep(.form-select) {
+  width: 140px;
+}
+
+// 数字输入框
+.search-form-wrapper :deep(.form-input-number) {
+  width: 140px;
+}
+
+// 文本输入框
+.search-form-wrapper :deep(.form-input) {
+  width: 140px;
 }
 
 .search-form-wrapper :deep(.el-form-item.date-range-item .el-form-item__content) {
@@ -757,11 +770,25 @@ defineExpose({
   margin-right: 8px;
 }
 
-.button-page-content.is-fullscreen :deep(.search-form-wrapper .el-form-item .el-form-item__content) {
-  width: 180px;
+.button-page-content.is-fullscreen :deep(.search-form-wrapper .el-form-item .el-form-item__label) {
+  max-width: 120px;
 }
 
-.button-page-content.is-fullscreen :deep(.search-form-wrapper .el-form-item.date-range-item .el-form-item__content) {
-  width: auto;
+.button-page-content.is-fullscreen :deep(.search-form-wrapper .el-form-item .el-form-item__content) {
+  width: 160px;
+}
+
+.button-page-content.is-fullscreen :deep(.date-range-picker) {
+  width: 220px;
+}
+
+.button-page-content.is-fullscreen :deep(.datetime-range-picker) {
+  width: 360px;
+}
+
+.button-page-content.is-fullscreen :deep(.form-select),
+.button-page-content.is-fullscreen :deep(.form-input-number),
+.button-page-content.is-fullscreen :deep(.form-input) {
+  width: 160px;
 }
 </style>
