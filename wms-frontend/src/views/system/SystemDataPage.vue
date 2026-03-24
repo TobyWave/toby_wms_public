@@ -5271,13 +5271,10 @@ onUnmounted(() => {
 // 表单控件居中显示
 :deep(.el-dialog) {
   .el-form {
-    max-width: 550px;
     margin: 0 auto;
   }
 
   .el-form-item {
-    display: flex;
-    justify-content: center;
 
     .el-form-item__label {
       text-align: right;

@@ -32,7 +32,7 @@
                 end-placeholder="结束日期"
                 clearable
                 value-format="YYYY-MM-DD"
-                class="date-range-picker"
+                style="width: 220px"
               />
               <!-- 日期时间范围选择器 -->
               <el-date-picker
@@ -43,7 +43,7 @@
                 end-placeholder="结束时间"
                 clearable
                 value-format="YYYY-MM-DD HH:mm:ss"
-                class="datetime-range-picker"
+                style="width: 360px"
               />
               <!-- 下拉框（仅当配置了数据源时才显示选项） -->
               <el-select
@@ -51,7 +51,7 @@
                 v-model="searchForm[col.field]"
                 :placeholder="`请选择${getColumnLabelForForm(col)}`"
                 clearable
-                class="form-select"
+                style="width: 190px"
               >
                 <el-option
                   v-for="item in getDictionaryData(col.field)"
@@ -69,7 +69,7 @@
                 multiple
                 collapse-tags
                 collapse-tags-tooltip
-                class="form-select"
+                style="width: 190px"
               >
                 <el-option
                   v-for="item in getDictionaryData(col.field)"
@@ -84,7 +84,6 @@
                 v-model="searchForm[col.field]"
                 :placeholder="`请输入${getColumnLabelForForm(col)}`"
                 clearable
-                class="form-input-number"
               />
               <!-- 文本框（兜底） -->
               <el-input
@@ -92,7 +91,6 @@
                 v-model="searchForm[col.field]"
                 :placeholder="`请输入${getColumnLabelForForm(col)}`"
                 clearable
-                class="form-input"
               />
             </el-form-item>
           </template>
@@ -100,7 +98,6 @@
 
         <!-- 右侧按钮组 -->
         <div class="search-actions">
-          <!-- 查询和重置按钮 -->
           <el-button @click="handleReset">
             刷新
           </el-button>
@@ -677,50 +674,51 @@ defineExpose({
 
 .search-card {
   margin-bottom: 16px;
-}
 
-.search-card :deep(.el-card__body) {
-  padding: 8px 12px;
-}
+  :deep(.el-card__body) {
+    padding: 8px 12px;
+  }
 
-.search-form-wrapper {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
+  .search-form-wrapper {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
 
-.search-form-wrapper .search-form {
-  flex: 1;
-  min-width: 0;
-}
+    .search-form {
+      flex: 1;
+      min-width: 0;
 
-.search-form-wrapper :deep(.el-form) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-}
+      :deep(.el-form) {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: flex-start;
+      }
 
-.search-form-wrapper :deep(.el-form-item) {
-  margin-bottom: 10px;
-  margin-right: 10px;
-}
+      :deep(.el-form-item) {
+        display: inline-flex !important;
+        margin-bottom: 10px;
+        margin-right: 10px;
 
-.search-form-wrapper :deep(.el-form-item .el-form-item__content) {
-  width: 190px;
-}
+        .el-form-item__content {
+          width: 190px;
+        }
 
-/* 日期范围选择器需要更宽的空间 */
-.search-form-wrapper :deep(.el-form-item.date-range-item .el-form-item__content) {
-  width: auto;
-}
+        /* 日期范围选择器需要更宽的空间 */
+        &.date-range-item .el-form-item__content {
+          width: auto;
+        }
+      }
+    }
 
-.search-form-wrapper .search-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  align-self: flex-start;
-  margin-top: 2px;
+    .search-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      align-self: flex-start;
+      margin-top: 2px;
+    }
+  }
 }
 
 /* 确保所有表格单元格居中对齐 */
@@ -730,15 +728,5 @@ defineExpose({
 
 .button-page-content :deep(.el-table__header-wrapper .el-table__cell) {
   text-align: center !important;
-}
-
-.button-page-content.is-fullscreen :deep(.datetime-range-picker) {
-  width: 360px;
-}
-
-.button-page-content.is-fullscreen :deep(.form-select),
-.button-page-content.is-fullscreen :deep(.form-input-number),
-.button-page-content.is-fullscreen :deep(.form-input) {
-  width: 160px;
 }
 </style>
