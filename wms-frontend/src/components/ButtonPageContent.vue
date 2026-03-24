@@ -1,18 +1,5 @@
 <template>
   <div class="button-page-content" :class="{ 'is-fullscreen': props.isFullscreen }">
-    <!-- 工具栏按钮 -->
-    <div v-if="toolbarButtons.length > 0" class="toolbar-actions">
-      <el-button
-        v-for="btn in toolbarButtons"
-        :key="btn.buttonCode"
-        :icon="btn.icon"
-        :type="getButtonType(btn.typeCode)"
-        @click="handleToolbarButtonClick(btn)"
-      >
-        {{ getButtonLabel(btn) }}
-      </el-button>
-    </div>
-
     <!-- 查询区域 -->
     <el-card v-if="hasSearchableColumns" shadow="never" class="search-card">
       <div class="search-form-wrapper">
@@ -108,6 +95,19 @@
       </div>
     </el-card>
 
+      <!-- 工具栏按钮 -->
+    <div v-if="toolbarButtons.length > 0" class="toolbar-actions">
+      <el-button
+        v-for="btn in toolbarButtons"
+        :key="btn.buttonCode"
+        :icon="btn.icon"
+        :type="getButtonType(btn.typeCode)"
+        @click="handleToolbarButtonClick(btn)"
+      >
+        {{ getButtonLabel(btn) }}
+      </el-button>
+    </div>
+
     <el-table
       :data="tableData"
       :border="true"
@@ -193,6 +193,8 @@ interface Props {
   buttonCode?: string
   /** 是否全屏 */
   isFullscreen?: boolean
+  /** 菜单ID（用于API请求获取页面数据） */
+  menuId?: string
 }
 
 const props = defineProps<Props>()
@@ -255,11 +257,8 @@ const getColumnLabel = (col: any) => {
   // 如果有 i18n 配置，尝试获取翻译
   if (props.i18nConfig && props.buttonCode) {
     const buttonI18n = props.i18nConfig.buttons?.[props.buttonCode]
-    console.log('[ButtonPageContent] getColumnLabel - buttonCode:', props.buttonCode, 'buttonI18n:', buttonI18n)
     const columnI18n = buttonI18n?.dialogConfig?.columns?.[col.field]
-    console.log('[ButtonPageContent] getColumnLabel - col.field:', col.field, 'columnI18n:', columnI18n)
     const translatedLabel = getI18nText(columnI18n?.label)
-    console.log('[ButtonPageContent] getColumnLabel - translatedLabel:', translatedLabel)
     if (translatedLabel) return translatedLabel
   }
   // 回退到原始列名
@@ -315,6 +314,12 @@ const handleReset = () => {
 
 // 获取当前页面的 menuId
 const getCurrentMenuId = (): string => {
+  // 优先使用 prop 传递的 menuId
+  if (props.menuId) {
+    return props.menuId
+  }
+
+  // 回退到路由参数获取
   const paramsMenuId = route.params.menuId
   if (paramsMenuId) {
     return Array.isArray(paramsMenuId) ? paramsMenuId[0] : paramsMenuId
@@ -347,12 +352,8 @@ const buildQueryParams = () => {
       mappings = []
     }
 
-    console.log('[ButtonPageContent] 解析后的数据映射:', mappings)
-    console.log('[ButtonPageContent] 父页面数据:', props.parentData)
-
     if (Array.isArray(mappings) && mappings.length > 0) {
       mappings.forEach((mapping: any) => {
-        console.log('[ButtonPageContent] 处理映射:', mapping)
         if (mapping.sourceField && mapping.targetField) {
           // 尝试直接匹配（区分大小写）
           let sourceValue = props.parentData?.[mapping.sourceField]
@@ -365,11 +366,9 @@ const buildQueryParams = () => {
             )
             if (matchedKey) {
               sourceValue = props.parentData[matchedKey]
-              console.log('[ButtonPageContent] 不区分大小写匹配到字段:', mapping.sourceField, '->', matchedKey)
             }
           }
 
-          console.log('[ButtonPageContent] 源字段值:', mapping.sourceField, '=', sourceValue)
           if (sourceValue !== undefined && sourceValue !== null) {
             params[mapping.targetField] = sourceValue
           }
@@ -385,7 +384,6 @@ const buildQueryParams = () => {
     }
   })
 
-  console.log('[ButtonPageContent] 最终构建的查询参数:', params)
   return params
 }
 
@@ -428,26 +426,15 @@ const buildSqlWithWhere = (baseSql: string, params: Record<string, any>) => {
 const loadData = async () => {
   loading.value = true
   try {
-    console.log('[ButtonPageContent] 开始加载数据:', {
-      pageConfig: props.pageConfig,
-      parentData: props.parentData,
-      i18nConfig: props.i18nConfig,
-      buttonCode: props.buttonCode
-    })
-
     const params = buildQueryParams()
-    console.log('[ButtonPageContent] 构建的查询参数:', params)
 
     let sql = props.pageConfig.sqlText || ''
-    console.log('[ButtonPageContent] 原始SQL:', sql)
 
     // 如果有数据映射参数，自动添加WHERE条件
     if (sql && Object.keys(params).length > 0) {
       sql = buildSqlWithWhere(sql, params)
-      console.log('[ButtonPageContent] 添加WHERE后的SQL:', sql)
       // 然后替换占位符为实际值
       sql = replaceSqlPlaceholders(sql, params)
-      console.log('[ButtonPageContent] 替换占位符后的SQL:', sql)
     }
 
     const response = await menuApi.queryDynamicData({
@@ -466,11 +453,9 @@ const loadData = async () => {
       }) : undefined // 传递弹窗按钮的 i18n 配置（转换为 JSON 字符串）
     })
 
-    console.log('[ButtonPageContent] 查询结果:', response)
     const responseData = (response as any).data || response
     tableData.value = responseData.records || []
     total.value = responseData.total || 0
-    console.log('[ButtonPageContent] 处理后的数据:', { tableData: tableData.value, total: total.value })
   } catch (error: any) {
     console.error('[ButtonPageContent] 加载数据失败:', error)
     ElMessage.error(error.message || error.errorMsg || '加载数据失败')
@@ -495,7 +480,6 @@ const preloadDataSources = async () => {
   })
 
   await Promise.allSettled(promises)
-  console.log('[ButtonPageContent] 数据源预加载完成:', dataSourceCache.value)
 }
 
 // 为单个列加载数据源
@@ -538,7 +522,6 @@ const loadDataSource = async (dataSourceConfig: string): Promise<any[] | null> =
     if (dataSourceConfig.startsWith('DIC:')) {
       const dictCode = dataSourceConfig.substring(4).trim()
       // TODO: 从字典服务加载
-      console.log('[ButtonPageContent] 字典数据源:', dictCode)
       return null
     }
 
@@ -599,7 +582,6 @@ const handleSelectionChange = (selection: any[]) => {
 
 // 排序变化
 const handleSortChange = (sortData: { column: any; prop: string; order: string | null }) => {
-  console.log('[ButtonPageContent] 排序变化:', sortData)
   // 更新排序参数并重新加载数据
   if (sortData.prop) {
     props.pageConfig.sortField = sortData.prop
@@ -621,27 +603,18 @@ const handleCurrentChange = (page: number) => {
 
 // 工具栏按钮点击
 const handleToolbarButtonClick = async (btn: ButtonConfig) => {
-  console.log('[ButtonPageContent] 工具栏按钮点击:', btn)
   ElMessage.info(`点击按钮: ${btn.buttonName}`)
   // TODO: 根据按钮类型执行相应操作
 }
 
 // 行按钮点击
 const handleRowButtonClick = async (btn: ButtonConfig, row: any) => {
-  console.log('[ButtonPageContent] 行按钮点击:', btn, row)
   ElMessage.info(`点击按钮: ${btn.buttonName}`)
   // TODO: 根据按钮类型执行相应操作
 }
 
 // 初始化
 onMounted(async () => {
-  console.log('[ButtonPageContent] onMounted - props:', {
-    pageConfig: props.pageConfig,
-    i18nConfig: props.i18nConfig,
-    buttonCode: props.buttonCode,
-    isFullscreen: props.isFullscreen
-  })
-
   // 预加载数据源
   await preloadDataSources()
 

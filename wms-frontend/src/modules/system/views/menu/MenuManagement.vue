@@ -186,8 +186,6 @@
                 </el-col>
               </el-row>
 
-              <!-- 隐藏字段: 英文名称 -->
-
               <!-- 菜单目录提示 -->
               <el-alert
                 v-if="menuForm.pageType === 'directory'"
@@ -250,7 +248,7 @@
                           </el-input>
                           <div style="color: #909399; font-size: 12px; flex: 1;">
                             <el-icon><InfoFilled /></el-icon>
-                            用于生成按钮的SQL语句，格式：数据库名.表名，如：toby_wms.sys_user
+                            用于生成按钮的SQL语句，格式：数据库名.表名，如：sys_user
                           </div>
                         </div>
                       </el-form-item>
@@ -622,9 +620,9 @@
                         <el-divider content-position="left">关联配置（右侧列表）</el-divider>
 
                         <el-form-item label="关联字段" prop="linkField">
-                          <el-input v-model="detailTable.linkField" placeholder="如: category_id（用于关联左侧树节点的值字段）" />
+                          <el-input v-model="detailTable.linkField" placeholder="如: parent_id（用于关联左侧树节点的值字段）" />
                           <div style="color: #909399; font-size: 12px; margin-top: 4px;">
-                            点击左侧树节点时，使用此字段值作为查询条件：WHERE {{ detailTable.linkField || 'category_id' }} = {选中的树节点ID}
+                            点击左侧树节点时，使用此字段值作为查询条件：WHERE {{ detailTable.linkField || 'parent_id' }} = {选中的树节点ID}
                           </div>
                         </el-form-item>
                       </template>
@@ -638,7 +636,7 @@
                         </el-form-item>
 
                         <el-form-item label="从表外键" prop="foreignKey">
-                          <el-input v-model="detailTable.foreignKey" placeholder="如: order_id" />
+                          <el-input v-model="detailTable.foreignKey" placeholder="如: parent_id" />
                         </el-form-item>
                       </template>
                     </el-tab-pane>
@@ -669,7 +667,7 @@
                         <div style="display: flex; align-items: center; gap: 12px;">
                           <el-input v-model="detailTable.masterKey" placeholder="主表主键，如: id" style="width: 200px;" />
                           <span>→</span>
-                          <el-input v-model="detailTable.foreignKey" placeholder="从表外键，如: order_id" style="width: 200px;" />
+                          <el-input v-model="detailTable.foreignKey" placeholder="从表外键，如: parent_id" style="width: 200px;" />
                         </div>
                         <div style="color: #909399; font-size: 12px; margin-top: 4px;">
                           <el-icon><InfoFilled /></el-icon>
@@ -1317,6 +1315,24 @@
 
               <!-- 数据源配置 -->
               <el-tab-pane label="数据源" name="datasource">
+                <el-form-item label="数据库表名">
+                  <div style="display: flex; align-items: center; gap: 12px;">
+                    <el-input
+                      v-model="currentButtonConfig.pageConfig.tableName"
+                      placeholder="如: technologyroute"
+                      clearable
+                      style="width: 300px;"
+                    >
+                      <template #prepend>
+                        <el-icon><Grid /></el-icon>
+                      </template>
+                    </el-input>
+                    <div style="color: #909399; font-size: 12px; flex: 1;">
+                      <el-icon><InfoFilled /></el-icon>
+                      用于生成按钮的SQL语句（INSERT、UPDATE、DELETE等）
+                    </div>
+                  </div>
+                </el-form-item>
                 <el-form-item label="SQL">
                   <el-input
                     v-model="currentButtonConfig.pageConfig.sqlText"
@@ -4316,8 +4332,6 @@ const generateDefaultButtons = () => {
   // 从列配置中获取可编辑的字段（排除系统字段、表单隐藏字段和主键字段）
   // 注意：这里应该判断表单属性(showInEdit)而不是列表属性(isHidden)
   const editableColumns = (columnList.value || []).filter((col: any) => {
-    // const fieldNameLower = (col.field || '').toLowerCase()
-    //const isSystemField = ['create_time', 'create_by', 'update_time', 'update_by', 'deleted', 'status'].includes(fieldNameLower)
     const isPrimaryKey = col.isPrimaryKey === true
     const hiddenInForm = col.hiddenInForm === true
     return !hiddenInForm && !isPrimaryKey && col.showInEdit !== false
@@ -5209,16 +5223,27 @@ const openButtonPageButtonConfigDialog = (buttonIndex: number) => {
   currentButtonConfig.value = { ...button }
   currentDetailTableIndex.value = -2 // 标记为弹窗页面的按钮
 
-  // 判断配置类型
+  // 判断配置类型并初始化对应的编辑变量
   if (button.apiUrl && button.apiUrl.trim()) {
     buttonConfigType.value = 'api'
     editableButtonApiUrl.value = button.apiUrl || ''
     editableButtonApiMethod.value = button.apiMethod || 'POST'
     editableButtonApiParams.value = button.apiParams || ''
+    editableButtonSql.value = ''
   } else if (button.pageType && button.pageType.trim()) {
     buttonConfigType.value = 'page'
+    editableButtonSql.value = ''
+    editableButtonApiUrl.value = ''
+    editableButtonApiMethod.value = 'POST'
+    editableButtonApiParams.value = ''
   } else {
     buttonConfigType.value = 'sql'
+    // 初始化 SQL 编辑框的值，优先使用已有的 sqlText
+    const existingSql = button.sqlText || ''
+    editableButtonSql.value = existingSql
+    editableButtonApiUrl.value = ''
+    editableButtonApiMethod.value = 'POST'
+    editableButtonApiParams.value = ''
   }
 
   buttonConfigDialogVisible.value = true
@@ -5226,34 +5251,77 @@ const openButtonPageButtonConfigDialog = (buttonIndex: number) => {
 
 // 生成弹窗页面默认按钮
 const generateButtonPageDefaultButtons = () => {
-  if (!currentButtonConfig.value.pageConfig) {
+  // 确保弹窗页面配置存在
+  if (!currentButtonConfig.value?.pageConfig) {
     currentButtonConfig.value.pageConfig = {}
   }
-  if (!currentButtonConfig.value.pageConfig.buttonList) {
-    currentButtonConfig.value.pageConfig.buttonList = []
+
+  const pageConfig = currentButtonConfig.value.pageConfig
+
+  // 确保按钮列表存在
+  if (!pageConfig.buttonList) {
+    pageConfig.buttonList = []
   }
 
-  const list = currentButtonConfig.value.pageConfig.buttonList
+  // 优先使用配置的表名，否则从SQL中提取
+  let tableName = pageConfig.tableName
+  if (!tableName) {
+    tableName = extractTableName(pageConfig.sqlText || '')
+  }
+
+  if (!tableName || tableName === 'table_name') {
+    ElMessage.warning('请先配置数据库表名或在数据源标签页配置SQL语句')
+    return
+  }
+
+  // 从列配置中查找主键字段
+  const primaryKeyColumn = (pageConfig.columnList || []).find((col: any) => col.isPrimaryKey === true)
+  const primaryKeyField = primaryKeyColumn?.field || 'id'
+
+  // 从列配置中获取可编辑的字段（排除系统字段、表单隐藏字段和主键字段）
+  const editableColumns = (pageConfig.columnList || []).filter((col: any) => {
+    const isPrimaryKey = col.isPrimaryKey === true
+    const hiddenInForm = col.hiddenInForm === true
+    return !hiddenInForm && !isPrimaryKey && col.showInEdit !== false
+  })
+
+  // 生成字段列表字符串（新增时需要包含主键字段）
+  const fieldNames = editableColumns.map((col: any) => col.field).filter(Boolean)
+
+  // 新增按钮：主键字段 + 其他可编辑字段
+  const addFieldNames = primaryKeyField ? [primaryKeyField, ...fieldNames] : fieldNames
+  const addFieldsStr = addFieldNames.length > 0 ? addFieldNames.join(',\n    ') : '字段1, 字段2, 字段3'
+  const addValuesStr = addFieldNames.length > 0 ? addFieldNames.map((f: any) => `#{${f}}`).join(',\n    ') : '#{字段1}, #{字段2}, #{字段3}'
+
+  // 编辑/删除/查看按钮：只需要其他可编辑字段，WHERE条件使用主键
+  const setStr = fieldNames.length > 0 ? fieldNames.map((f: any) => `${f} = #{${f}}`).join(',\n    ') : '字段1 = #{字段1}, 字段2 = #{字段2}'
+  const whereStr = `WHERE ${primaryKeyField} = #{${primaryKeyField}};`
 
   // 检查是否已经有默认按钮
-  const hasAddButton = list.some(btn => btn.typeCode === 'ButtonType_AddButton')
-  const hasEditButton = list.some(btn => btn.typeCode === 'ButtonType_EditButton')
-  const hasDeleteButton = list.some(btn => btn.typeCode === 'ButtonType_DeleteButton')
+  const buttonList = pageConfig.buttonList
+  const hasAddButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_AddButton')
+  const hasEditButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_EditButton')
+  const hasViewButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_ViewButton')
+  const hasDeleteButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_DeleteButton')
+  const hasSoftDeleteButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_SoftDeleteButton')
+  const hasExportButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_ExportButton')
+  const hasBatchEditButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_BatchEditButton')
+  const hasOperationButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_OperationButton')
 
-  const maxSortNumber = list.length > 0 ? Math.max(...list.map(btn => btn.sortNumber || 0)) : 0
+  const maxSortNumber = buttonList.length > 0 ? Math.max(...buttonList.map((btn: any) => btn.sortNumber || 0)) : 0
 
   if (!hasAddButton) {
-    list.push({
+    buttonList.push({
       id: undefined,
       buttonCode: 'btn_page_add',
       buttonName: '新增',
       icon: 'Plus',
       typeCode: 'ButtonType_AddButton',
-      sortNumber: maxSortNumber + 1,
       menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: maxSortNumber + 1,
       pageType: '',
       pageValue: '',
-      sqlText: '',
+      sqlText: `INSERT INTO ${tableName} (\n    ${addFieldsStr}\n)\nVALUES (\n    ${addValuesStr}\n);`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -5261,17 +5329,35 @@ const generateButtonPageDefaultButtons = () => {
   }
 
   if (!hasEditButton) {
-    list.push({
+    buttonList.push({
       id: undefined,
       buttonCode: 'btn_page_edit',
       buttonName: '编辑',
       icon: 'Edit',
       typeCode: 'ButtonType_EditButton',
-      sortNumber: maxSortNumber + 2,
       menuPositionCode: 'MenuPosition_Row',
+      sortNumber: maxSortNumber + 2,
       pageType: '',
       pageValue: '',
-      sqlText: '',
+      sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\n${whereStr}`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    })
+  }
+
+  if (!hasViewButton) {
+    buttonList.push({
+      id: undefined,
+      buttonCode: 'btn_page_view',
+      buttonName: '查看',
+      icon: 'View',
+      typeCode: 'ButtonType_ViewButton',
+      menuPositionCode: 'MenuPosition_Row',
+      sortNumber: maxSortNumber + 3,
+      pageType: '',
+      pageValue: '',
+      sqlText: `SELECT * FROM ${tableName}\n${whereStr}`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -5279,14 +5365,68 @@ const generateButtonPageDefaultButtons = () => {
   }
 
   if (!hasDeleteButton) {
-    list.push({
+    buttonList.push({
       id: undefined,
       buttonCode: 'btn_page_delete',
       buttonName: '删除',
       icon: 'Delete',
       typeCode: 'ButtonType_DeleteButton',
-      sortNumber: maxSortNumber + 3,
       menuPositionCode: 'MenuPosition_Row',
+      sortNumber: maxSortNumber + 4,
+      pageType: '',
+      pageValue: '',
+      sqlText: `DELETE FROM ${tableName}\n${whereStr}`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    })
+  }
+
+  if (!hasSoftDeleteButton) {
+    buttonList.push({
+      id: undefined,
+      buttonCode: 'btn_page_soft_delete',
+      buttonName: '软删除',
+      icon: 'RemoveFilled',
+      typeCode: 'ButtonType_SoftDeleteButton',
+      menuPositionCode: 'MenuPosition_Row',
+      sortNumber: maxSortNumber + 5,
+      pageType: '',
+      pageValue: '',
+      sqlText: `UPDATE ${tableName}\nSET deleted = 1\n${whereStr}`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    })
+  }
+
+  if (!hasExportButton) {
+    buttonList.push({
+      id: undefined,
+      buttonCode: 'btn_page_export',
+      buttonName: '导出',
+      icon: 'Download',
+      typeCode: 'ButtonType_ExportButton',
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: maxSortNumber + 6,
+      pageType: '',
+      pageValue: '',
+      sqlText: `SELECT * FROM ${tableName};`,
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    })
+  }
+
+  if (!hasBatchEditButton) {
+    buttonList.push({
+      id: undefined,
+      buttonCode: 'btn_page_batch_edit',
+      buttonName: '批量操作',
+      icon: 'Operation',
+      typeCode: 'ButtonType_BatchEditButton',
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: maxSortNumber + 7,
       pageType: '',
       pageValue: '',
       sqlText: '',
@@ -5296,7 +5436,25 @@ const generateButtonPageDefaultButtons = () => {
     })
   }
 
-  ElMessage.success('已生成默认按钮（新增、编辑、删除）')
+  if (!hasOperationButton) {
+    buttonList.push({
+      id: undefined,
+      buttonCode: 'btn_page_custom',
+      buttonName: '自定义操作',
+      icon: 'Operation',
+      typeCode: 'ButtonType_OperationButton',
+      menuPositionCode: 'MenuPosition_Row',
+      sortNumber: maxSortNumber + 8,
+      pageType: '',
+      pageValue: '',
+      sqlText: '',
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: ''
+    })
+  }
+
+  ElMessage.success(`已生成默认按钮（共8个：新增、编辑、查看、删除、软删除、导出、批量操作、自定义）`)
 }
 
 // ==================== 导入导出相关方法 ====================

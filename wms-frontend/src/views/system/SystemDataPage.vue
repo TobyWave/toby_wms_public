@@ -1074,6 +1074,7 @@
         :i18n-config="menuI18nConfig"
         :button-code="clickedButton?.buttonCode"
         :is-fullscreen="isButtonPageFullscreen"
+        :menu-id="getMenuId()"
         @close="handleButtonPageDialogClose"
       />
     </el-dialog>
@@ -1109,6 +1110,7 @@
         :i18n-config="menuI18nConfig"
         :button-code="clickedButton?.buttonCode"
         :is-fullscreen="isButtonPageFullscreen"
+        :menu-id="getMenuId()"
         @close="handleButtonPageDialogClose"
       />
     </el-drawer>
@@ -1354,9 +1356,6 @@ const isButtonPageFullscreen = ref(false) // 按钮弹窗全屏状态
 const menuI18nConfig = computed(() => {
   // 直接从 menuConfig 获取 i18nData，因为它已经在 getPageConfig 中解析过了
   const i18nData = menuConfig.value?.i18nData
-  console.log('[SystemDataPage] menuI18nConfig - menuConfig.value:', menuConfig.value)
-  console.log('[SystemDataPage] menuI18nConfig - i18nData:', i18nData)
-  console.log('[SystemDataPage] menuI18nConfig - i18nData?.buttons:', i18nData?.buttons)
   return i18nData || {}
 })
 
@@ -4716,11 +4715,6 @@ const handleRightButtonClick = async (btn: any) => {
 
     case 'ButtonType_CustomDialog':
       // 自定义页面按钮
-      console.log('[handleRightButtonClick] CustomDialog按钮:', {
-        buttonName: btn.buttonName,
-        pageType: btn.pageType,
-        hasPageConfig: !!btn.pageConfig
-      })
       // 检查是否是弹窗配置页面
       if (btn.pageType === 'configPage' && btn.pageConfig) {
         // 按钮栏按钮：必须选择表格行数据才能打开弹窗（树节点不算）
