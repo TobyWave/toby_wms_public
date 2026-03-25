@@ -35,6 +35,38 @@
           </div>
         </el-form-item>
 
+        <!-- 浏览器图标配置 -->
+        <el-form-item label="浏览器图标">
+          <div class="favicon-upload-container">
+            <el-upload
+              class="favicon-uploader"
+              :show-file-list="false"
+              :before-upload="beforeFaviconUpload"
+              :http-request="handleFaviconUpload"
+              accept="image/*"
+            >
+              <img v-if="configForm.favicon" :src="configForm.favicon" class="favicon-preview" />
+              <el-icon v-else class="favicon-uploader-icon"><Plus /></el-icon>
+            </el-upload>
+            <div class="favicon-upload-tips">
+              <p>建议尺寸：32x32像素或16x16像素</p>
+              <p>支持格式：PNG、ICO</p>
+              <p>文件大小：不超过1MB</p>
+            </div>
+          </div>
+        </el-form-item>
+
+        <!-- 浏览器标题配置 -->
+        <el-form-item label="浏览器标题">
+          <el-input
+            v-model="configForm.browserTitle"
+            placeholder="请输入浏览器标签页显示的标题"
+            maxlength="50"
+            show-word-limit
+          />
+          <div class="form-tip">显示在浏览器标签页上的标题</div>
+        </el-form-item>
+
         <!-- 系统名称 -->
         <el-form-item label="系统名称">
           <el-input
@@ -188,6 +220,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, type UploadProps } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { configApi, type SysConfig } from '@/modules/system/api/config'
+import { setBrowserConfig } from '@/utils/browserConfig'
 
 defineOptions({
   name: 'SystemConfigManagement'
@@ -199,6 +232,8 @@ const previewBackground = ref<'dark' | 'light'>('dark')
 
 const configForm = reactive({
   logo: '',
+  favicon: '',
+  browserTitle: '智能仓储管理系统',
   systemName: 'WMS管理系统',
   systemShortName: 'WMS'
 })
@@ -227,6 +262,8 @@ const loadConfigs = async () => {
 
     // 基本配置
     configForm.logo = configMap['system.logo']?.configValue || ''
+    configForm.favicon = configMap['system.favicon']?.configValue || ''
+    configForm.browserTitle = configMap['system.browser_title']?.configValue || '智能仓储管理系统'
     configForm.systemName = configMap['system.name']?.configValue || 'WMS管理系统'
     configForm.systemShortName = configMap['system.short_name']?.configValue || 'WMS'
 
@@ -352,6 +389,38 @@ const beforeWatermarkUpload: UploadProps['beforeUpload'] = (file) => {
   return true
 }
 
+// 浏览器图标上传前验证
+const beforeFaviconUpload: UploadProps['beforeUpload'] = (file) => {
+  // 允许的文件扩展名
+  const validExtensions = ['.ico', '.png', '.jpg', '.jpeg', '.gif', '.svg']
+  const fileExtension = '.' + file.name.split('.').pop()?.toLowerCase()
+
+  const isValidExtension = validExtensions.includes(fileExtension)
+  const isLt1M = file.size / 1024 / 1024 < 1
+
+  if (!isValidExtension) {
+    ElMessage.error('只支持 ICO、PNG、JPG、JPEG、GIF、SVG 格式的图标!')
+    return false
+  }
+  if (!isLt1M) {
+    ElMessage.error('图片大小不能超过1MB!')
+    return false
+  }
+
+  return true
+}
+
+// 处理浏览器图标上传
+const handleFaviconUpload = async (options: any) => {
+  try {
+    const response = await configApi.uploadFavicon(options.file) as any
+    configForm.favicon = response.url
+    ElMessage.success('浏览器图标上传成功')
+  } catch (error: any) {
+    ElMessage.error(error.message || '浏览器图标上传失败')
+  }
+}
+
 // 处理水印图片上传
 const handleWatermarkUpload = async (options: any) => {
   try {
@@ -386,6 +455,20 @@ const handleSave = async () => {
       updates.push({ id: logoConfig.id, configValue: configForm.logo || '' })
     }
 
+    const faviconConfig = configMap['system.favicon']
+    if (faviconConfig) {
+      updates.push({ id: faviconConfig.id, configValue: configForm.favicon || '' })
+    } else {
+      console.warn('[SystemConfig] 未找到 system.favicon 配置项，浏览器图标将不会保存到数据库')
+    }
+
+    const browserTitleConfig = configMap['system.browser_title']
+    if (browserTitleConfig) {
+      updates.push({ id: browserTitleConfig.id, configValue: configForm.browserTitle || '' })
+    } else {
+      console.warn('[SystemConfig] 未找到 system.browser_title 配置项，浏览器标题将不会保存到数据库')
+    }
+
     const nameConfig = configMap['system.name']
     if (nameConfig) {
       updates.push({ id: nameConfig.id, configValue: configForm.systemName || '' })
@@ -417,7 +500,19 @@ const handleSave = async () => {
       await configApi.updateConfig(update)
     }
 
-    ElMessage.success('配置保存成功')
+    // 应用浏览器配置（即使没有保存到数据库，也应用当前配置）
+    setBrowserConfig(configForm.favicon, configForm.browserTitle)
+
+    // 检查是否有配置项缺失
+    const missingConfigs = []
+    if (!faviconConfig) missingConfigs.push('system.favicon（浏览器图标）')
+    if (!browserTitleConfig) missingConfigs.push('system.browser_title（浏览器标题）')
+
+    if (missingConfigs.length > 0) {
+      ElMessage.warning(`配置已保存，但以下配置项在数据库中不存在: ${missingConfigs.join('、')}。请联系管理员添加这些配置项。`)
+    } else {
+      ElMessage.success('配置保存成功')
+    }
   } catch (error: any) {
     ElMessage.error(error.message || '配置保存失败')
   } finally {
@@ -506,6 +601,57 @@ onMounted(() => {
       }
 
       .logo-upload-tips {
+        flex: 1;
+        padding: 10px 0;
+
+        p {
+          margin: 0;
+          font-size: 12px;
+          color: #909399;
+          line-height: 1.8;
+        }
+      }
+    }
+
+    .favicon-upload-container {
+      display: flex;
+      gap: 20px;
+
+      .favicon-uploader {
+        :deep(.el-upload) {
+          border: 1px dashed var(--el-border-color);
+          border-radius: 6px;
+          cursor: pointer;
+          position: relative;
+          overflow: hidden;
+          transition: var(--el-transition-duration-fast);
+          width: 64px;
+          height: 64px;
+
+          &:hover {
+            border-color: var(--el-color-primary);
+          }
+        }
+
+        .favicon-uploader-icon {
+          font-size: 28px;
+          color: #8c939d;
+          width: 100%;
+          height: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .favicon-preview {
+          width: 100%;
+          height: 100%;
+          display: block;
+          object-fit: contain;
+        }
+      }
+
+      .favicon-upload-tips {
         flex: 1;
         padding: 10px 0;
 

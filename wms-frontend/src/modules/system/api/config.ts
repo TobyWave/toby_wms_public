@@ -1,4 +1,5 @@
 import request from '@/utils/request'
+import { uploadGeneralFile } from '@/api/upload'
 
 /**
  * 系统配置接口
@@ -67,5 +68,12 @@ export const configApi = {
         'Content-Type': 'multipart/form-data'
       }
     })
+  },
+
+  /**
+   * 上传浏览器图标（favicon）- 使用通用文件上传接口，支持 ICO 格式
+   */
+  uploadFavicon: (file: File) => {
+    return uploadGeneralFile(file, 'favicon')
   }
 }
