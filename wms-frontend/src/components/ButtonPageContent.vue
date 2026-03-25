@@ -102,7 +102,7 @@
         :key="btn.buttonCode"
         :icon="btn.icon"
         :type="getButtonType(btn.typeCode)"
-        @click="handleToolbarButtonClick(btn)"
+        @click="handleButtonClick(btn)"
       >
         {{ getButtonLabel(btn) }}
       </el-button>
@@ -173,16 +173,144 @@
         @current-change="handleCurrentChange"
       />
     </div>
+
+    <!-- 编辑对话框 -->
+    <el-dialog
+      v-model="showEditDialog"
+      :title="dialogTitle"
+      :close-on-click-modal="false"
+      :width="isFullscreen ? '100%' : '600px'"
+      :fullscreen="isFullscreen"
+      destroy-on-close
+    >
+      <el-form
+        ref="editFormRef"
+        :model="editForm"
+        :rules="editFormRules"
+        label-width="100px"
+      >
+        <template v-for="col in columns" :key="col.field">
+          <!-- 过滤隐藏字段和表单隐藏字段，只显示配置为新增/编辑的字段 -->
+          <el-form-item
+            v-if="!col.isHidden && !col.hiddenInForm && ((dialogMode === 'add' && col.showInAdd) || (dialogMode !== 'add' && col.showInEdit))"
+            :label="getColumnLabelForForm(col)"
+            :prop="col.field"
+          >
+            <!-- 日期选择器 -->
+            <el-date-picker
+              v-if="col.controlTypeCode === 'ControlType_Date'"
+              v-model="editForm[col.field]"
+              type="date"
+              :placeholder="`请选择${getColumnLabelForForm(col)}`"
+              clearable
+              value-format="YYYY-MM-DD"
+              style="width: 100%"
+              :disabled="col.isReadonly || dialogMode === 'view'"
+            />
+            <!-- 日期时间选择器 -->
+            <el-date-picker
+              v-else-if="col.controlTypeCode === 'ControlType_DateTime'"
+              v-model="editForm[col.field]"
+              type="datetime"
+              :placeholder="`请选择${getColumnLabelForForm(col)}`"
+              clearable
+              value-format="YYYY-MM-DD HH:mm:ss"
+              style="width: 100%"
+              :disabled="col.isReadonly || dialogMode === 'view'"
+            />
+            <!-- 下拉框 -->
+            <el-select
+              v-else-if="col.controlTypeCode === 'ControlType_Select' && col.dataSource"
+              v-model="editForm[col.field]"
+              :placeholder="`请选择${getColumnLabelForForm(col)}`"
+              clearable
+              style="width: 100%"
+              :disabled="col.isReadonly || dialogMode === 'view'"
+            >
+              <el-option
+                v-for="item in getDictionaryData(col.field)"
+                :key="item.id || item.value"
+                :label="item.text || item.label"
+                :value="item.id || item.value"
+              />
+            </el-select>
+            <!-- 多选下拉框 -->
+            <el-select
+              v-else-if="col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource"
+              v-model="editForm[col.field]"
+              :placeholder="`请选择${getColumnLabelForForm(col)}`"
+              clearable
+              multiple
+              style="width: 100%"
+              :disabled="col.isReadonly || dialogMode === 'view'"
+            >
+              <el-option
+                v-for="item in getDictionaryData(col.field)"
+                :key="item.id || item.value"
+                :label="item.text || item.label"
+                :value="item.id || item.value"
+              />
+            </el-select>
+            <!-- 数字输入框 -->
+            <el-input-number
+              v-else-if="col.controlTypeCode === 'ControlType_Number'"
+              v-model="editForm[col.field]"
+              :placeholder="`请输入${getColumnLabelForForm(col)}`"
+              :disabled="col.isReadonly || dialogMode === 'view'"
+              style="width: 100%"
+            />
+            <!-- 布尔值 -->
+            <el-switch
+              v-else-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'"
+              v-model="editForm[col.field]"
+              :active-value="1"
+              :inactive-value="0"
+              :disabled="col.isReadonly || dialogMode === 'view'"
+            />
+            <!-- 密码框 -->
+            <el-input
+              v-else-if="col.controlTypeCode === 'PasswordBox'"
+              v-model="editForm[col.field]"
+              type="password"
+              show-password
+              :placeholder="`请输入${getColumnLabelForForm(col)}`"
+              :disabled="col.isReadonly || dialogMode === 'view'"
+            />
+            <!-- 文本域 -->
+            <el-input
+              v-else-if="col.controlTypeCode === 'TextArea' || col.controlTypeCode === 'ControlType_MultiLineText'"
+              v-model="editForm[col.field]"
+              type="textarea"
+              :rows="3"
+              :placeholder="`请输入${getColumnLabelForForm(col)}`"
+              :disabled="col.isReadonly || dialogMode === 'view'"
+            />
+            <!-- 默认文本框 -->
+            <el-input
+              v-else
+              v-model="editForm[col.field]"
+              :placeholder="`请输入${getColumnLabelForForm(col)}`"
+              :disabled="col.isPrimaryKey || col.isReadonly || dialogMode === 'view'"
+            />
+          </el-form-item>
+        </template>
+      </el-form>
+      <template #footer>
+        <el-button @click="handleCancelEditDialog">取消</el-button>
+        <el-button v-if="dialogMode !== 'view'" type="primary" @click="handleSaveEdit">确定</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { menuApi } from '@/modules/system/api/menu'
 import type { ButtonPageConfig, ButtonConfig } from '@/modules/system/api/menu'
 import { useLocaleStore } from '@/store/modules/locale'
+import request from '@/utils/request'
 
 interface Props {
   pageConfig: ButtonPageConfig
@@ -215,6 +343,17 @@ const selectedRows = ref<any[]>([])
 
 // 查询表单
 const searchForm = ref<Record<string, any>>({})
+
+// 编辑对话框相关状态
+const showEditDialog = ref(false)
+const dialogMode = ref<'add' | 'edit' | 'view'>('add')
+const dialogTitle = ref('')
+const editForm = ref<Record<string, any>>({})
+const editFormRef = ref()
+const editFormRules = ref<Record<string, any>>({})
+
+// 文件上传列表缓存
+const uploadFileLists = ref<Record<string, any[]>>({})
 
 // 列配置
 const columns = computed(() => {
@@ -569,10 +708,246 @@ const formatCellValue = (row: any, col: any) => {
 const getButtonType = (typeCode: string) => {
   const typeMap: Record<string, any> = {
     'ButtonType_AddButton': 'primary',
+    'ButtonType_EditButton': 'primary',
     'ButtonType_DeleteButton': 'danger',
     'ButtonType_ExportButton': 'success'
   }
   return typeMap[typeCode] || 'default'
+}
+
+// ==================== 按钮操作辅助函数 ====================
+
+/**
+ * 判断按钮是否配置了API
+ */
+const hasButtonApi = (btn: any): boolean => {
+  return !!(btn.apiUrl && btn.apiUrl.trim())
+}
+
+/**
+ * 判断按钮是否配置了SQL
+ */
+const hasButtonSql = (btn: any): boolean => {
+  return !!(btn.sqlText && btn.sqlText.trim() || (btn.url && btn.url.trim() && !btn.url.includes('字段1')))
+}
+
+/**
+ * 确保主键字段为字符串类型（避免JavaScript大整数精度丢失）
+ */
+const ensurePrimaryKeyAsString = (row: any) => {
+  if (!props.pageConfig?.columnList) return row
+
+  const result = { ...row }
+  props.pageConfig.columnList.forEach((col: any) => {
+    if (col.isPrimaryKey === true && row[col.field] != null) {
+      result[col.field] = String(row[col.field])
+    }
+  })
+  return result
+}
+
+/**
+ * 转换行数据为编辑表单数据格式（处理布尔值转换和类型匹配）
+ */
+const convertRowDataForEdit = (row: any) => {
+  const converted: any = {}
+
+  if (!props.pageConfig?.columnList) return row
+
+  props.pageConfig.columnList.forEach((col: any) => {
+    const value = row[col.field]
+
+    // 主键字段：确保作为字符串处理
+    if (col.isPrimaryKey === true) {
+      converted[col.field] = value != null ? String(value) : value
+      return
+    }
+
+    // 密码框类型：在编辑模式下清空密码值
+    if (col.controlTypeCode === 'PasswordBox') {
+      converted[col.field] = ''
+      return
+    }
+
+    // 布尔值类型：将 true/false 转换为 1/0
+    if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+      if (value === true || value === 'true') {
+        converted[col.field] = 1
+      } else if (value === false || value === 'false') {
+        converted[col.field] = 0
+      } else {
+        converted[col.field] = value
+      }
+    }
+    // 下拉框类型：将值转换为字符串
+    else if ((col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource) {
+      converted[col.field] = value != null ? String(value) : value
+    }
+    // 多选下拉框类型：将逗号分隔的字符串转换为数组
+    else if (col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource) {
+      if (value && typeof value === 'string' && value.trim() !== '') {
+        converted[col.field] = value.split(',').map((v: string) => v.trim()).filter((v: string) => v !== '')
+      } else {
+        converted[col.field] = []
+      }
+    }
+    else {
+      converted[col.field] = value
+    }
+  })
+
+  // 复制其他字段
+  Object.keys(row).forEach(key => {
+    if (!(key in converted)) {
+      converted[key] = row[key]
+    }
+  })
+
+  return converted
+}
+
+/**
+ * 替换API参数中的模板变量
+ * 支持格式: #{field} 单行字段值, #{fields} 多行字段值数组
+ */
+const replaceApiTemplateParams = (templateParams: string, data: any): any => {
+  if (!templateParams || !templateParams.trim()) {
+    return {}
+  }
+
+  try {
+    let templateStr = templateParams
+    const isArray = Array.isArray(data) && data.length > 0
+    const rowData = isArray ? data[0] : data
+
+    if (rowData && typeof rowData === 'object') {
+      // 先处理多选占位符 #{fields}
+      templateStr = templateStr.replace(/\#\{(\w+)s\}/g, (match, field) => {
+        let values: any[]
+        if (isArray) {
+          values = data.map((item: any) => item[field]).filter((v: any) => v !== undefined && v !== null)
+        } else {
+          const value = rowData[field]
+          values = (value !== undefined && value !== null) ? [value] : []
+        }
+        if (values.length > 0) {
+          return JSON.stringify(values)
+        }
+        return match
+      })
+
+      // 再处理单选占位符 #{field}
+      templateStr = templateStr.replace(/\#\{(\w+)\}/g, (match, field) => {
+        const value = rowData[field]
+        if (value !== undefined && value !== null) {
+          return String(value)
+        }
+        return match
+      })
+    }
+
+    return JSON.parse(templateStr)
+  } catch (error) {
+    console.error('[ButtonPageContent] replaceApiTemplateParams error:', error)
+    return {}
+  }
+}
+
+/**
+ * 执行按钮API调用
+ */
+const executeButtonApi = async (btn: any, data: any | any[] | null) => {
+  if (!btn.apiUrl) {
+    throw new Error('未配置API地址')
+  }
+
+  let requestParams: any = {}
+
+  if (btn.apiParams && btn.apiParams.trim()) {
+    requestParams = replaceApiTemplateParams(btn.apiParams, data)
+  } else if (data) {
+    if (Array.isArray(data)) {
+      requestParams = { items: data }
+    } else {
+      requestParams = data
+    }
+  }
+
+  const method = (btn.apiMethod || 'POST').toUpperCase()
+  let response: any
+
+  switch (method) {
+    case 'GET':
+      response = await request.get(btn.apiUrl, { params: requestParams })
+      break
+    case 'POST':
+      response = await request.post(btn.apiUrl, requestParams)
+      break
+    case 'PUT':
+      response = await request.put(btn.apiUrl, requestParams)
+      break
+    case 'DELETE':
+      if (Object.keys(requestParams).length > 0) {
+        response = await request.delete(btn.apiUrl, { data: requestParams })
+      } else {
+        response = await request.delete(btn.apiUrl)
+      }
+      break
+    default:
+      throw new Error(`不支持的请求方式: ${method}`)
+  }
+
+  return response
+}
+
+/**
+ * 执行按钮操作 (优先API,其次SQL)
+ */
+const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: string, action?: string) => {
+  if (hasButtonApi(btn)) {
+    return await executeButtonApi(btn, data)
+  } else if (hasButtonSql(btn)) {
+    const sql = btn.sqlText || btn.url
+    let sqlAction = action || 'custom'
+    if (sqlAction === 'custom') {
+      if (btn.typeCode === 'ButtonType_AddButton') {
+        sqlAction = 'add'
+      } else if (btn.typeCode === 'ButtonType_EditButton') {
+        sqlAction = 'edit'
+      } else if (btn.typeCode === 'ButtonType_DeleteButton') {
+        sqlAction = 'delete'
+      }
+    }
+
+    return await menuApi.queryDynamicData({
+      menuId: menuId || getCurrentMenuId(),
+      pageNum: 1,
+      pageSize: 1,
+      params: {
+        ...(data || {}),
+        _action: sqlAction,
+        _sql: sql
+      }
+    })
+  } else {
+    throw new Error('按钮未配置SQL或API')
+  }
+}
+
+/**
+ * 重置上传文件列表
+ */
+const resetUploadFileLists = () => {
+  uploadFileLists.value = {}
+}
+
+/**
+ * 从URL提取文件名
+ */
+const getFileNameFromUrl = (url: string) => {
+  if (!url) return ''
+  const parts = url.split('/')
+  return parts[parts.length - 1]
 }
 
 // 选择变化
@@ -602,15 +977,187 @@ const handleCurrentChange = (page: number) => {
 }
 
 // 工具栏按钮点击
-const handleToolbarButtonClick = async (btn: ButtonConfig) => {
-  ElMessage.info(`点击按钮: ${btn.buttonName}`)
-  // TODO: 根据按钮类型执行相应操作
+const handleButtonClick = async (btn: ButtonConfig) => {
+  switch (btn.typeCode) {
+    case 'ButtonType_AddButton':
+      dialogMode.value = 'add'
+      dialogTitle.value = `新增 - ${getButtonLabel(btn)}`
+      // 清空表单
+      Object.keys(editForm.value).forEach(key => delete editForm.value[key])
+      resetUploadFileLists()
+      // 初始化所有字段的默认值
+      if (props.pageConfig?.columnList) {
+        props.pageConfig.columnList.forEach((col: any) => {
+          if (col.showInAdd === true) {
+            if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+              editForm.value[col.field] = 0
+            } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
+              editForm.value[col.field] = []
+            } else {
+              editForm.value[col.field] = ''
+            }
+          }
+        })
+      }
+      showEditDialog.value = true
+      break
+
+    case 'ButtonType_EditButton':
+      if (selectedRows.value.length === 0) {
+        ElMessage.warning('请先选择一行数据')
+        return
+      }
+      if (selectedRows.value.length > 1) {
+        ElMessage.warning('编辑操作只能选择一行数据')
+        return
+      }
+      dialogMode.value = 'edit'
+      dialogTitle.value = `编辑 - ${getButtonLabel(btn)}`
+      Object.keys(editForm.value).forEach(key => delete editForm.value[key])
+      resetUploadFileLists()
+      Object.assign(editForm.value, convertRowDataForEdit(selectedRows.value[0]))
+      showEditDialog.value = true
+      break
+
+    case 'ButtonType_DeleteButton':
+      if (selectedRows.value.length === 0) {
+        ElMessage.warning('请先选择要删除的数据')
+        return
+      }
+      try {
+        await ElMessageBox.confirm(`确定要删除选中的 ${selectedRows.value.length} 条数据吗？`, '操作确认', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        })
+
+        const menuId = getCurrentMenuId()
+        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
+          ElMessage.error('未配置删除API或SQL')
+          return
+        }
+
+        for (const row of selectedRows.value) {
+          await executeButtonAction(btn, ensurePrimaryKeyAsString(row), menuId)
+        }
+
+        ElMessage.success('删除成功')
+        loadData()
+      } catch (error: any) {
+        if (error !== 'cancel' && error !== 'close') {
+          ElMessage.error(error.message || '操作失败')
+        }
+      }
+      break
+
+    case 'ButtonType_OperationButton':
+      try {
+        const menuId = getCurrentMenuId()
+        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
+          ElMessage.error('未配置操作API或SQL')
+          return
+        }
+
+        let dataToPass: any = null
+        if (selectedRows.value.length > 0) {
+          dataToPass = selectedRows.value
+        } else {
+          ElMessage.warning('请先选择一行数据')
+          return
+        }
+
+        const result = await executeButtonAction(btn, dataToPass, menuId)
+
+        if (result && typeof result === 'object' && result.message) {
+          ElMessage.success(result.message)
+        } else {
+          ElMessage.success('操作成功')
+        }
+
+        loadData()
+      } catch (error: any) {
+        ElMessage.error(error.message || '操作失败')
+      }
+      break
+
+    default:
+      ElMessage.info(`点击按钮: ${btn.buttonName}`)
+      break
+  }
 }
 
 // 行按钮点击
 const handleRowButtonClick = async (btn: ButtonConfig, row: any) => {
-  ElMessage.info(`点击按钮: ${btn.buttonName}`)
-  // TODO: 根据按钮类型执行相应操作
+  switch (btn.typeCode) {
+    case 'ButtonType_EditButton':
+      dialogMode.value = 'edit'
+      dialogTitle.value = `编辑 - ${getButtonLabel(btn)}`
+      Object.keys(editForm.value).forEach(key => delete editForm.value[key])
+      resetUploadFileLists()
+      Object.assign(editForm.value, convertRowDataForEdit(row))
+      showEditDialog.value = true
+      break
+
+    case 'ButtonType_ViewButton':
+      dialogMode.value = 'view'
+      dialogTitle.value = `查看 - ${getButtonLabel(btn)}`
+      Object.keys(editForm.value).forEach(key => delete editForm.value[key])
+      resetUploadFileLists()
+      Object.assign(editForm.value, convertRowDataForEdit(row))
+      showEditDialog.value = true
+      break
+
+    case 'ButtonType_DeleteButton':
+      try {
+        await ElMessageBox.confirm('确定要删除这条数据吗？', '操作确认', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        })
+
+        const menuId = getCurrentMenuId()
+        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
+          ElMessage.error('未配置删除API或SQL')
+          return
+        }
+
+        await executeButtonAction(btn, ensurePrimaryKeyAsString(row), menuId)
+
+        ElMessage.success('删除成功')
+        loadData()
+      } catch (error: any) {
+        if (error !== 'cancel' && error !== 'close') {
+          ElMessage.error(error.message || '操作失败')
+        }
+      }
+      break
+
+    case 'ButtonType_OperationButton':
+      try {
+        const menuId = getCurrentMenuId()
+        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
+          ElMessage.error('未配置操作API或SQL')
+          return
+        }
+
+        const result = await executeButtonAction(btn, ensurePrimaryKeyAsString(row), menuId)
+
+        if (result && typeof result === 'object' && result.message) {
+          ElMessage.success(result.message)
+        } else {
+          ElMessage.success('操作成功')
+        }
+
+        loadData()
+      } catch (error: any) {
+        ElMessage.error(error.message || '操作失败')
+      }
+      break
+
+    default:
+      ElMessage.info(`点击按钮: ${btn.buttonName}`)
+      break
+  }
 }
 
 // 初始化
@@ -621,6 +1168,65 @@ onMounted(async () => {
   // 加载数据
   loadData()
 })
+
+// 取消编辑对话框
+const handleCancelEditDialog = () => {
+  showEditDialog.value = false
+  Object.keys(editForm.value).forEach(key => delete editForm.value[key])
+  resetUploadFileLists()
+}
+
+// 保存编辑
+const handleSaveEdit = async () => {
+  if (!editFormRef.value) return
+
+  try {
+    await editFormRef.value.validate()
+
+    const menuId = getCurrentMenuId()
+
+    let currentBtn: any = null
+    if (dialogMode.value === 'add') {
+      currentBtn = toolbarButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_AddButton')
+    } else if (dialogMode.value === 'edit') {
+      currentBtn = rowButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_EditButton')
+    }
+
+    if (!currentBtn) {
+      ElMessage.error('未找到对应的按钮配置')
+      return
+    }
+
+    if (!hasButtonApi(currentBtn) && !hasButtonSql(currentBtn)) {
+      ElMessage.error('未配置保存API或SQL')
+      return
+    }
+
+    // 转换 MultiSelect 数值为逗号分隔的字符串
+    const submitData = { ...editForm.value }
+    if (props.pageConfig?.columnList) {
+      props.pageConfig.columnList.forEach((col: any) => {
+        if (col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource) {
+          if (Array.isArray(submitData[col.field])) {
+            submitData[col.field] = submitData[col.field].join(',')
+          }
+        }
+      })
+    }
+
+    await executeButtonAction(currentBtn, submitData, menuId)
+
+    ElMessage.success('保存成功')
+    showEditDialog.value = false
+    Object.keys(editForm.value).forEach(key => delete editForm.value[key])
+    resetUploadFileLists()
+    loadData()
+  } catch (error: any) {
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(error.message || '操作失败')
+    }
+  }
+}
 
 // 暴露刷新方法
 defineExpose({
