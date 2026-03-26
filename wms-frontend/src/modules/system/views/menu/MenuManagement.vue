@@ -212,8 +212,9 @@
                   <p>树表关联页面由左侧树和右侧列表组成：</p>
                   <ul>
                     <li>主表配置为左侧树（在"树配置"标签页配置树字段和SQL）</li>
-                    <li>从表配置为右侧列表（需要配置关联字段 linkField）</li>
-                    <li>点击左侧树节点时，右侧列表会根据关联字段加载数据</li>
+                    <li>从表配置为右侧列表（在"从表信息"标签页配置 dataMapping 数据映射）</li>
+                    <li>点击左侧树节点时，右侧列表会根据 dataMapping 配置的字段自动过滤数据</li>
+                    <li>支持多字段关联，可配置多个字段映射关系</li>
                   </ul>
                 </template>
               </el-alert>
@@ -249,8 +250,9 @@
                   <p>主从表关联页面由主表和多个从表组成，适合展示一对多的关联数据：</p>
                   <ul>
                     <li>主表配置：在"主表配置"标签页配置主表的表名、SQL和列</li>
-                    <li>从表配置：在"从表信息"标签页添加从表，配置外键字段（foreignKey）关联到主表</li>
-                    <li>选中主表一行数据时，从表会根据外键字段自动加载对应的关联数据</li>
+                    <li>从表配置：在"从表信息"标签页添加从表，配置 dataMapping 数据映射关联到主表</li>
+                    <li>选中主表一行数据时，从表会根据 dataMapping 配置自动加载对应的关联数据</li>
+                    <li>支持多字段关联，可配置多个字段映射关系</li>
                     <li>每个从表可以独立配置列、按钮和SQL查询</li>
                   </ul>
                 </template>
@@ -3072,6 +3074,8 @@ const handleAddRootMenu = () => {
   selectedMenu.value = null
   showAddForm.value = true
   resetForm()
+  // 根菜单默认为菜单目录类型
+  menuForm.pageType = 'directory'
 }
 
 // 添加子菜单
