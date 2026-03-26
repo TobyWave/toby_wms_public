@@ -703,27 +703,31 @@ public class MenuService {
                 // 构建从表查询SQL
                 sql = detailTable.getSqlText();
 
-                // 使用 masterKeyValue 构建外键条件
-                // 支持两种模式：
-                // 1. 主从表模式：使用 foreignKey 字段
-                // 2. 树表关联模式：使用 linkField 字段
-                if (request.getMasterKeyValue() != null) {
-                    // 优先使用 linkField（树表关联模式），其次使用 foreignKey（主从表模式）
+                // 使用 dataMapping 或 masterKeyValue 构建关联条件
+                // 优先使用 dataMapping（多字段关联），降级使用单字段关联（向后兼容）
+                if (hasDataMapping(detailTable)) {
+                    // 新方式：使用 dataMapping 多字段关联
+                    Map<String, Object> relationParams = new HashMap<>();
+                    for (DetailTableConfigDO.DataMappingDO mapping : detailTable.getDataMapping()) {
+                        Object value = getMappingValue(request, mapping);
+                        if (value != null) {
+                            relationParams.put(mapping.getTargetField(), value);
+                        }
+                    }
+                    sql = appendWhereConditions(sql, relationParams);
+                } else if (request.getMasterKeyValue() != null) {
+                    // 旧方式兼容：使用 masterKeyValue 单字段关联
                     String linkField = detailTable.getLinkField();
                     String foreignKey = detailTable.getForeignKey();
 
                     if (!StringUtils.hasText(linkField) && !StringUtils.hasText(foreignKey)) {
-                        throw new BusinessException("从表关联字段配置为空（linkField 或 foreignKey）");
+                        throw new BusinessException("从表关联字段配置为空（请配置 dataMapping 或 linkField/foreignKey）");
                     }
 
-                    // 使用 linkField 或 foreignKey（优先 linkField）
                     String keyField = StringUtils.hasText(linkField) ? linkField : foreignKey;
-
-                    String upperSql = sql.toUpperCase();
-                    String whereClause = upperSql.contains(" WHERE ")
-                        ? " AND " + keyField + " = '" + request.getMasterKeyValue() + "'"
-                        : " WHERE " + keyField + " = '" + request.getMasterKeyValue() + "'";
-                    sql = sql + whereClause;
+                    Map<String, Object> relationParams = new HashMap<>();
+                    relationParams.put(keyField, request.getMasterKeyValue());
+                    sql = appendWhereConditions(sql, relationParams);
                 }
 
                 // 使用 buildDynamicSql 处理其他 params 条件（如搜索条件）
@@ -3197,6 +3201,75 @@ public class MenuService {
             log.error("Failed to query data source with SQL: {}", sql, e);
             throw new BusinessException("执行数据源查询失败: " + e.getMessage());
         }
+    }
+
+    // ==================== 数据映射辅助方法 ====================
+
+    /**
+     * 检查从表是否配置了 dataMapping
+     * @param detailTable 从表配置
+     * @return 是否配置了 dataMapping
+     */
+    private boolean hasDataMapping(DetailTableConfigDO detailTable) {
+        return detailTable.getDataMapping() != null && !detailTable.getDataMapping().isEmpty();
+    }
+
+    /**
+     * 从请求中获取映射字段的值
+     * 优先从 parentData 中获取，其次从 params 中查找
+     * @param request 查询请求
+     * @param mapping 数据映射配置
+     * @return 映射字段的值
+     */
+    private Object getMappingValue(DynamicQueryRequest request, DetailTableConfigDO.DataMappingDO mapping) {
+        // 优先从 parentData 中获取
+        if (request.getParentData() != null) {
+            Object value = request.getParentData().get(mapping.getSourceField());
+            if (value != null) return value;
+        }
+
+        // 兼容：从 params 中查找
+        if (request.getParams() != null) {
+            Object value = request.getParams().get(mapping.getSourceField());
+            if (value != null) return value;
+        }
+
+        // 兼容：如果 sourceField 是 "id"，尝试从 masterKeyValue 获取
+        if ("id".equalsIgnoreCase(mapping.getSourceField()) && request.getMasterKeyValue() != null) {
+            return request.getMasterKeyValue();
+        }
+
+        return null;
+    }
+
+    /**
+     * 追加WHERE条件到SQL
+     * @param sql 原始SQL
+     * @param params WHERE条件参数
+     * @return 添加了WHERE条件的SQL
+     */
+    private String appendWhereConditions(String sql, Map<String, Object> params) {
+        if (params == null || params.isEmpty()) {
+            return sql;
+        }
+
+        String upperSql = sql.toUpperCase();
+        boolean hasWhere = upperSql.contains(" WHERE ");
+
+        StringBuilder conditions = new StringBuilder();
+        for (Map.Entry<String, Object> entry : params.entrySet()) {
+            if (conditions.length() > 0) {
+                conditions.append(" AND ");
+            }
+            conditions.append(entry.getKey()).append(" = '").append(entry.getValue()).append("'");
+        }
+
+        if (conditions.length() == 0) {
+            return sql;
+        }
+
+        String whereClause = hasWhere ? " AND " : " WHERE ";
+        return sql + whereClause + conditions;
     }
 
 }

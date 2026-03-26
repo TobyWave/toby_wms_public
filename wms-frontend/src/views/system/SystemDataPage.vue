@@ -1090,19 +1090,6 @@
       :close-on-click-modal="false"
       destroy-on-close
     >
-      <template #header>
-        <div class="drawer-header">
-          <span>{{ buttonPageDialogTitle }}</span>
-          <div class="header-actions">
-            <el-button circle @click="toggleButtonPageFullscreen">
-              <template #icon>
-                <svg v-if="isButtonPageFullscreen" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><path fill="currentColor" d="M512 64a448 448 0 1 1 0 896 448 448 0 0 1 0-896zm0 393.664H352.256a32 32 0 1 0 0 64H448V613.44a32 32 0 0 0 64 0v-91.776h95.744a32 32 0 1 0 0-64H512v-91.776a32 32 0 1 0-64 0v91.776z"></path></svg>
-                <svg v-else xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><path fill="currentColor" d="M160 96h704a32 32 0 0 1 32 32v704a32 32 0 0 1-32 32H160a32 32 0 0 1-32-32V128a32 32 0 0 1 32-32zm32 64v640h640V160H192z"></path></svg>
-              </template>
-            </el-button>
-          </div>
-        </div>
-      </template>
       <ButtonPageContent
         v-if="buttonPageConfig"
         :page-config="buttonPageConfig"
@@ -1591,7 +1578,10 @@ const leftTreeConfig = computed(() => {
   return config
 })
 
-// 右侧列表配置（第一个从表）
+// 右侧列表配置（第一个从表，索引为0）
+// 树表关联页面结构：
+// - 主表 (menuConfig) 有 treeConfig（左侧树）
+// - detailTables[0] 是右侧数据列表（使用 dataMapping 关联左侧树）
 const rightTreeConfig = computed(() => {
   if (menuConfig.value?.pageType !== 'tree_table' || !menuConfig.value?.detailTables) {
     return null
@@ -2838,6 +2828,9 @@ const openButtonPageDialog = async (btn: any, row: any) => {
   buttonPageConfig.value = btn.pageConfig
   buttonPageParentData.value = row || {}
 
+  // 根据配置初始化全屏状态（仅对话框类型支持）
+  isButtonPageFullscreen.value = btn.pageConfig.dialogType === 'dialog' && btn.pageConfig.fullscreen === true
+
   // 尝试从 i18n 配置获取翻译标题
   if (menuI18nConfig.value) {
     const buttonI18n = menuI18nConfig.value.buttons?.[btn.buttonCode]
@@ -3758,10 +3751,26 @@ const handleDetailTableExport = async (detailTable: any, dtIndex: number, btn: a
       return
     }
 
+    // 构建父页面数据（用于 dataMapping 多字段关联）
+    const buildParentData = (row: any, dataMapping: any[]) => {
+      if (!dataMapping || dataMapping.length === 0) return undefined
+      const parentData: Record<string, any> = {}
+      dataMapping.forEach((mapping: any) => {
+        // 支持从行数据直接获取，或从 data 属性获取（树节点结构）
+        let value = row[mapping.sourceField]
+        if (value === undefined && row.data) {
+          value = row.data[mapping.sourceField]
+        }
+        parentData[mapping.sourceField] = value
+      })
+      return parentData
+    }
+
     const result = await menuApi.queryDynamicData({
       menuId: menuId,
       detailTableIndex: dtIndex,
-      masterKeyValue: currentMasterRow.value.id,
+      // 使用 parentData 传递主表数据，支持多字段关联
+      parentData: buildParentData(currentMasterRow.value, detailTable.dataMapping),
       pageNum: 1,
       pageSize: 10000,
       params: { _action: 'export', _sql: exportSql }
@@ -3924,11 +3933,20 @@ const handleDetailTableButtonClick = async (detailTable: any, btn: any, dtIndex:
               detailEditForm[col.field] = ''
             }
           }
-          // 自动填充外键值
-          if (col.field === detailTable.foreignKey && currentMasterRow.value) {
-            detailEditForm[col.field] = currentMasterRow.value[detailTable.masterKey]
-          }
         })
+
+        // 自动填充 dataMapping 配置的字段值
+        if (detailTable.dataMapping && currentMasterRow.value) {
+          detailTable.dataMapping.forEach((mapping: any) => {
+            const column = detailTable.columnList.find((c: any) => c.field === mapping.targetField)
+            if (column && !column.isReadonly && column.showInAdd !== false) {
+              const sourceValue = currentMasterRow.value[mapping.sourceField]
+              if (sourceValue !== undefined && sourceValue !== null) {
+                detailEditForm[mapping.targetField] = sourceValue
+              }
+            }
+          })
+        }
       }
       detailEditDialogVisible.value = true
       break
@@ -4123,8 +4141,6 @@ const loadDetailTableData = async (_masterRowId: number) => {
     return
   }
 
-  const masterKeyValue = currentMasterRow.value.id
-
   for (let i = 0; i < detailTablesConfig.value.length; i++) {
     const detailTable = detailTablesConfig.value[i]
     if (!detailTable.sqlText) continue
@@ -4151,10 +4167,27 @@ const loadDetailTableData = async (_masterRowId: number) => {
 
       // 从表查询：使用动态分页和排序参数
       const menuId = getMenuId()
+
+      // 构建父页面数据（用于 dataMapping 多字段关联）
+      const buildParentData = (row: any, dataMapping: any[]) => {
+        if (!dataMapping || dataMapping.length === 0) return undefined
+        const parentData: Record<string, any> = {}
+        dataMapping.forEach((mapping: any) => {
+          // 支持从行数据直接获取，或从 data 属性获取（树节点结构）
+          let value = row[mapping.sourceField]
+          if (value === undefined && row.data) {
+            value = row.data[mapping.sourceField]
+          }
+          parentData[mapping.sourceField] = value
+        })
+        return parentData
+      }
+
       const result = await menuApi.queryDynamicData({
         menuId: menuId || '',
         detailTableIndex: i,
-        masterKeyValue: masterKeyValue,
+        // 传递 parentData 用于多字段关联
+        parentData: buildParentData(currentMasterRow.value, detailTable.dataMapping),
         pageNum: paginationParams.current,
         pageSize: paginationParams.size,
         sortField: sortParams.sortField,
@@ -4494,11 +4527,28 @@ const loadRightTableData = async () => {
     })
 
     // 调用动态查询接口获取右侧列表数据
-    // 树表关联模式：使用 masterKeyValue 传递树节点ID，后端使用 linkField 作为外键
+    // 树表关联模式：使用 parentData 传递树节点数据，支持多字段关联
+    const buildParentData = (row: any, dataMapping: any[]) => {
+      if (!dataMapping || dataMapping.length === 0) return undefined
+      const parentData: Record<string, any> = {}
+      dataMapping.forEach((mapping: any) => {
+        // 树节点的业务数据在 data 属性中，同时兼容直接在节点上的情况
+        let value = row[mapping.sourceField]
+        if (value === undefined && row.data) {
+          value = row.data[mapping.sourceField]
+        }
+        parentData[mapping.sourceField] = value
+      })
+      return parentData
+    }
+
+    const parentData = buildParentData(selectedTreeNode.value, rightTreeConfig.value?.dataMapping)
+
     const result = await menuApi.queryDynamicData({
       menuId: menuId || '',
-      detailTableIndex: 0, // 右侧列表是第一个从表
-      masterKeyValue: selectedTreeNode.value.id, // 树节点的值
+      detailTableIndex: 0, // 右侧列表是第一个从表（索引0）
+      // 传递 parentData 用于多字段关联
+      parentData: parentData,
       pageNum: rightPagination.current,
       pageSize: rightPagination.size,
       params: query,
@@ -4609,11 +4659,20 @@ const handleRightButtonClick = async (btn: any) => {
               editForm[col.field] = ''
             }
           }
-          // 自动填充关联字段值
-          if (rightTreeConfig.value?.linkField && col.field === rightTreeConfig.value.linkField && selectedTreeNode.value) {
-            editForm[col.field] = selectedTreeNode.value.id
-          }
         })
+
+        // 自动填充 dataMapping 配置的字段值
+        if (rightTreeConfig.value?.dataMapping && selectedTreeNode.value) {
+          rightTreeConfig.value.dataMapping.forEach((mapping: any) => {
+            const column = rightTreeConfig.value.columnList.find((c: any) => c.field === mapping.targetField)
+            if (column && !column.isReadonly && column.showInAdd !== false) {
+              const sourceValue = selectedTreeNode.value[mapping.sourceField]
+              if (sourceValue !== undefined && sourceValue !== null) {
+                editForm[mapping.targetField] = sourceValue
+              }
+            }
+          })
+        }
       }
       showEditDialog.value = true
       break

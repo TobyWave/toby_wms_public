@@ -48,8 +48,20 @@ public class DynamicQueryRequest {
      * 主表主键值（用于主从表查询）
      * 用于拼接从表的外键条件
      * 支持字符串类型（如UUID）和数字类型
+     * @deprecated 使用 parentData 替代，支持多字段关联
      */
+    @Deprecated
     private String masterKeyValue;
+
+    /**
+     * 父页面数据（用于 dataMapping 多字段关联）
+     * 当使用 dataMapping 配置时，前端需要传递父页面的行数据
+     * 后端会根据 dataMapping 配置从 parentData 中提取对应字段的值
+     *
+     * 示例：如果 dataMapping 配置了 [{ sourceField: "id", targetField: "project_id" }]
+     * 则会从 parentData 中获取 id 字段的值，作为 project_id 的查询条件
+     */
+    private Map<String, Object> parentData;
 
     /**
      * 排序字段

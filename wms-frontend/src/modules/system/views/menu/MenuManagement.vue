@@ -218,6 +218,44 @@
                 </template>
               </el-alert>
 
+              <!-- 简单页面提示 -->
+              <el-alert
+                v-if="menuForm.pageType === 'simple'"
+                title="简单页面配置说明"
+                type="info"
+                :closable="false"
+                style="margin-bottom: 16px;"
+              >
+                <template #default>
+                  <p>简单页面是最基础的页面类型，包含单个数据表格：</p>
+                  <ul>
+                    <li>在"数据源配置"标签页配置表名和SQL查询语句</li>
+                    <li>在"列配置"标签页配置显示的列和数据类型</li>
+                    <li>在"按钮配置"标签页配置操作按钮（新增、编辑、删除等）</li>
+                    <li>可以使用"根据SQL生成配置"功能自动生成列配置</li>
+                  </ul>
+                </template>
+              </el-alert>
+
+              <!-- 主从表关联页面提示 -->
+              <el-alert
+                v-if="menuForm.pageType === 'master_detail'"
+                title="主从表关联页面配置说明"
+                type="info"
+                :closable="false"
+                style="margin-bottom: 16px;"
+              >
+                <template #default>
+                  <p>主从表关联页面由主表和多个从表组成，适合展示一对多的关联数据：</p>
+                  <ul>
+                    <li>主表配置：在"主表配置"标签页配置主表的表名、SQL和列</li>
+                    <li>从表配置：在"从表信息"标签页添加从表，配置外键字段（foreignKey）关联到主表</li>
+                    <li>选中主表一行数据时，从表会根据外键字段自动加载对应的关联数据</li>
+                    <li>每个从表可以独立配置列、按钮和SQL查询</li>
+                  </ul>
+                </template>
+              </el-alert>
+
               <!-- 配置切换标签页 - 双层嵌套结构 -->
               <!-- 注意：只有 directory 类型不显示配置Tabs -->
               <el-tabs v-if="menuForm.pageType !== 'directory'" v-model="activeConfigTab" class="config-tabs" type="border-card" @tab-remove="removeTab">
@@ -232,8 +270,8 @@
 
                   <!-- 主表的内层Tab -->
                   <el-tabs v-model="activeMasterConfigTab" class="inner-config-tabs">
-                    <!-- 数据库配置 -->
-                    <el-tab-pane label="数据库配置" name="database">
+                    <!-- 数据源配置 -->
+                    <el-tab-pane label="数据源配置" name="database">
                       <el-form-item label="数据库表名">
                         <div style="display: flex; align-items: center; gap: 12px;">
                           <el-input
@@ -615,34 +653,160 @@
                         <el-input v-model="detailTable.tableLabel" placeholder="如: 订单明细" style="width: 300px;" />
                       </el-form-item>
 
-                      <!-- 树表关联页面：关联字段配置（右侧列表关联左侧树） -->
-                      <template v-if="menuForm.pageType === 'tree_table'">
-                        <el-divider content-position="left">关联配置（右侧列表）</el-divider>
+                      <!-- 主从表页面 & 树表关联页面：统一使用数据映射配置 -->
+                      <template v-if="menuForm.pageType === 'master_detail' || menuForm.pageType === 'tree_table'">
+                        <el-divider content-position="left">
+                          <span style="display: flex; align-items: center; gap: 8px;">
+                            <el-icon><Link /></el-icon>
+                            关联配置
+                            <el-tag v-if="detailTable.dataMapping && detailTable.dataMapping.length > 0" type="success" size="small">
+                              {{ detailTable.dataMapping.length }} 个映射
+                            </el-tag>
+                          </span>
+                        </el-divider>
 
-                        <el-form-item label="关联字段" prop="linkField">
-                          <el-input v-model="detailTable.linkField" placeholder="如: parent_id（用于关联左侧树节点的值字段）" />
-                          <div style="color: #909399; font-size: 12px; margin-top: 4px;">
-                            点击左侧树节点时，使用此字段值作为查询条件：WHERE {{ detailTable.linkField || 'parent_id' }} = {选中的树节点ID}
+                        <!-- 数据映射配置区域 -->
+                        <div class="data-mapping-container">
+                          <!-- 工具栏 -->
+                          <div class="mapping-toolbar">
+                            <div class="toolbar-left">
+                              <el-text type="info" size="small">
+                                <el-icon><InfoFilled /></el-icon>
+                                将父页面/主表字段映射到从表SQL的WHERE条件，支持多字段关联
+                              </el-text>
+                            </div>
+                            <div class="toolbar-right">
+                              <el-button
+                                v-if="detailTable.dataMapping && detailTable.dataMapping.length > 0"
+                                type="danger"
+                                plain
+                                size="small"
+                                @click="clearDetailDataMapping(index)"
+                              >
+                                <el-icon><Delete /></el-icon> 清空
+                              </el-button>
+                              <el-button type="primary" size="small" @click="addDetailDataMapping(index)">
+                                <el-icon><Plus /></el-icon> 添加映射
+                              </el-button>
+                            </div>
                           </div>
-                        </el-form-item>
-                      </template>
 
-                      <!-- 主从表页面：关联主表配置 -->
-                      <template v-else-if="menuForm.pageType === 'master_detail'">
-                        <el-divider content-position="left">关联配置</el-divider>
+                          <!-- 映射卡片列表 -->
+                          <div v-if="detailTable.dataMapping && detailTable.dataMapping.length > 0" class="mapping-cards">
+                            <transition-group name="list">
+                              <div
+                                v-for="(mapping, mIndex) in detailTable.dataMapping"
+                                :key="mIndex"
+                                class="mapping-card"
+                              >
+                                <div class="card-header">
+                                  <div class="card-title">
+                                    <el-icon class="title-icon"><Connection /></el-icon>
+                                    <span>映射 {{ Number(mIndex) + 1 }}</span>
+                                    <el-tag v-if="mapping.description" size="small" type="info" style="margin-left: 8px;">
+                                      {{ mapping.description }}
+                                    </el-tag>
+                                  </div>
+                                  <el-button
+                                    type="danger"
+                                    link
+                                    size="small"
+                                    @click="removeDetailDataMapping(Number(index), Number(mIndex))"
+                                    class="delete-btn"
+                                  >
+                                    <el-icon><Delete /></el-icon>
+                                  </el-button>
+                                </div>
+                                <div class="card-body">
+                                  <div class="mapping-row">
+                                    <div class="mapping-field">
+                                      <label>
+                                        <el-icon><ArrowRight /></el-icon>
+                                        父页面字段
+                                      </label>
+                                      <el-input
+                                        v-model="mapping.sourceField"
+                                        placeholder="如: id"
+                                        size="small"
+                                        clearable
+                                      >
+                                        <template #prefix>
+                                          <el-icon><Document /></el-icon>
+                                        </template>
+                                      </el-input>
+                                    </div>
+                                    <div class="mapping-arrow">
+                                      <el-icon><Right /></el-icon>
+                                    </div>
+                                    <div class="mapping-field">
+                                      <label>
+                                        <el-icon><DataLine /></el-icon>
+                                        目标字段（SQL参数）
+                                      </label>
+                                      <el-input
+                                        v-model="mapping.targetField"
+                                        placeholder="如: project_id"
+                                        size="small"
+                                        clearable
+                                      >
+                                        <template #prefix>
+                                          <el-icon><DataBoard /></el-icon>
+                                        </template>
+                                      </el-input>
+                                    </div>
+                                  </div>
+                                  <div class="mapping-desc">
+                                    <el-input
+                                      v-model="mapping.description"
+                                      placeholder="可选说明，如：项目ID关联"
+                                      size="small"
+                                      maxlength="50"
+                                      show-word-limit
+                                    >
+                                      <template #prefix>
+                                        <el-icon><ChatDotRound /></el-icon>
+                                      </template>
+                                    </el-input>
+                                  </div>
+                                </div>
+                              </div>
+                            </transition-group>
+                          </div>
 
-                        <el-form-item label="主表主键" prop="masterKey">
-                          <el-input v-model="detailTable.masterKey" placeholder="如: id" />
-                        </el-form-item>
+                          <!-- 空状态 -->
+                          <div v-else class="mapping-empty">
+                            <el-empty description="暂无映射配置" :image-size="80">
+                              <template #description>
+                                <p style="color: #909399; font-size: 12px;">
+                                  未配置数据映射！从表将无法根据父页面/主表过滤数据
+                                </p>
+                              </template>
+                              <el-button type="primary" plain @click="addDetailDataMapping(index)">
+                                <el-icon><Plus /></el-icon> 添加第一个映射
+                              </el-button>
+                            </el-empty>
+                          </div>
 
-                        <el-form-item label="从表外键" prop="foreignKey">
-                          <el-input v-model="detailTable.foreignKey" placeholder="如: parent_id" />
-                        </el-form-item>
+                          <!-- SQL预览 -->
+                          <div v-if="detailTable.dataMapping && detailTable.dataMapping.length > 0" class="sql-preview">
+                            <div class="preview-header">
+                              <el-icon><View /></el-icon>
+                              <span>生成的 SQL 条件预览</span>
+                            </div>
+                            <div class="preview-content">
+                              <code>
+                                WHERE <template v-for="(m, idx) in detailTable.dataMapping" :key="idx">
+                                  {{ m.targetField }} = #{{ '{' }}{{ m.sourceField }}{{ '}' }}<template v-if="idx < detailTable.dataMapping.length - 1"> AND </template>
+                                </template>
+                              </code>
+                            </div>
+                          </div>
+                        </div>
                       </template>
                     </el-tab-pane>
 
-                    <!-- 数据库配置 -->
-                    <el-tab-pane label="数据库配置" name="sql">
+                    <!-- 数据源配置 -->
+                    <el-tab-pane label="数据源配置" name="sql">
                       <el-form-item label="数据库表名">
                         <div style="display: flex; align-items: center; gap: 12px;">
                           <el-input
@@ -662,25 +826,13 @@
                         </div>
                       </el-form-item>
 
-                      <!-- 主从表页面：关联字段配置 -->
-                      <el-form-item label="关联字段" v-if="menuForm.pageType === 'master_detail'">
-                        <div style="display: flex; align-items: center; gap: 12px;">
-                          <el-input v-model="detailTable.masterKey" placeholder="主表主键，如: id" style="width: 200px;" />
-                          <span>→</span>
-                          <el-input v-model="detailTable.foreignKey" placeholder="从表外键，如: parent_id" style="width: 200px;" />
-                        </div>
-                        <div style="color: #909399; font-size: 12px; margin-top: 4px;">
-                          <el-icon><InfoFilled /></el-icon>
-                          主表字段关联从表字段，用于查询从表数据
-                        </div>
-                      </el-form-item>
-                      <!-- 树表关联页面：提示用户在从表信息配置中设置关联字段 -->
-                      <el-form-item v-else-if="menuForm.pageType === 'tree_table'">
+                      <!-- 主从表和树表关联：提示 dataMapping 配置位置 -->
+                      <el-form-item v-if="menuForm.pageType === 'master_detail' || menuForm.pageType === 'tree_table'">
                         <el-alert type="info" :closable="false" style="margin-bottom: 0;">
                           <template #default>
                             <span style="font-size: 12px;">
                               <el-icon><InfoFilled /></el-icon>
-                              树表关联页面的关联字段请在"从表信息"标签页中配置
+                              从表的关联字段（dataMapping）请在"从表信息"标签页中配置
                             </span>
                           </template>
                         </el-alert>
@@ -1294,6 +1446,16 @@
                     <el-radio value="drawer">抽屉</el-radio>
                   </el-radio-group>
                 </el-form-item>
+                <el-form-item
+                  v-if="currentButtonConfig.pageConfig.dialogType === 'dialog'"
+                  label="默认全屏"
+                >
+                  <el-switch v-model="currentButtonConfig.pageConfig.fullscreen" />
+                  <span style="margin-left: 12px; color: #909399; font-size: 12px;">
+                    <el-icon><InfoFilled /></el-icon>
+                    开启后对话框默认以全屏模式打开
+                  </span>
+                </el-form-item>
                 <el-form-item label="宽度">
                   <el-input v-model="currentButtonConfig.pageConfig.pageWidth" placeholder="如: 50%, 800px" />
                 </el-form-item>
@@ -1314,7 +1476,7 @@
               </el-tab-pane>
 
               <!-- 数据源配置 -->
-              <el-tab-pane label="数据源" name="datasource">
+              <el-tab-pane label="数据源配置" name="datasource">
                 <el-form-item label="数据库表名">
                   <div style="display: flex; align-items: center; gap: 12px;">
                     <el-input
@@ -1333,60 +1495,152 @@
                     </div>
                   </div>
                 </el-form-item>
-                <el-form-item label="SQL">
+                <el-form-item label="SQL语句">
                   <el-input
                     v-model="currentButtonConfig.pageConfig.sqlText"
                     type="textarea"
-                    :rows="5"
-                    placeholder="输入SQL查询语句，如：SELECT * FROM technologyroute&#10;&#10;注意：不要写 WHERE 条件，系统会根据数据映射自动添加。&#10;例如：配置了 technologyprojectid 和 technologyid 映射后，&#10;系统会自动添加：WHERE technologyprojectid = #{technologyprojectid} AND technologyid = #{technologyid}"
+                    :rows="2"
+                    placeholder="输入SQL查询语句，例如: SELECT * FROM sys_user WHERE deleted = 0"
                   />
-                </el-form-item>
-                <el-form-item>
-                  <el-button type="primary" size="small" @click="generateColumnsFromButtonPageSql">
-                    <el-icon><MagicStick /></el-icon> 根据SQL生成列配置
-                  </el-button>
-                  <el-text size="small" type="info" style="margin-left: 8px;">
-                    自动解析SQL字段并生成列配置
-                  </el-text>
+                  <div class="sql-actions">
+                    <el-button type="primary" link @click="generateColumnsFromButtonPageSql">
+                      <el-icon><MagicStick /></el-icon>
+                      根据SQL生成列配置
+                    </el-button>
+                  </div>
                 </el-form-item>
 
                 <!-- 数据映射配置 -->
-                <el-form-item label="数据映射">
-                  <el-button type="primary" size="small" @click="addDataMapping">
-                    <el-icon><Plus /></el-icon> 添加映射
-                  </el-button>
-                  <el-text size="small" type="info" style="margin-left: 8px;">
-                    将父页面字段映射到WHERE条件参数
-                  </el-text>
-                </el-form-item>
-                <el-table :data="dataMappingList" border max-height="200" style="margin-bottom: 8px;">
-                  <el-table-column label="父页面字段" width="180">
-                    <template #default="{ row }">
-                      <el-input v-model="row.sourceField" placeholder="如: technologyprojectid" size="small" />
-                    </template>
-                  </el-table-column>
-                  <el-table-column label="WHERE条件参数" width="180">
-                    <template #default="{ row }">
-                      <el-input v-model="row.targetField" placeholder="如: technologyprojectid" size="small" />
-                    </template>
-                  </el-table-column>
-                  <el-table-column label="说明" min-width="150">
-                    <template #default="{ row }">
-                      <el-input v-model="row.description" placeholder="可选说明" size="small" />
-                    </template>
-                  </el-table-column>
-                  <el-table-column label="操作" width="60" fixed="right">
-                    <template #default="{ $index }">
-                      <el-button type="danger" link size="small" @click="removeDataMapping($index)">
-                        <el-icon><Delete /></el-icon>
+                <div class="data-mapping-container">
+                  <div class="mapping-toolbar">
+                    <div class="toolbar-left">
+                      <el-text type="info" size="small">
+                        <el-icon><InfoFilled /></el-icon>
+                        将父页面字段映射到WHERE条件参数
+                      </el-text>
+                    </div>
+                    <div class="toolbar-right">
+                      <el-button
+                        v-if="dataMappingList.length > 0"
+                        type="danger"
+                        plain
+                        size="small"
+                        @click="dataMappingList = []"
+                      >
+                        <el-icon><Delete /></el-icon> 清空
                       </el-button>
-                    </template>
-                  </el-table-column>
-                </el-table>
-                <el-text size="small" type="info">
-                  <el-icon><InfoFilled /></el-icon>
-                  WHERE 条件会自动添加到SQL末尾。例如配置了两个映射，会生成：WHERE field1 = #{field1} AND field2 = #{field2}
-                </el-text>
+                      <el-button type="primary" size="small" @click="addDataMapping">
+                        <el-icon><Plus /></el-icon> 添加映射
+                      </el-button>
+                    </div>
+                  </div>
+
+                  <!-- 映射卡片列表 -->
+                  <div v-if="dataMappingList.length > 0" class="mapping-cards">
+                    <transition-group name="list">
+                      <div
+                        v-for="(mapping, mIndex) in dataMappingList"
+                        :key="mIndex"
+                        class="mapping-card"
+                      >
+                        <div class="card-header">
+                          <div class="card-title">
+                            <el-icon class="title-icon"><Connection /></el-icon>
+                            <span>映射 {{ Number(mIndex) + 1 }}</span>
+                            <el-tag v-if="mapping.description" size="small" type="info" style="margin-left: 8px;">
+                              {{ mapping.description }}
+                            </el-tag>
+                          </div>
+                          <el-button
+                            type="danger"
+                            link
+                            size="small"
+                            @click="removeDataMapping(Number(mIndex))"
+                            class="delete-btn"
+                          >
+                            <el-icon><Delete /></el-icon>
+                          </el-button>
+                        </div>
+                        <div class="card-body">
+                          <div class="mapping-row">
+                            <div class="mapping-field">
+                              <label>
+                                <el-icon><ArrowRight /></el-icon>
+                                父页面字段
+                              </label>
+                              <el-input
+                                v-model="mapping.sourceField"
+                                placeholder="如: technologyprojectid"
+                                size="small"
+                                clearable
+                              >
+                                <template #prefix>
+                                  <el-icon><Document /></el-icon>
+                                </template>
+                              </el-input>
+                            </div>
+                            <div class="mapping-arrow">
+                              <el-icon><Right /></el-icon>
+                            </div>
+                            <div class="mapping-field">
+                              <label>
+                                <el-icon><DataLine /></el-icon>
+                                目标字段（SQL参数）
+                              </label>
+                              <el-input
+                                v-model="mapping.targetField"
+                                placeholder="如: technologyprojectid"
+                                size="small"
+                                clearable
+                              >
+                                <template #prefix>
+                                  <el-icon><DataBoard /></el-icon>
+                                </template>
+                              </el-input>
+                            </div>
+                          </div>
+                          <div class="mapping-desc">
+                            <el-input
+                              v-model="mapping.description"
+                              placeholder="可选说明"
+                              size="small"
+                              maxlength="50"
+                              show-word-limit
+                            >
+                              <template #prefix>
+                                <el-icon><ChatDotRound /></el-icon>
+                              </template>
+                            </el-input>
+                          </div>
+                        </div>
+                      </div>
+                    </transition-group>
+                  </div>
+
+                  <!-- 空状态 -->
+                  <div v-else class="mapping-empty">
+                    <el-empty description="暂无映射配置" :image-size="60">
+                      <el-button type="primary" plain @click="addDataMapping">
+                        <el-icon><Plus /></el-icon> 添加第一个映射
+                      </el-button>
+                    </el-empty>
+                  </div>
+
+                  <!-- SQL预览 -->
+                  <div v-if="dataMappingList.length > 0" class="sql-preview">
+                    <div class="preview-header">
+                      <el-icon><View /></el-icon>
+                      <span>生成的 SQL 条件预览</span>
+                    </div>
+                    <div class="preview-content">
+                      <code>
+                        WHERE <template v-for="(m, idx) in dataMappingList" :key="idx">
+                          {{ m.targetField }} = #{{ '{' }}{{ m.sourceField }}{{ '}' }}<template v-if="idx < dataMappingList.length - 1"> AND </template>
+                        </template>
+                      </code>
+                    </div>
+                  </div>
+                </div>
               </el-tab-pane>
 
               <!-- 列配置 -->
@@ -2082,6 +2336,39 @@ const removeDataMapping = (index: number) => {
   dataMappingList.value.splice(index, 1)
 }
 
+// ==================== 从表数据映射方法 ====================
+
+// 添加从表数据映射
+const addDetailDataMapping = (detailIndex: number) => {
+  const detailTable = detailTables.value[detailIndex]
+  if (detailTable) {
+    if (!detailTable.dataMapping) {
+      detailTable.dataMapping = []
+    }
+    detailTable.dataMapping.push({
+      sourceField: '',
+      targetField: '',
+      description: ''
+    })
+  }
+}
+
+// 移除从表数据映射
+const removeDetailDataMapping = (detailIndex: number, mappingIndex: number) => {
+  const detailTable = detailTables.value[detailIndex]
+  if (detailTable && detailTable.dataMapping) {
+    detailTable.dataMapping.splice(mappingIndex, 1)
+  }
+}
+
+// 清空从表数据映射
+const clearDetailDataMapping = (detailIndex: number) => {
+  const detailTable = detailTables.value[detailIndex]
+  if (detailTable) {
+    detailTable.dataMapping = []
+  }
+}
+
 // 多语言配置对话框
 const showI18nDialog = ref(false)
 
@@ -2647,6 +2934,8 @@ const parseColumnConfig = (configJson: string | undefined) => {
         activeTab: 'info',
         columnList: [],
         buttonList: [],
+        // 数据映射配置
+        dataMapping: table.dataMapping || [],
         // 从表表格设置
         enableCheckbox: table.enableCheckbox,
         enablePagination: table.enablePagination,
@@ -2665,6 +2954,8 @@ const parseColumnConfig = (configJson: string | undefined) => {
         // 关联字段（用于树表关联页面的第二个从表或主从表页面）
         linkField: table.linkField || ''
       }
+
+      console.log(`[加载从表 ${table.tableLabel}] dataMapping:`, table.dataMapping)
 
       // 解析从表列配置
       if (table.columnList && table.columnList.length > 0) {
@@ -3066,7 +3357,14 @@ const handleSaveMenu = async () => {
 
       // 保存从表配置
       if (detailTables.value.length > 0) {
-        configToSave.detailTables = detailTables.value.map(table => {
+        configToSave.detailTables = detailTables.value.map((table, index) => {
+          // 调试：输出 dataMapping
+          console.log(`[保存从表 ${index}] tableLabel: ${table.tableLabel}`)
+          console.log(`  - dataMapping 类型:`, typeof table.dataMapping)
+          console.log(`  - dataMapping 长度:`, table.dataMapping?.length)
+          console.log(`  - dataMapping 内容:`, JSON.stringify(table.dataMapping))
+          console.log(`  - 完整 table 对象 keys:`, Object.keys(table))
+
           const detailTable: any = {
             tableLabel: table.tableLabel,
             tableName: table.tableName,
@@ -3074,6 +3372,10 @@ const handleSaveMenu = async () => {
             foreignKey: table.foreignKey,
             sqlText: table.sqlText || '',
             columnList: table.columnList || [],
+            // 保存 dataMapping 配置 - 使用 JSON 序列化确保 Proxy 被正确处理
+            dataMapping: table.dataMapping && table.dataMapping.length > 0
+              ? (Array.isArray(table.dataMapping) ? [...table.dataMapping] : JSON.parse(JSON.stringify(table.dataMapping)))
+              : undefined,
             // 深拷贝按钮配置，确保 pageConfig.dataMapping 被正确序列化
             buttonList: (table.buttonList || []).map(btn => {
               const button: any = {
@@ -3135,17 +3437,45 @@ const handleSaveMenu = async () => {
             enablePagination: table.enablePagination,
             defaultPageSize: table.defaultPageSize,
             sortField: table.sortField,
-            sortOrder: table.sortOrder,
-            // 树表关联页面：保存关联字段
-            linkField: table.linkField || ''
+            sortOrder: table.sortOrder
           }
+
+          console.log(`[保存从表 ${index}] 构建的 detailTable keys:`, Object.keys(detailTable))
+          console.log(`[保存从表 ${index}] detailTable.dataMapping:`, detailTable.dataMapping)
+
           return detailTable
         })
+
+        // 检查保存后的 detailTables
+        console.log('[保存] 所有从表配置后的 dataMapping 状态:')
+        configToSave.detailTables.forEach((dt: any, idx: number) => {
+          console.log(`  从表 ${idx} [${dt.tableLabel}]:`, dt.dataMapping ? `有 dataMapping (${dt.dataMapping.length} 项)` : '无 dataMapping')
+        })
+
+        // 序列化测试
+        console.log('[保存] detailTables JSON 序列化测试:')
+        console.log('  完整 JSON:', JSON.stringify(configToSave, null, 2))
+        console.log('  detailTables JSON:', JSON.stringify(configToSave.detailTables, null, 2))
       }
 
       menuForm.configJson = Object.keys(configToSave).length > 0
-        ? JSON.stringify(configToSave)
+        ? JSON.stringify(configToSave, null, 2)
         : ''
+
+      // 调试：输出最终保存的 configJson
+      console.log('保存菜单配置，configJson:', menuForm.configJson)
+      console.log('解析后的 configToSave:', configToSave)
+
+      // 检查 detailTables 是否在 configJson 中
+      try {
+        const parsed = JSON.parse(menuForm.configJson)
+        console.log('[保存] 解析 configJson 后的 detailTables:', parsed.detailTables)
+        if (parsed.detailTables && parsed.detailTables[0]) {
+          console.log('[保存] 第一个从表的 dataMapping:', parsed.detailTables[0].dataMapping)
+        }
+      } catch (e) {
+        console.error('[保存] 解析 configJson 失败:', e)
+      }
     }
 
     if (menuForm.id) {
@@ -3166,9 +3496,29 @@ const handleSaveMenu = async () => {
       }
 
       menuForm.changeDescription = changeDescription
+
+      // 调试：记录发送给API的完整数据
+      console.log('[API调用] 发送的 menuForm 数据:', JSON.stringify(menuForm, null, 2))
+      console.log('[API调用] menuForm.configJson:', menuForm.configJson)
+      console.log('[API调用] menuForm.configJson 长度:', menuForm.configJson?.length)
+
+      // 验证 configJson 中的 dataMapping
+      try {
+        const parsedConfig = JSON.parse(menuForm.configJson || '{}')
+        console.log('[API调用] 解析 configJson 后的 detailTables:', parsedConfig.detailTables)
+        if (parsedConfig.detailTables && parsedConfig.detailTables[0]) {
+          console.log('[API调用] 第一个从表的 dataMapping:', parsedConfig.detailTables[0].dataMapping)
+        }
+      } catch (e) {
+        console.error('[API调用] 解析 configJson 失败:', e)
+      }
+
       await menuApi.updateMenu(menuForm as any)
       ElMessage.success('修改成功')
     } else {
+      // 调试：记录发送给API的完整数据（新增）
+      console.log('[API调用-新增] 发送的 menuForm 数据:', JSON.stringify(menuForm, null, 2))
+      console.log('[API调用-新增] menuForm.configJson:', menuForm.configJson)
       await menuApi.createMenu(menuForm as any)
       ElMessage.success('新增成功')
     }
@@ -6143,5 +6493,203 @@ onMounted(() => {
   display: flex;
   align-items: center;
   width: 100%;
+}
+
+// ==================== 数据映射卡片样式 ====================
+.data-mapping-container {
+  margin-top: 12px;
+}
+
+.mapping-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background: #f5f7fa;
+  border-radius: 8px;
+
+  .toolbar-left {
+    flex: 1;
+  }
+
+  .toolbar-right {
+    display: flex;
+    gap: 8px;
+  }
+}
+
+.mapping-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mapping-card {
+  background: #fff;
+  border: 1px solid #e4e7ed;
+  border-radius: 8px;
+  overflow: hidden;
+  transition: all 0.3s ease;
+
+  &:hover {
+    border-color: #409eff;
+    box-shadow: 0 2px 12px rgba(64, 158, 255, 0.15);
+  }
+
+  .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 16px;
+    background: linear-gradient(to right, #f5f7fa, #fafbfc);
+    border-bottom: 1px solid #e4e7ed;
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      color: #303133;
+
+      .title-icon {
+        color: #409eff;
+      }
+    }
+
+    .delete-btn {
+      opacity: 0.6;
+      transition: opacity 0.2s;
+
+      &:hover {
+        opacity: 1;
+      }
+    }
+  }
+
+  .card-body {
+    padding: 16px;
+  }
+
+  .mapping-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 12px;
+
+    .mapping-field {
+      flex: 1;
+
+      label {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 12px;
+        color: #606266;
+        margin-bottom: 6px;
+
+        .el-icon {
+          font-size: 14px;
+          color: #909399;
+        }
+      }
+
+      :deep(.el-input) {
+        .el-input__wrapper {
+          padding-left: 8px;
+        }
+
+        .el-input__prefix {
+          color: #909399;
+        }
+      }
+    }
+
+    .mapping-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      margin-top: 22px;
+      color: #409eff;
+      font-size: 18px;
+    }
+  }
+
+  .mapping-desc {
+    :deep(.el-input) {
+      .el-input__wrapper {
+        background: #fafbfc;
+      }
+
+      .el-input__prefix {
+        color: #909399;
+      }
+    }
+  }
+}
+
+.mapping-empty {
+  padding: 20px;
+  text-align: center;
+}
+
+.sql-preview {
+  margin-top: 12px;
+  padding: 12px 16px;
+  background: #f5f7fa;
+  border-radius: 8px;
+  border: 1px solid #e4e7ed;
+
+  .preview-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #606266;
+    margin-bottom: 8px;
+
+    .el-icon {
+      color: #67c23a;
+    }
+  }
+
+  .preview-content {
+    padding: 8px 12px;
+    background: #fff;
+    border-radius: 4px;
+    border: 1px solid #e4e7ed;
+
+    code {
+      display: block;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      color: #409eff;
+      line-height: 1.6;
+      word-break: break-all;
+    }
+  }
+}
+
+// 列表动画
+.list-enter-active,
+.list-leave-active {
+  transition: all 0.3s ease;
+}
+
+.list-enter-from {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+.list-leave-to {
+  opacity: 0;
+  transform: translateX(30px);
+}
+
+.list-move {
+  transition: transform 0.3s ease;
 }
 </style>

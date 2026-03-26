@@ -106,6 +106,8 @@ export interface DataMapping {
   sourceField: string
   /** 子页面目标字段名 */
   targetField: string
+  /** 说明 */
+  description?: string
 }
 
 /**
@@ -124,6 +126,8 @@ export interface ButtonPageConfig {
   dialogType?: 'dialog' | 'drawer'
   /** 抽屉方向: rtl | ltr | ttb | btt (仅drawer) */
   drawerDirection?: 'rtl' | 'ltr' | 'ttb' | 'btt'
+  /** 默认打开是否全屏 (仅dialog类型有效) */
+  fullscreen?: boolean
 
   // ========== 数据源配置 ==========
   /** 数据库表名 */
@@ -163,13 +167,13 @@ export interface ButtonPageConfig {
  *
  * 对于树表关联页面 (tree_table)：
  * - detailTables[0] 是左侧数据树（包含 treeConfig）
- * - detailTables[1] 是右侧数据列表（包含 linkField 关联左侧树）
+ * - detailTables[1] 是右侧数据列表（使用 dataMapping 关联左侧树）
  */
 export interface DetailTableConfig {
   tableName: string
   tableLabel: string
-  foreignKey: string
-  masterKey: string
+  /** 数据映射配置（多字段关联） */
+  dataMapping?: DataMapping[]
   sqlText?: string
   columnList?: ColumnConfig[]
   buttonList?: ButtonConfig[]
@@ -181,8 +185,6 @@ export interface DetailTableConfig {
   // 树表相关字段
   // 左侧树配置（仅第一个从表需要）
   treeConfig?: TreeTableConfig
-  // 关联左侧树的字段（仅第二个从表需要）
-  linkField?: string
 }
 
 /**
@@ -414,7 +416,10 @@ export interface DynamicQueryParams {
   pageSize?: number
   params?: Record<string, any>
   detailTableIndex?: number
+  /** @deprecated 使用 parentData 替代，支持多字段关联 */
   masterKeyValue?: string
+  /** 父页面数据（用于 dataMapping 多字段关联） */
+  parentData?: Record<string, any>
   sortField?: string
   sortOrder?: 'ASC' | 'DESC'
   /** 语言代码（用于多语言） */

@@ -14,6 +14,45 @@ import java.util.List;
 public class DetailTableConfigDO {
 
     /**
+     * 数据映射配置（多字段关联）
+     * 支持从父页面/主表的多个字段映射到从表SQL的WHERE条件
+     *
+     * 示例：[
+     *   { sourceField: "id", targetField: "project_id", description: "项目ID关联" },
+     *   { sourceField: "warehouseId", targetField: "warehouse_id", description: "仓库ID关联" }
+     * ]
+     *
+     * 生成的SQL：WHERE project_id = 'xxx' AND warehouse_id = 'yyy'
+     */
+    private List<DataMappingDO> dataMapping;
+
+    /**
+     * 数据映射项
+     * 用于配置父页面字段到子页面SQL条件的映射关系
+     */
+    @Data
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class DataMappingDO {
+        /**
+         * 父页面字段名
+         * 从父页面/主表的行数据中获取此字段的值
+         */
+        private String sourceField;
+
+        /**
+         * 子页面目标字段名（SQL条件参数名）
+         * 作为WHERE条件中的字段名
+         */
+        private String targetField;
+
+        /**
+         * 说明（可选）
+         * 用于描述此映射的用途
+         */
+        private String description;
+    }
+
+    /**
      * 从表名称（显示用）
      */
     private String tableLabel;
