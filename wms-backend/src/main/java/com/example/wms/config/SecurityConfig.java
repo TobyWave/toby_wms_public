@@ -50,6 +50,7 @@ public class SecurityConfig {
                 .exceptionHandling(exception -> exception.authenticationEntryPoint(jwtAuthenticationEntryPoint))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
+                        .requestMatchers("/api/sys/config/public").permitAll()
                         .requestMatchers("/api/public/**").permitAll()
                         // 上传文件静态资源放行
                         .requestMatchers("/uploads/**").permitAll()
