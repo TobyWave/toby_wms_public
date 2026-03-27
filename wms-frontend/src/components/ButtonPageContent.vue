@@ -116,8 +116,6 @@
         :stripe="true"
         v-loading="loading"
         @selection-change="handleSelectionChange"
-        @sort-change="handleSortChange"
-        :default-sort="{ prop: pageConfig.sortField, order: pageConfig.sortOrder === 'desc' ? 'descending' : 'ascending' }"
       >
         <!-- 复选框列 -->
         <el-table-column
@@ -133,7 +131,6 @@
           :prop="col.field"
           :label="getColumnLabel(col)"
           :width="col.width || undefined"
-          :sortable="col.field === pageConfig.sortField ? (pageConfig.sortOrder === 'desc' ? 'descending' : 'ascending') : false"
           align="center"
           :show-overflow-tooltip="true"
         >
@@ -187,8 +184,6 @@
         :stripe="true"
         v-loading="loading"
         @selection-change="handleSelectionChange"
-        @sort-change="handleSortChange"
-        :default-sort="{ prop: pageConfig.sortField, order: pageConfig.sortOrder === 'desc' ? 'descending' : 'ascending' }"
       >
         <!-- 复选框列 -->
         <el-table-column
@@ -204,7 +199,6 @@
           :prop="col.field"
           :label="getColumnLabel(col)"
           :width="col.width || undefined"
-          :sortable="col.field === pageConfig.sortField ? (pageConfig.sortOrder === 'desc' ? 'descending' : 'ascending') : false"
           align="center"
           :show-overflow-tooltip="true"
         >
@@ -236,17 +230,18 @@
       </el-table>
 
       <!-- 主表分页 -->
-      <div v-show="pageConfig.enablePagination === 1" class="pagination-container">
-        <el-pagination
-          v-model:current-page="currentPage"
-          v-model:page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          layout="total, sizes, prev, pager, next, jumper"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
-      </div>
+      <el-pagination
+        v-show="pageConfig.enablePagination === 1"
+        v-model:current-page="currentPage"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="total"
+        layout="sizes, prev, pager, next, total"
+        @size-change="handleSizeChange"
+        @current-change="handleCurrentChange"
+        background
+        style="margin-top: 12px; justify-content: flex-end;"
+      />
 
       <!-- 从表Tabs -->
       <el-tabs v-if="detailTablesConfig.length > 0" v-model="activeDetailTabIndex" type="border-card" class="detail-tables-tabs" style="margin-top: 16px;">
@@ -287,7 +282,6 @@
             border
             stripe
             class="detail-table"
-            :default-sort="detailTable.sortField ? { prop: detailTable.sortField, order: detailTable.sortOrder === 'desc' ? 'descending' : 'ascending' } : undefined"
             @selection-change="(rows: any[]) => handleDetailTableSelectionChange(Number(dtIndex), rows)"
           >
             <el-table-column type="selection" width="55" v-if="detailTable.enableCheckbox === 1" />
@@ -978,8 +972,7 @@ const loadData = async () => {
       })
     }
   } catch (error: any) {
-    console.error('[ButtonPageContent] 加载数据失败:', error)
-    ElMessage.error(error.message || error.errorMsg || '加载数据失败')
+    ElMessage.error(error.message || '加载数据失败')
   } finally {
     loading.value = false
   }
@@ -1048,7 +1041,6 @@ const loadDetailTableData = async (detailIndex: number) => {
       total: Number(responseData.total || 0)
     }
   } catch (error: any) {
-    console.error(`[ButtonPageContent] 加载从表${detailIndex}数据失败:`, error)
     ElMessage.error(error.message || '加载数据失败')
   } finally {
     detailTableLoadingMap.value[detailIndex] = false

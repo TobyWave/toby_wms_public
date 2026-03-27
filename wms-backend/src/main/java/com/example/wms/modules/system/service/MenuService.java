@@ -760,37 +760,57 @@ public class MenuService {
         // 构建排序（带白名单验证）
         String orderByClause = "";
         if (StringUtils.hasText(request.getSortField())) {
-            try {
-                MenuConfigDO config = objectMapper.readValue(menu.getConfigJson(), MenuConfigDO.class);
-                List<ColumnConfigDO> columns = null;
+            // 如果提供了自定义SQL（按钮弹窗页面等场景），跳过白名单验证
+            // 因为自定义SQL的列配置可能不在菜单的configJson中
+            boolean skipWhiteListCheck = hasCustomSql;
 
-                // 根据查询类型获取对应的列配置
-                if (request.getDetailTableIndex() != null) {
-                    // 从表查询
-                    if (config.getDetailTables() != null && request.getDetailTableIndex() < config.getDetailTables().size()) {
-                        columns = config.getDetailTables().get(request.getDetailTableIndex()).getColumnList();
+            if (!skipWhiteListCheck) {
+                try {
+                    MenuConfigDO config = objectMapper.readValue(menu.getConfigJson(), MenuConfigDO.class);
+                    List<ColumnConfigDO> columns = null;
+
+                    // 根据查询类型获取对应的列配置
+                    if (request.getDetailTableIndex() != null) {
+                        // 从表查询
+                        if (config.getDetailTables() != null && request.getDetailTableIndex() < config.getDetailTables().size()) {
+                            columns = config.getDetailTables().get(request.getDetailTableIndex()).getColumnList();
+                        }
+                    } else {
+                        // 主表查询
+                        columns = config.getColumnList();
                     }
-                } else {
-                    // 主表查询
-                    columns = config.getColumnList();
-                }
 
-                // 白名单验证：只允许配置的列作为排序字段
-                if (columns != null) {
-                    boolean isValidSortField = columns.stream()
-                            .anyMatch(col -> col.getField() != null && col.getField().equals(request.getSortField()));
+                    // 白名单验证：只允许配置的列作为排序字段
+                    if (columns != null) {
+                        boolean isValidSortField = columns.stream()
+                                .anyMatch(col -> col.getField() != null && col.getField().equals(request.getSortField()));
 
-                    if (isValidSortField) {
-                        String sortOrder = StringUtils.hasText(request.getSortOrder()) ? request.getSortOrder() : "ASC";
-                        // 验证排序规则只能是 ASC 或 DESC
-                        if ("ASC".equalsIgnoreCase(sortOrder) || "DESC".equalsIgnoreCase(sortOrder)) {
-                            orderByClause = " ORDER BY " + request.getSortField() + " " + sortOrder;
+                        if (!isValidSortField) {
+                            // 字段不在白名单中，忽略排序参数（安全考虑）
+                            log.warn("排序字段 {} 不在白名单中，已忽略", request.getSortField());
+                            request.setSortField(null);
+                            request.setSortOrder(null);
                         }
                     }
-                    // 如果字段不在白名单中，忽略排序参数（安全考虑）
+                } catch (JsonProcessingException e) {
+                    log.warn("菜单配置解析失败，忽略排序参数: {}", e.getMessage());
+                    request.setSortField(null);
+                    request.setSortOrder(null);
                 }
-            } catch (JsonProcessingException e) {
-                log.warn("菜单配置解析失败，忽略排序参数: {}", e.getMessage());
+            }
+
+            // 如果验证通过或跳过验证，构建排序子句
+            if (StringUtils.hasText(request.getSortField())) {
+                String sortOrder = StringUtils.hasText(request.getSortOrder()) ? request.getSortOrder() : "ASC";
+                // 验证排序规则只能是 ASC 或 DESC
+                if ("ASC".equalsIgnoreCase(sortOrder) || "DESC".equalsIgnoreCase(sortOrder)) {
+                    // 防止SQL注入：只允许字母、数字、下划线
+                    String safeSortField = request.getSortField().replaceAll("[^a-zA-Z0-9_]", "");
+                    if (!safeSortField.equals(request.getSortField())) {
+                        log.warn("排序字段包含非法字符，已清理: {} -> {}", request.getSortField(), safeSortField);
+                    }
+                    orderByClause = " ORDER BY " + safeSortField + " " + sortOrder;
+                }
             }
         }
 
