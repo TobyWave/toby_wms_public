@@ -114,7 +114,7 @@ public class ButtonPageConfigDO {
     // ========== 主从表/树表关联配置 ==========
 
     /**
-     * 页面类型: "simple" | "master_detail" | "tree_table"
+     * 弹窗布局类型: "simple" | "master_detail" | "tree_table"
      * simple - 简单页面（只有主表）
      * master_detail - 主从表页面（主表 + 从表）
      * tree_table - 树表关联页面（左侧树 + 右侧表）

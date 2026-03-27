@@ -828,18 +828,6 @@
                         </div>
                       </el-form-item>
 
-                      <!-- 主从表和树表关联：提示 dataMapping 配置位置 -->
-                      <el-form-item v-if="menuForm.pageType === 'master_detail' || menuForm.pageType === 'tree_table'">
-                        <el-alert type="info" :closable="false" style="margin-bottom: 0;">
-                          <template #default>
-                            <span style="font-size: 12px;">
-                              <el-icon><InfoFilled /></el-icon>
-                              从表的关联字段（dataMapping）请在"从表信息"标签页中配置
-                            </span>
-                          </template>
-                        </el-alert>
-                      </el-form-item>
-
                       <el-form-item label="SQL语句">
                         <el-input
                           v-model="detailTable.sqlText"
@@ -1437,7 +1425,7 @@
           <!-- 弹窗配置页面 -->
           <template v-if="currentButtonConfig?.pageType === 'configPage' && currentButtonConfig.pageConfig">
             <!-- 弹窗页面类型选择 -->
-            <el-form-item label="页面类型" style="margin-top: 16px;">
+            <el-form-item label="弹窗布局" style="margin-top: 16px;">
               <el-radio-group v-model="currentButtonConfig.pageConfig.pageType">
                 <el-radio value="simple">简单页面</el-radio>
                 <el-radio value="master_detail">主从表页面</el-radio>
@@ -2637,18 +2625,6 @@
                             用于生成按钮的SQL语句
                           </div>
                         </div>
-                      </el-form-item>
-
-                      <!-- 提示 dataMapping 配置位置 -->
-                      <el-form-item>
-                        <el-alert type="info" :closable="false" style="margin-bottom: 0;">
-                          <template #default>
-                            <span style="font-size: 12px;">
-                              <el-icon><InfoFilled /></el-icon>
-                              从表的关联字段（dataMapping）请在"从表信息"标签页中配置
-                            </span>
-                          </template>
-                        </el-alert>
                       </el-form-item>
 
                       <el-form-item label="SQL语句">
@@ -3991,8 +3967,6 @@ const parseColumnConfig = (configJson: string | undefined) => {
         linkField: table.linkField || ''
       }
 
-      console.log(`[加载从表 ${table.tableLabel}] dataMapping:`, table.dataMapping)
-
       // 解析从表列配置
       if (table.columnList && table.columnList.length > 0) {
         detailTable.columnList = table.columnList.map((col: any) => ({
@@ -5174,15 +5148,6 @@ const openDetailButtonConfigDialog = (tableIndex: number, buttonIndex: number) =
   currentButtonConfig.value = button
   currentDetailTableIndex.value = tableIndex
 
-  // 打印调试信息
-  console.log('打开从表按钮配置:', {
-    tableIndex,
-    buttonIndex,
-    buttonConfigType: currentButtonConfig.value.buttonConfigType,
-    pageType: currentButtonConfig.value.pageType,
-    hasPageConfig: !!currentButtonConfig.value.pageConfig
-  })
-
   // 使用保存的 buttonConfigType，如果没有则默认为sql
   const configType = currentButtonConfig.value.buttonConfigType || 'sql'
 
@@ -6245,13 +6210,9 @@ const openButtonConfigDialog = (button: any) => {
 
 // 监听 pageType 变化，当选择 configPage 时自动初始化 pageConfig
 watch(() => currentButtonConfig.value?.pageType, (newPageType) => {
-  console.log('[MenuManagement] watch pageType 变化:', newPageType)
-  console.log('[MenuManagement] 当前 pageConfig:', currentButtonConfig.value?.pageConfig)
-
   if (newPageType === 'configPage' && currentButtonConfig.value) {
     // 确保 pageConfig 存在且初始化
     if (!currentButtonConfig.value.pageConfig) {
-      console.log('[MenuManagement] 初始化 pageConfig')
       currentButtonConfig.value.pageConfig = {
         pageType: 'simple', // 默认简单页面
         dialogType: 'dialog',
@@ -6271,8 +6232,6 @@ watch(() => currentButtonConfig.value?.pageType, (newPageType) => {
       }
     } else {
       // 如果 pageConfig 已存在，只确保必需字段存在，不要覆盖已有的配置
-      console.log('[MenuManagement] pageConfig 已存在，只确保必需字段')
-
       // 只在字段不存在时才设置默认值
       if (!currentButtonConfig.value.pageConfig.pageType) {
         currentButtonConfig.value.pageConfig.pageType = 'simple'
@@ -6299,7 +6258,6 @@ watch(() => currentButtonConfig.value?.pageType, (newPageType) => {
         currentButtonConfig.value.pageConfig.buttonList = []
       }
       if (!currentButtonConfig.value.pageConfig.detailTables) {
-        console.log('[MenuManagement] 初始化 detailTables 为空数组')
         currentButtonConfig.value.pageConfig.detailTables = []
       }
       if (!currentButtonConfig.value.pageConfig.treeConfig) {
@@ -6311,8 +6269,6 @@ watch(() => currentButtonConfig.value?.pageType, (newPageType) => {
         }
       }
     }
-
-    console.log('[MenuManagement] watch 处理后的 pageConfig:', currentButtonConfig.value.pageConfig)
   }
 })
 
