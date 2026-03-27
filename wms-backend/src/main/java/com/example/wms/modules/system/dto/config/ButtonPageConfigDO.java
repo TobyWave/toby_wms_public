@@ -110,4 +110,27 @@ public class ButtonPageConfigDO {
      * 例: [{"sourceField":"id","targetField":"parentId"}]
      */
     private String dataMapping;
+
+    // ========== 主从表/树表关联配置 ==========
+
+    /**
+     * 页面类型: "simple" | "master_detail" | "tree_table"
+     * simple - 简单页面（只有主表）
+     * master_detail - 主从表页面（主表 + 从表）
+     * tree_table - 树表关联页面（左侧树 + 右侧表）
+     */
+    private String pageType;
+
+    /**
+     * 从表配置列表（主从表和树表关联页面使用）
+     * 主从表页面：可以有多个从表
+     * 树表关联页面：detailTables[0] 是左侧数据树，detailTables[1] 是右侧数据列表
+     */
+    private List<DetailTableConfigDO> detailTables;
+
+    /**
+     * 树配置（树表关联页面使用）
+     * 配置左侧树的父子关系或分组规则
+     */
+    private TreeTableConfigDO treeConfig;
 }

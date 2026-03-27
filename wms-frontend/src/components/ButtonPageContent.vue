@@ -108,71 +108,346 @@
       </el-button>
     </div>
 
-    <el-table
-      :data="tableData"
-      :border="true"
-      :stripe="true"
-      v-loading="loading"
-      @selection-change="handleSelectionChange"
-      @sort-change="handleSortChange"
-    >
-      <!-- 复选框列 -->
-      <el-table-column
-        v-if="pageConfig.enableCheckbox === 1"
-        type="selection"
-        width="55"
-      />
-
-      <!-- 动态列（过滤隐藏列） -->
-      <el-table-column
-        v-for="col in visibleColumns"
-        :key="col.field"
-        :prop="col.field"
-        :label="getColumnLabel(col)"
-        :width="col.width || undefined"
-        :sortable="col.isSortable ? 'custom' : false"
-        align="center"
-        :show-overflow-tooltip="true"
+    <!-- 简单页面布局 -->
+    <template v-if="pageType === 'simple'">
+      <el-table
+        :data="tableData"
+        :border="true"
+        :stripe="true"
+        v-loading="loading"
+        @selection-change="handleSelectionChange"
+        @sort-change="handleSortChange"
+        :default-sort="{ prop: pageConfig.sortField, order: pageConfig.sortOrder === 'desc' ? 'descending' : 'ascending' }"
       >
-        <template #default="{ row }">
-          <span>{{ formatCellValue(row, col) }}</span>
-        </template>
-      </el-table-column>
+        <!-- 复选框列 -->
+        <el-table-column
+          v-if="pageConfig.enableCheckbox === 1"
+          type="selection"
+          width="55"
+        />
 
-      <!-- 操作列 -->
-      <el-table-column
-        v-if="rowButtons.length > 0"
-        label="操作"
-        :width="rowButtons.length * 80"
-        fixed="right"
+        <!-- 动态列（过滤隐藏列） -->
+        <el-table-column
+          v-for="col in visibleColumns"
+          :key="col.field"
+          :prop="col.field"
+          :label="getColumnLabel(col)"
+          :width="col.width || undefined"
+          :sortable="col.field === pageConfig.sortField ? (pageConfig.sortOrder === 'desc' ? 'descending' : 'ascending') : false"
+          align="center"
+          :show-overflow-tooltip="true"
+        >
+          <template #default="{ row }">
+            <span>{{ formatCellValue(row, col) }}</span>
+          </template>
+        </el-table-column>
+
+        <!-- 操作列 -->
+        <el-table-column
+          v-if="rowButtons.length > 0"
+          label="操作"
+          :width="rowButtons.length * 80"
+          fixed="right"
+        >
+          <template #default="{ row }">
+            <el-button
+              v-for="btn in rowButtons"
+              :key="btn.buttonCode"
+              :icon="btn.icon"
+              size="small"
+              link
+              @click="handleRowButtonClick(btn, row)"
+            >
+              {{ getButtonLabel(btn) }}
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <!-- 分页 -->
+      <div v-show="pageConfig.enablePagination === 1" class="pagination-container">
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"
+        />
+      </div>
+    </template>
+
+    <!-- 主从表页面布局 -->
+    <template v-if="pageType === 'master_detail' && detailTablesConfig.length > 0">
+      <!-- 主表区域 -->
+      <el-table
+        :data="tableData"
+        :border="true"
+        :stripe="true"
+        v-loading="loading"
+        @selection-change="handleSelectionChange"
+        @sort-change="handleSortChange"
+        :default-sort="{ prop: pageConfig.sortField, order: pageConfig.sortOrder === 'desc' ? 'descending' : 'ascending' }"
       >
-        <template #default="{ row }">
-          <el-button
-            v-for="btn in rowButtons"
-            :key="btn.buttonCode"
-            :icon="btn.icon"
-            size="small"
-            link
-            @click="handleRowButtonClick(btn, row)"
+        <!-- 复选框列 -->
+        <el-table-column
+          v-if="pageConfig.enableCheckbox === 1"
+          type="selection"
+          width="55"
+        />
+
+        <!-- 动态列（过滤隐藏列） -->
+        <el-table-column
+          v-for="col in visibleColumns"
+          :key="col.field"
+          :prop="col.field"
+          :label="getColumnLabel(col)"
+          :width="col.width || undefined"
+          :sortable="col.field === pageConfig.sortField ? (pageConfig.sortOrder === 'desc' ? 'descending' : 'ascending') : false"
+          align="center"
+          :show-overflow-tooltip="true"
+        >
+          <template #default="{ row }">
+            <span>{{ formatCellValue(row, col) }}</span>
+          </template>
+        </el-table-column>
+
+        <!-- 操作列 -->
+        <el-table-column
+          v-if="rowButtons.length > 0"
+          label="操作"
+          :width="rowButtons.length * 80"
+          fixed="right"
+        >
+          <template #default="{ row }">
+            <el-button
+              v-for="btn in rowButtons"
+              :key="btn.buttonCode"
+              :icon="btn.icon"
+              size="small"
+              link
+              @click="handleRowButtonClick(btn, row)"
+            >
+              {{ getButtonLabel(btn) }}
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <!-- 主表分页 -->
+      <div v-show="pageConfig.enablePagination === 1" class="pagination-container">
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"
+        />
+      </div>
+
+      <!-- 从表Tabs -->
+      <el-tabs v-if="detailTablesConfig.length > 0" v-model="activeDetailTabIndex" type="border-card" class="detail-tables-tabs" style="margin-top: 16px;">
+        <el-tab-pane
+          v-for="(detailTable, dtIndex) in detailTablesConfig"
+          :key="dtIndex"
+          :label="getDetailTableLabel(detailTable, Number(dtIndex))"
+          :name="String(dtIndex)"
+        >
+          <template #label>
+            <span style="display: flex; align-items: center; gap: 6px;">
+              <el-icon><Grid /></el-icon>
+              {{ getDetailTableLabel(detailTable, Number(dtIndex)) }}
+              <el-tag size="small" type="info" v-if="getDetailTableData(detailTable).length > 0">
+                {{ getDetailTableData(detailTable).length }}
+              </el-tag>
+            </span>
+          </template>
+
+          <!-- 从表按钮栏 -->
+          <div class="detail-table-button-bar" v-if="getDetailTableButtonBarButtons(detailTable).length > 0">
+            <el-button
+              v-for="btn in getDetailTableButtonBarButtons(detailTable)"
+              :key="btn.buttonCode"
+              :type="getButtonType(btn.typeCode)"
+              :icon="btn.icon"
+              size="small"
+              @click="handleDetailTableButtonClick(detailTable, btn, Number(dtIndex))"
+            >
+              {{ getDetailTableButtonLabel(btn, Number(dtIndex)) }}
+            </el-button>
+          </div>
+
+          <!-- 从表数据 -->
+          <el-table
+            :data="getDetailTableData(detailTable)"
+            v-loading="detailTableLoading[Number(dtIndex)]"
+            border
+            stripe
+            class="detail-table"
+            :default-sort="detailTable.sortField ? { prop: detailTable.sortField, order: detailTable.sortOrder === 'desc' ? 'descending' : 'ascending' } : undefined"
+            @selection-change="(rows: any[]) => handleDetailTableSelectionChange(Number(dtIndex), rows)"
           >
-            {{ getButtonLabel(btn) }}
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+            <el-table-column type="selection" width="55" v-if="detailTable.enableCheckbox === 1" />
+            <el-table-column
+              v-for="col in getDetailTableDisplayColumns(detailTable)"
+              :key="col.field"
+              :prop="col.field"
+              :label="getDetailTableColumnLabel(col, Number(dtIndex))"
+              :width="col.width"
+              align="center"
+            >
+              <template #default="{ row }">
+                <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
+                  <el-tag :type="row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? 'success' : 'info'">
+                    {{ row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? '是' : '否' }}
+                  </el-tag>
+                </span>
+                <span v-else>{{ row[col.field] }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="240" fixed="right" align="center" v-if="getDetailTableRowButtons(detailTable).length > 0">
+              <template #default="{ row }">
+                <el-button
+                  v-for="btn in getDetailTableRowButtons(detailTable)"
+                  :key="btn.buttonCode"
+                  :type="getButtonType(btn.typeCode)"
+                  link
+                  size="small"
+                  @click="handleDetailTableRowButtonClick(detailTable, btn, row, Number(dtIndex))"
+                >
+                  <el-icon v-if="btn.icon"><component :is="btn.icon" /></el-icon>
+                  {{ getDetailTableButtonLabel(btn, Number(dtIndex)) }}
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
 
-    <!-- 分页 -->
-    <div v-if="pageConfig.enablePagination === 1" class="pagination-container">
-      <el-pagination
-        v-model:current-page="currentPage"
-        v-model:page-size="pageSize"
-        :page-sizes="[10, 20, 50, 100]"
-        :total="total"
-        layout="total, sizes, prev, pager, next, jumper"
-        @size-change="handleSizeChange"
-        @current-change="handleCurrentChange"
-      />
-    </div>
+          <!-- 从表分页 -->
+          <el-pagination
+            v-if="isDetailTablePaginationEnabled(Number(dtIndex)) && detailTablePagination[Number(dtIndex)]"
+            v-model:current-page="detailTablePagination[Number(dtIndex)].current"
+            v-model:page-size="detailTablePagination[Number(dtIndex)].size"
+            :total="detailTablePagination[Number(dtIndex)].total || 0"
+            :page-sizes="[10, 20, 50, 100]"
+            layout="sizes, prev, pager, next, total"
+            @size-change="(size: number) => handleDetailSizeChange(Number(dtIndex), size)"
+            @current-change="(page: number) => handleDetailPageChange(Number(dtIndex), page)"
+            background
+            style="margin-top: 12px; justify-content: flex-end;"
+          />
+        </el-tab-pane>
+      </el-tabs>
+    </template>
+
+    <!-- 树表关联页面布局 -->
+    <el-row v-if="pageType === 'tree_table'" :gutter="16" class="tree-table-layout">
+      <!-- 左侧树 -->
+      <el-col :span="4">
+        <el-card shadow="never" class="tree-card">
+          <template #header>
+            <div class="card-header">
+              <span>{{ treeConfig?.tableLabel || '树形数据' }}</span>
+            </div>
+          </template>
+          <el-tree
+            ref="treeRef"
+            :data="treeData"
+            :props="treeProps"
+            :node-key="treeNodeKey"
+            :default-expand-all="isTreeExpandAll"
+            highlight-current
+            @node-click="handleTreeNodeClick"
+            v-loading="treeLoading"
+          >
+            <template #default="{ node, data }">
+              <span class="custom-tree-node">
+                <span>{{ node.label }}</span>
+              </span>
+            </template>
+          </el-tree>
+        </el-card>
+      </el-col>
+
+      <!-- 右侧列表（从表） -->
+      <el-col :span="20">
+        <el-card shadow="never" class="table-card">
+          <!-- 右侧按钮栏 -->
+          <div class="detail-table-button-bar" v-if="getDetailTableButtonBarButtons(detailTablesConfig[0]).length > 0">
+            <el-button
+              v-for="btn in getDetailTableButtonBarButtons(detailTablesConfig[0])"
+              :key="btn.buttonCode"
+              :type="getButtonType(btn.typeCode)"
+              :icon="btn.icon"
+              size="small"
+              @click="handleDetailTableButtonClick(detailTablesConfig[0], btn, 0)"
+            >
+              {{ getDetailTableButtonLabel(btn, 0) }}
+            </el-button>
+          </div>
+
+          <!-- 右侧数据表格 -->
+          <el-table
+            :data="getDetailTableData(detailTablesConfig[0])"
+            v-loading="detailTableLoading[0]"
+            border
+            stripe
+            class="detail-table"
+            @selection-change="(rows: any[]) => handleDetailTableSelectionChange(0, rows)"
+          >
+            <el-table-column type="selection" width="55" v-if="detailTablesConfig[0]?.enableCheckbox === 1" />
+            <el-table-column
+              v-for="col in getDetailTableDisplayColumns(detailTablesConfig[0])"
+              :key="col.field"
+              :prop="col.field"
+              :label="getDetailTableColumnLabel(col, 0)"
+              :width="col.width"
+              align="center"
+            >
+              <template #default="{ row }">
+                <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
+                  <el-tag :type="row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? 'success' : 'info'">
+                    {{ row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? '是' : '否' }}
+                  </el-tag>
+                </span>
+                <span v-else>{{ row[col.field] }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="240" fixed="right" align="center" v-if="getDetailTableRowButtons(detailTablesConfig[0]).length > 0">
+              <template #default="{ row }">
+                <el-button
+                  v-for="btn in getDetailTableRowButtons(detailTablesConfig[0])"
+                  :key="btn.buttonCode"
+                  :type="getButtonType(btn.typeCode)"
+                  link
+                  size="small"
+                  @click="handleDetailTableRowButtonClick(detailTablesConfig[0], btn, row, 0)"
+                >
+                  <el-icon v-if="btn.icon"><component :is="btn.icon" /></el-icon>
+                  {{ getDetailTableButtonLabel(btn, 0) }}
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <!-- 右侧分页 -->
+          <el-pagination
+            v-if="isDetailTablePaginationEnabled(0) && detailTablePagination[0]"
+            v-model:current-page="detailTablePagination[0].current"
+            v-model:page-size="detailTablePagination[0].size"
+            :total="detailTablePagination[0].total || 0"
+            :page-sizes="[10, 20, 50, 100]"
+            layout="sizes, prev, pager, next, total"
+            @size-change="(size: number) => handleDetailSizeChange(0, size)"
+            @current-change="(page: number) => handleDetailPageChange(0, page)"
+            background
+            style="margin-top: 12px; justify-content: flex-end;"
+          />
+        </el-card>
+      </el-col>
+    </el-row>
 
     <!-- 编辑对话框 -->
     <el-dialog
@@ -300,6 +575,26 @@
         <el-button v-if="dialogMode !== 'view'" type="primary" @click="handleSaveEdit">确定</el-button>
       </template>
     </el-dialog>
+
+    <!-- 自定义弹窗 -->
+    <el-dialog
+      v-if="customDialogConfig"
+      v-model="showCustomDialog"
+      :title="customDialogConfig.pageTitle || '自定义弹窗'"
+      :width="customDialogConfig.pageWidth || '60%'"
+      :fullscreen="customDialogConfig.fullscreen || false"
+      :destroy-on-close="true"
+      :close-on-click-modal="false"
+      append-to-body
+    >
+      <ButtonPageContent
+        v-if="showCustomDialog"
+        :page-config="customDialogConfig"
+        :parent-data="customDialogData"
+        :is-fullscreen="customDialogConfig.fullscreen || false"
+        @close="showCustomDialog = false"
+      />
+    </el-dialog>
   </div>
 </template>
 
@@ -352,8 +647,49 @@ const editForm = ref<Record<string, any>>({})
 const editFormRef = ref()
 const editFormRules = ref<Record<string, any>>({})
 
+// 自定义弹窗相关状态
+const showCustomDialog = ref(false)
+const customDialogConfig = ref<any>(null)
+const customDialogData = ref<Record<string, any>>({})
+
 // 文件上传列表缓存
 const uploadFileLists = ref<Record<string, any[]>>({})
+
+// ==================== 主从表/树表关联支持 ====================
+// 当前页面类型（默认简单页面）
+const currentPageType = computed(() => props.pageConfig.pageType || 'simple')
+
+// 从表数据缓存
+const detailTableDataMap = ref<Record<string, any[]>>({})
+const detailTableLoadingMap = ref<Record<string, boolean>>({})
+const detailTableTotalMap = ref<Record<string, number>>({})
+
+// 当前选中的主表行
+const selectedMasterRow = ref<any>(null)
+
+// 树表关联相关
+const treeData = ref<any[]>([])
+const selectedTreeNode = ref<any>(null)
+const treeLoading = ref(false)
+const treeRef = ref()
+
+// 从表激活Tab索引
+const activeDetailTabIndex = ref('0')
+
+// 从表分页数据
+const detailTablePagination = ref<Record<string, { current: number; size: number; total: number }>>({})
+
+// 从表加载状态
+const detailTableLoading = ref<Record<string, boolean>>({})
+
+// 从表选中行数据
+const detailTableSelection = ref<Record<string, any[]>>({})
+
+// 页面配置（用于模板中访问）
+const pageConfig = computed(() => props.pageConfig)
+
+// 页面类型
+const pageType = computed(() => props.pageConfig.pageType || 'simple')
 
 // 列配置
 const columns = computed(() => {
@@ -438,17 +774,53 @@ const getDictionaryData = (field: string) => {
   return []
 }
 
+// ==================== 主从表/树表关联计算属性 ====================
+
+// 从表配置列表
+const detailTablesConfig = computed(() => {
+  return props.pageConfig.detailTables || []
+})
+
+// 是否有从表配置
+const hasDetailTables = computed(() => {
+  return detailTablesConfig.value.length > 0
+})
+
+// 当前激活的从表
+const currentDetailTable = computed(() => {
+  if (!hasDetailTables.value) return null
+  return detailTablesConfig.value[activeDetailTabIndex.value]
+})
+
+// 树配置
+const treeConfig = computed(() => {
+  return props.pageConfig.treeConfig || {}
+})
+
+// 树节点属性配置
+const treeProps = computed(() => ({
+  children: 'children',
+  label: treeConfig.value.labelField || 'name',
+  value: treeConfig.value.valueField || 'id'
+}))
+
+// 树节点唯一标识
+const treeNodeKey = computed(() => treeConfig.value.valueField || 'id')
+
+// 是否默认展开树
+const isTreeExpandAll = computed(() => treeConfig.value.defaultExpandAll !== false)
+
 // 查询
 const handleSearch = () => {
   currentPage.value = 1
-  loadData()
+  refreshData()
 }
 
 // 重置查询
 const handleReset = () => {
   searchForm.value = {}
   currentPage.value = 1
-  loadData()
+  refreshData()
 }
 
 // 获取当前页面的 menuId
@@ -594,12 +966,221 @@ const loadData = async () => {
 
     const responseData = (response as any).data || response
     tableData.value = responseData.records || []
-    total.value = responseData.total || 0
+    total.value = Number(responseData.total || 0)
+
+    // 如果是主从表页面且有从表，自动选中第一行并加载从表数据
+    if (currentPageType.value === 'master_detail' && hasDetailTables.value && tableData.value.length > 0) {
+      // 自动选中第一行
+      selectedMasterRow.value = tableData.value[0]
+      // 加载所有从表数据
+      detailTablesConfig.value.forEach((_, index) => {
+        loadDetailTableData(index)
+      })
+    }
   } catch (error: any) {
     console.error('[ButtonPageContent] 加载数据失败:', error)
     ElMessage.error(error.message || error.errorMsg || '加载数据失败')
   } finally {
     loading.value = false
+  }
+}
+
+// ==================== 主从表/树表关联数据加载方法 ====================
+
+// 加载从表数据
+const loadDetailTableData = async (detailIndex: number) => {
+  if (!hasDetailTables.value) return
+
+  const detailTable = detailTablesConfig.value[detailIndex]
+  if (!detailTable || !detailTable.sqlText) return
+
+  detailTableLoadingMap.value[detailIndex] = true
+  try {
+    const params: Record<string, any> = {}
+
+    // 构建数据映射参数
+    const sourceData = currentPageType.value === 'tree_table'
+      ? selectedTreeNode.value  // 树表：使用选中的树节点
+      : selectedMasterRow.value // 主从表：使用选中的主表行
+
+    if (sourceData && detailTable.dataMapping) {
+      detailTable.dataMapping.forEach((mapping: any) => {
+        if (mapping.sourceField && mapping.targetField) {
+          const sourceValue = sourceData[mapping.sourceField]
+          if (sourceValue !== undefined && sourceValue !== null) {
+            params[mapping.targetField] = sourceValue
+          }
+        }
+      })
+    }
+
+    let sql = detailTable.sqlText
+
+    // 如果有数据映射参数，自动添加WHERE条件
+    if (sql && Object.keys(params).length > 0) {
+      sql = buildSqlWithWhere(sql, params)
+      sql = replaceSqlPlaceholders(sql, params)
+    }
+
+    // 获取当前分页状态
+    const currentPageNum = detailTablePagination.value[detailIndex]?.current || 1
+    const currentPageSize = detailTablePagination.value[detailIndex]?.size || (detailTable.defaultPageSize || 20)
+
+    const response = await menuApi.queryDynamicData({
+      menuId: getCurrentMenuId(),
+      sql: sql,
+      pageNum: currentPageNum,
+      pageSize: currentPageSize,
+      params: params,
+      sortField: detailTable.sortField,
+      sortOrder: (detailTable.sortOrder || 'ASC').toUpperCase() as any,
+      locale: localeStore.locale
+    })
+
+    const responseData = (response as any).data || response
+    detailTableDataMap.value[detailIndex] = responseData.records || []
+    detailTableTotalMap.value[detailIndex] = Number(responseData.total || 0)
+
+    // 更新从表分页数据
+    detailTablePagination.value[detailIndex] = {
+      current: currentPageNum,
+      size: currentPageSize,
+      total: Number(responseData.total || 0)
+    }
+  } catch (error: any) {
+    console.error(`[ButtonPageContent] 加载从表${detailIndex}数据失败:`, error)
+    ElMessage.error(error.message || '加载数据失败')
+  } finally {
+    detailTableLoadingMap.value[detailIndex] = false
+  }
+}
+
+// 加载树表数据（左侧树）
+const loadTreeData = async () => {
+  if (currentPageType.value !== 'tree_table') return
+  if (!props.pageConfig.sqlText) return
+
+  treeLoading.value = true
+  try {
+    // 树表查询不分页，获取全部数据
+    const response = await menuApi.queryDynamicData({
+      menuId: getCurrentMenuId(),
+      sql: props.pageConfig.sqlText,
+      locale: localeStore.locale
+    })
+
+    const responseData = (response as any).data || response
+    const records = responseData.records || responseData || []
+
+    // 构建树形结构
+    treeData.value = buildTreeStructure(records)
+  } catch (error: any) {
+    console.error('[ButtonPageContent] 加载树数据失败:', error)
+    ElMessage.error(error.message || '加载树数据失败')
+  } finally {
+    treeLoading.value = false
+  }
+}
+
+// 构建树形结构
+const buildTreeStructure = (flatData: any[]) => {
+  if (!flatData || flatData.length === 0) return []
+
+  const parentField = treeConfig.value.parentField || 'parent_id'
+  const valueField = treeConfig.value.valueField || 'id'
+
+  // 分组模式：按指定字段分组
+  if (treeConfig.value.groupField) {
+    const groupField = treeConfig.value.groupField
+    const groupLabelsMap = tryParseJson(treeConfig.value.groupLabels || {})
+
+    const groups: Record<string, any[]> = {}
+    flatData.forEach(item => {
+      const groupKey = String(item[groupField] || 'default')
+      if (!groups[groupKey]) {
+        groups[groupKey] = []
+      }
+      groups[groupKey].push(item)
+    })
+
+    // 构建树形结构：分组节点 + 数据节点
+    const treeNodes: any[] = []
+    Object.keys(groups).forEach(groupKey => {
+      const groupLabel = groupLabelsMap[groupKey] || groupKey
+      const children = groups[groupKey].map(item => ({
+        ...item,
+        [valueField]: item[valueField],
+        isLeaf: true
+      }))
+
+      treeNodes.push({
+        [valueField]: `group_${groupKey}`,
+        [treeConfig.value.labelField || 'name']: groupLabel,
+        children: children,
+        isGroup: true
+      })
+    })
+
+    return treeNodes
+  }
+
+  // 父子关系模式：使用 parentField 构建树
+  const idMap = new Map()
+  const rootNodes: any[] = []
+
+  // 第一遍：创建所有节点的映射
+  flatData.forEach(item => {
+    const nodeId = item[valueField]
+    idMap.set(nodeId, {
+      ...item,
+      children: []
+    })
+  })
+
+  // 第二遍：构建父子关系
+  flatData.forEach(item => {
+    const nodeId = item[valueField]
+    const parentNodeId = item[parentField]
+    const node = idMap.get(nodeId)
+
+    if (parentNodeId && idMap.has(parentNodeId)) {
+      const parent = idMap.get(parentNodeId)
+      parent.children.push(node)
+    } else {
+      rootNodes.push(node)
+    }
+  })
+
+  return rootNodes
+}
+
+// 尝试解析JSON
+const tryParseJson = (jsonStr: any) => {
+  if (typeof jsonStr === 'object') return jsonStr
+  try {
+    return JSON.parse(jsonStr)
+  } catch {
+    return {}
+  }
+}
+
+// 处理树节点点击
+const handleTreeNodeClick = (node: any) => {
+  selectedTreeNode.value = node
+  // 加载从表数据（右侧列表）
+  if (hasDetailTables.value) {
+    loadDetailTableData(0)
+  }
+}
+
+// 处理主表行点击（主从表页面）
+const handleMasterRowClick = (row: any) => {
+  selectedMasterRow.value = row
+  // 加载所有从表数据
+  if (hasDetailTables.value) {
+    detailTablesConfig.value.forEach((_, index) => {
+      loadDetailTableData(index)
+    })
   }
 }
 
@@ -713,6 +1294,208 @@ const getButtonType = (typeCode: string) => {
     'ButtonType_ExportButton': 'success'
   }
   return typeMap[typeCode] || 'default'
+}
+
+// ==================== 从表相关方法 ====================
+
+// 获取从表标签
+const getDetailTableLabel = (detailTable: any, dtIndex: number) => {
+  return detailTable.tableLabel || `从表${dtIndex + 1}`
+}
+
+// 获取从表数据
+const getDetailTableData = (detailTable: any) => {
+  const key = detailTable.tableName || detailTable.tableLabel || `detail_${detailTablesConfig.value.indexOf(detailTable)}`
+  return detailTableDataMap.value[key] || []
+}
+
+// 获取从表显示列
+const getDetailTableDisplayColumns = (detailTable: any) => {
+  return (detailTable.columnList || []).filter((col: any) => !col.isHidden)
+}
+
+// 获取从表列标签
+const getDetailTableColumnLabel = (col: any, dtIndex: number) => {
+  // 支持多语言
+  if (props.i18nConfig && props.buttonCode) {
+    const buttonI18n = props.i18nConfig.buttons?.[props.buttonCode]
+    const detailTableKey = `detail_${dtIndex}`
+    const columnI18n = buttonI18n?.dialogConfig?.detailTables?.[detailTableKey]?.columns?.[col.field]
+    const translatedLabel = getI18nText(columnI18n?.label)
+    if (translatedLabel) return translatedLabel
+  }
+  return col.columnName || col.field
+}
+
+// 获取从表按钮标签
+const getDetailTableButtonLabel = (btn: any, dtIndex: number) => {
+  // 支持多语言
+  if (props.i18nConfig && props.buttonCode) {
+    const buttonI18n = props.i18nConfig.buttons?.[props.buttonCode]
+    const detailTableKey = `detail_${dtIndex}`
+    const btnI18n = buttonI18n?.dialogConfig?.detailTables?.[detailTableKey]?.buttons?.[btn.buttonCode]
+    const translatedLabel = getI18nText(btnI18n?.label)
+    if (translatedLabel) return translatedLabel
+  }
+  return btn.buttonName || ''
+}
+
+// 获取从表按钮栏按钮
+const getDetailTableButtonBarButtons = (detailTable: any) => {
+  return (detailTable.buttonList || []).filter((btn: any) => btn.menuPositionCode === 'MenuPosition_ButtonBar')
+}
+
+// 获取从表行按钮
+const getDetailTableRowButtons = (detailTable: any) => {
+  return (detailTable.buttonList || []).filter((btn: any) =>
+    btn.menuPositionCode === 'MenuPosition_Row' ||
+    btn.menuPositionCode === 'MenuPosition_ContextMenu'
+  )
+}
+
+// 判断从表是否启用分页
+const isDetailTablePaginationEnabled = (dtIndex: number) => {
+  const detailTable = detailTablesConfig.value[dtIndex]
+  return detailTable?.enablePagination === 1
+}
+
+// 处理从表选择变化
+const handleDetailTableSelectionChange = (dtIndex: number, rows: any[]) => {
+  const key = `detail_${dtIndex}`
+  detailTableSelection.value[key] = rows
+}
+
+// 处理从表大小变化
+const handleDetailSizeChange = (dtIndex: number, size: number) => {
+  const key = `detail_${dtIndex}`
+  if (!detailTablePagination.value[key]) {
+    detailTablePagination.value[key] = { current: 1, size: 10, total: 0 }
+  }
+  detailTablePagination.value[key].size = size
+  loadDetailTableData(dtIndex)
+}
+
+// 处理从表页码变化
+const handleDetailPageChange = (dtIndex: number, page: number) => {
+  const key = `detail_${dtIndex}`
+  if (!detailTablePagination.value[key]) {
+    detailTablePagination.value[key] = { current: 1, size: 10, total: 0 }
+  }
+  detailTablePagination.value[key].current = page
+  loadDetailTableData(dtIndex)
+}
+
+// 处理从表按钮栏按钮点击
+const handleDetailTableButtonClick = (detailTable: any, btn: any, dtIndex: number) => {
+  console.log('[ButtonPageContent] ========== 从表按钮点击 ==========')
+  console.log('[ButtonPageContent] 从表配置:', detailTable)
+  console.log('[ButtonPageContent] 按钮配置:', JSON.stringify(btn, null, 2))
+  console.log('[ButtonPageContent] 按钮类型:', btn.typeCode)
+  console.log('[ButtonPageContent] 按钮 pageConfig:', btn.pageConfig)
+  console.log('[ButtonPageContent] 从表索引:', dtIndex)
+  console.log('[ButtonPageContent] 当前主表选中行:', selectedMasterRow.value)
+  console.log('[ButtonPageContent] 当前主表选中行(selectedRows):', selectedRows.value)
+
+  // 处理自定义弹窗按钮
+  if (btn.typeCode === 'ButtonType_CustomDialog' && btn.pageConfig) {
+    console.log('[ButtonPageContent] 这是自定义弹窗按钮，准备打开弹窗')
+    // 获取当前主表行数据用于数据映射
+    const parentRow = selectedMasterRow.value || (selectedRows.value.length > 0 ? selectedRows.value[0] : null)
+    console.log('[ButtonPageContent] 用于映射的父行数据:', parentRow)
+    openCustomDialog(btn.pageConfig, parentRow)
+    return
+  }
+
+  console.log('[ButtonPageContent] 不是自定义弹窗按钮，显示提示消息')
+  ElMessage.info(`从表按钮操作：${btn.buttonName || btn.buttonCode}`)
+}
+
+// 处理从表行按钮点击
+const handleDetailTableRowButtonClick = (detailTable: any, btn: any, row: any, dtIndex: number) => {
+  console.log('[ButtonPageContent] 从表行按钮点击:', { detailTable, btn, row, dtIndex })
+
+  // 处理自定义弹窗按钮
+  if (btn.typeCode === 'ButtonType_CustomDialog' && btn.pageConfig) {
+    // 传递从表行数据用于数据映射
+    openCustomDialog(btn.pageConfig, row)
+    return
+  }
+
+  ElMessage.info(`从表行按钮操作：${btn.buttonName || btn.buttonCode}`)
+}
+
+/**
+ * 打开自定义弹窗
+ * @param pageConfig 弹窗页面配置
+ * @param rowData 父页面行数据（用于数据映射）
+ */
+const openCustomDialog = (pageConfig: any, rowData: any = null) => {
+  console.log('[ButtonPageContent] ========== 打开自定义弹窗 ==========')
+  console.log('[ButtonPageContent] 原始 pageConfig:', JSON.stringify(pageConfig, null, 2))
+  console.log('[ButtonPageContent] pageConfig.pageType:', pageConfig.pageType)
+  console.log('[ButtonPageContent] pageConfig.detailTables:', pageConfig.detailTables)
+  console.log('[ButtonPageContent] pageConfig.columnList 长度:', pageConfig.columnList?.length)
+  console.log('[ButtonPageContent] pageConfig.buttonList 长度:', pageConfig.buttonList?.length)
+  console.log('[ButtonPageContent] 父页面行数据 rowData:', rowData)
+
+  // 应用数据映射
+  if (pageConfig.dataMapping && rowData) {
+    const mappedData: Record<string, any> = {}
+    let mappings: any[] = []
+    try {
+      // 尝试解析 JSON 字符串
+      mappings = typeof pageConfig.dataMapping === 'string'
+        ? JSON.parse(pageConfig.dataMapping)
+        : pageConfig.dataMapping
+      console.log('[ButtonPageContent] 解析后的 dataMapping:', mappings)
+    } catch (e) {
+      console.error('[ButtonPageContent] dataMapping 解析失败:', e)
+      mappings = []
+    }
+
+    mappings.forEach((mapping: any) => {
+      const { sourceField, targetField } = mapping
+      console.log('[ButtonPageContent] 处理映射:', { sourceField, targetField })
+      // 从父页面数据中获取源字段值（支持不区分大小写匹配）
+      let sourceValue = rowData?.[sourceField]
+
+      // 如果没找到，尝试不区分大小写匹配
+      if (sourceValue === undefined && rowData) {
+        const keyLower = sourceField.toLowerCase()
+        const matchedKey = Object.keys(rowData).find(
+          k => k.toLowerCase() === keyLower
+        )
+        if (matchedKey) {
+          sourceValue = rowData[matchedKey]
+        }
+      }
+
+      console.log('[ButtonPageContent] 映射结果:', { sourceField, sourceValue, targetField })
+      if (sourceValue !== undefined && sourceValue !== null) {
+        mappedData[targetField] = sourceValue
+      }
+    })
+    customDialogData.value = mappedData
+    console.log('[ButtonPageContent] 最终映射数据:', mappedData)
+  } else {
+    console.log('[ButtonPageContent] 没有数据映射或没有行数据')
+    customDialogData.value = {}
+  }
+
+  // 设置弹窗配置
+  // 确保 pageConfig 有 pageType，如果没有则默认为 simple
+  const finalPageConfig = {
+    ...pageConfig,
+    pageType: pageConfig.pageType || 'simple'
+  }
+
+  console.log('[ButtonPageContent] 最终 pageConfig.pageType:', finalPageConfig.pageType)
+  console.log('[ButtonPageContent] 最终 pageConfig.detailTables:', finalPageConfig.detailTables)
+
+  customDialogConfig.value = finalPageConfig
+  showCustomDialog.value = true
+  console.log('[ButtonPageContent] 弹窗配置已设置，showCustomDialog = true')
+  console.log('[ButtonPageContent] ========== 自定义弹窗配置结束 ==========')
 }
 
 // ==================== 按钮操作辅助函数 ====================
@@ -953,6 +1736,11 @@ const getFileNameFromUrl = (url: string) => {
 // 选择变化
 const handleSelectionChange = (selection: any[]) => {
   selectedRows.value = selection
+
+  // 主从表页面：当主表选中行变化时，加载从表数据
+  if (currentPageType.value === 'master_detail' && selection.length > 0) {
+    handleMasterRowClick(selection[0])
+  }
 }
 
 // 排序变化
@@ -961,19 +1749,19 @@ const handleSortChange = (sortData: { column: any; prop: string; order: string |
   if (sortData.prop) {
     props.pageConfig.sortField = sortData.prop
     props.pageConfig.sortOrder = sortData.order === 'descending' ? 'desc' : 'asc'
-    loadData()
+    refreshData()
   }
 }
 
 // 分页变化
 const handleSizeChange = (size: number) => {
   pageSize.value = size
-  loadData()
+  refreshData()
 }
 
 const handleCurrentChange = (page: number) => {
   currentPage.value = page
-  loadData()
+  refreshData()
 }
 
 // 工具栏按钮点击
@@ -1042,7 +1830,7 @@ const handleButtonClick = async (btn: ButtonConfig) => {
         }
 
         ElMessage.success('删除成功')
-        loadData()
+        refreshData()
       } catch (error: any) {
         if (error !== 'cancel' && error !== 'close') {
           ElMessage.error(error.message || '操作失败')
@@ -1074,9 +1862,18 @@ const handleButtonClick = async (btn: ButtonConfig) => {
           ElMessage.success('操作成功')
         }
 
-        loadData()
+        refreshData()
       } catch (error: any) {
         ElMessage.error(error.message || '操作失败')
+      }
+      break
+
+    case 'ButtonType_CustomDialog':
+      // 打开自定义弹窗
+      if (btn.pageConfig) {
+        openCustomDialog(btn.pageConfig, selectedRows.value.length > 0 ? selectedRows.value[0] : null)
+      } else {
+        ElMessage.error('未配置弹窗页面')
       }
       break
 
@@ -1124,7 +1921,7 @@ const handleRowButtonClick = async (btn: ButtonConfig, row: any) => {
         await executeButtonAction(btn, ensurePrimaryKeyAsString(row), menuId)
 
         ElMessage.success('删除成功')
-        loadData()
+        refreshData()
       } catch (error: any) {
         if (error !== 'cancel' && error !== 'close') {
           ElMessage.error(error.message || '操作失败')
@@ -1148,9 +1945,18 @@ const handleRowButtonClick = async (btn: ButtonConfig, row: any) => {
           ElMessage.success('操作成功')
         }
 
-        loadData()
+        refreshData()
       } catch (error: any) {
         ElMessage.error(error.message || '操作失败')
+      }
+      break
+
+    case 'ButtonType_CustomDialog':
+      // 打开自定义弹窗
+      if (btn.pageConfig) {
+        openCustomDialog(btn.pageConfig, row)
+      } else {
+        ElMessage.error('未配置弹窗页面')
       }
       break
 
@@ -1165,9 +1971,53 @@ onMounted(async () => {
   // 预加载数据源
   await preloadDataSources()
 
-  // 加载数据
-  loadData()
+  // 预加载数据源
+  await preloadDataSources()
+
+  // 根据页面类型执行不同的初始化逻辑
+  const pageType = currentPageType.value
+
+  if (pageType === 'tree_table') {
+    // 树表关联页面：加载树数据
+    await loadTreeData()
+    // 如果有从表配置，加载第一个从表的数据（但不带过滤，显示全部）
+    if (hasDetailTables.value) {
+      // 树表默认不选中任何节点，不加载从表数据
+    }
+  } else if (pageType === 'master_detail') {
+    // 主从表页面：加载主表数据
+    await loadData()
+  } else {
+    // 简单页面：加载数据
+    await loadData()
+  }
 })
+
+// 刷新数据（根据页面类型执行不同的刷新逻辑）
+const refreshData = async () => {
+  const pageType = currentPageType.value
+
+  if (pageType === 'tree_table') {
+    // 树表关联页面：刷新树数据
+    await loadTreeData()
+    // 如果有选中的树节点，刷新从表数据
+    if (selectedTreeNode.value && hasDetailTables.value) {
+      await loadDetailTableData(0)
+    }
+  } else if (pageType === 'master_detail') {
+    // 主从表页面：刷新主表数据
+    await loadData()
+    // 如果有选中的主表行，刷新从表数据
+    if (selectedMasterRow.value && hasDetailTables.value) {
+      detailTablesConfig.value.forEach((_, index) => {
+        loadDetailTableData(index)
+      })
+    }
+  } else {
+    // 简单页面：刷新数据
+    await loadData()
+  }
+}
 
 // 取消编辑对话框
 const handleCancelEditDialog = () => {
@@ -1220,7 +2070,7 @@ const handleSaveEdit = async () => {
     showEditDialog.value = false
     Object.keys(editForm.value).forEach(key => delete editForm.value[key])
     resetUploadFileLists()
-    loadData()
+    refreshData()
   } catch (error: any) {
     if (error !== 'cancel' && error !== 'close') {
       ElMessage.error(error.message || '操作失败')
@@ -1307,5 +2157,74 @@ defineExpose({
 
 .button-page-content :deep(.el-table__header-wrapper .el-table__cell) {
   text-align: center !important;
+}
+
+/* ==================== 主从表/树表关联样式 ==================== */
+/* 从表Tabs */
+.detail-tables-tabs {
+  margin-top: 16px;
+
+  :deep(.el-tabs__header) {
+    margin-bottom: 12px;
+  }
+}
+
+/* 从表按钮栏 */
+.detail-table-button-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px;
+  background-color: #f5f7fa;
+  border-radius: 4px;
+}
+
+/* 从表表格 */
+.detail-table {
+  width: 100%;
+
+  :deep(.el-table__body-wrapper) {
+    max-height: 400px;
+    overflow-y: auto;
+  }
+}
+
+/* 树表关联布局 */
+.tree-table-layout {
+  margin-top: 16px;
+  height: calc(100vh - 300px);
+  min-height: 500px;
+}
+
+.tree-card {
+  height: 100%;
+
+  :deep(.el-card__body) {
+    height: calc(100% - 60px);
+    overflow-y: auto;
+  }
+
+  .custom-tree-node {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+.table-card {
+  height: 100%;
+
+  :deep(.el-card__body) {
+    height: calc(100% - 60px);
+    overflow-y: auto;
+  }
+}
+
+/* 全屏模式样式 */
+.is-fullscreen {
+  :deep(.el-dialog__body) {
+    height: calc(100vh - 120px);
+    overflow-y: auto;
+  }
 }
 </style>

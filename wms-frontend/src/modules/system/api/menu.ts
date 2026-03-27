@@ -160,6 +160,14 @@ export interface ButtonPageConfig {
   // ========== 数据传递配置 ==========
   /** 数据映射规则 */
   dataMapping?: DataMapping[]
+
+  // ========== 主从表/树表关联配置 ==========
+  /** 页面类型: simple | master_detail | tree_table */
+  pageType?: 'simple' | 'master_detail' | 'tree_table'
+  /** 从表配置列表（主从表和树表关联页面使用） */
+  detailTables?: DetailTableConfig[]
+  /** 树配置（树表关联页面使用） */
+  treeConfig?: TreeTableConfig
 }
 
 /**
