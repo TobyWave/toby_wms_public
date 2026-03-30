@@ -459,9 +459,10 @@
         label-width="100px"
       >
         <template v-for="col in columns" :key="col.field">
-          <!-- 过滤隐藏字段和表单隐藏字段，只显示配置为新增/编辑的字段 -->
+          <!-- 只使用表单属性判断显示/隐藏，不使用列表属性(isHidden) -->
+          <!-- 表单属性: hiddenInForm(隐藏), showInAdd(新增显示), showInEdit(编辑显示), isReadonly(只读) -->
           <el-form-item
-            v-if="!col.isHidden && !col.hiddenInForm && ((dialogMode === 'add' && col.showInAdd) || (dialogMode !== 'add' && col.showInEdit))"
+            v-if="!col.hiddenInForm && ((dialogMode === 'add' && col.showInAdd) || (dialogMode !== 'add' && col.showInEdit))"
             :label="getColumnLabelForForm(col)"
             :prop="col.field"
           >
