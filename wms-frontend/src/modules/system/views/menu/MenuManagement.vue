@@ -3143,6 +3143,7 @@
           <el-radio-group v-model="nestedButtonConfigType">
             <el-radio value="sql">SQL语句</el-radio>
             <el-radio value="api">API接口</el-radio>
+            <el-radio value="page">弹窗页面</el-radio>
           </el-radio-group>
         </el-form-item>
 
@@ -3186,6 +3187,19 @@
               type="textarea"
               :rows="4"
               placeholder="可选的JSON格式请求参数，例如: {&quot;param1&quot;: &quot;value1&quot;}"
+              style="font-family: 'Courier New', monospace;"
+            />
+          </el-form-item>
+        </template>
+
+        <!-- 页面配置 -->
+        <template v-else-if="nestedButtonConfigType === 'page'">
+          <el-form-item label="页面SQL">
+            <el-input
+              v-model="editableNestedButtonSql"
+              type="textarea"
+              :rows="10"
+              placeholder="请输入页面SQL语句"
               style="font-family: 'Courier New', monospace;"
             />
           </el-form-item>
@@ -3463,9 +3477,10 @@ const currentDetailTableIndex = ref<number>(-1) // 当前操作的从表索引�
 // 弹窗页面的按钮配置对话框（嵌套对话框，独立状态）
 const nestedButtonConfigDialogVisible = ref(false)
 const nestedButtonConfigFullscreen = ref(true) // 默认全屏
-const nestedButtonConfigType = ref<'sql' | 'api'>('sql')
+const nestedButtonConfigType = ref<'sql' | 'api' | 'page'>('sql')
 const nestedButtonConfig = ref<any>(null) // 弹窗页面中正在配置的按钮
 const nestedButtonIndex = ref<number>(-1) // 弹窗页面按钮在列表中的索引
+const nestedButtonDetailTableIndex = ref<number>(-1) // 标记嵌套对话框是否配置从表按钮，-1表示主表按钮
 
 // 切换按钮配置对话框全屏
 const toggleButtonConfigFullscreen = () => {
@@ -3477,9 +3492,10 @@ const handleButtonConfigClose = () => {
   buttonConfigFullscreen.value = true // 关闭后重置为全屏，下次打开默认全屏
 }
 
-// 关闭嵌套按钮配置对话框时重置全屏状态
+// 关闭嵌套按钮配置对话框时重置全屏状态和从表索引
 const handleNestedButtonConfigClose = () => {
   nestedButtonConfigFullscreen.value = true // 关闭后重置为全屏，下次打开默认全屏
+  nestedButtonDetailTableIndex.value = -1 // 重置从表索引
 }
 
 // 弹窗页面配置相关
@@ -6681,14 +6697,33 @@ const saveNestedButtonConfig = async () => {
     return
   }
 
-  if (nestedButtonIndex.value < 0 || !currentButtonConfig.value.pageConfig?.buttonList) {
-    ElMessage.error('未找到父级按钮列表')
-    return
-  }
-
   const button = nestedButtonConfig.value
-  const buttonList = currentButtonConfig.value.pageConfig.buttonList
-  const targetButton = buttonList[nestedButtonIndex.value]
+  let targetButton: any
+  let buttonList: any[]
+
+  // 判断是主表按钮还是从表按钮
+  if (nestedButtonDetailTableIndex.value >= 0) {
+    // 从表按钮
+    if (!currentButtonConfig.value.pageConfig?.detailTables) {
+      ElMessage.error('未找到从表配置')
+      return
+    }
+    const detailTable = currentButtonConfig.value.pageConfig.detailTables[nestedButtonDetailTableIndex.value]
+    if (!detailTable?.buttonList) {
+      ElMessage.error('未找到从表按钮列表')
+      return
+    }
+    buttonList = detailTable.buttonList
+    targetButton = buttonList[nestedButtonIndex.value]
+  } else {
+    // 主表按钮
+    if (nestedButtonIndex.value < 0 || !currentButtonConfig.value.pageConfig?.buttonList) {
+      ElMessage.error('未找到父级按钮列表')
+      return
+    }
+    buttonList = currentButtonConfig.value.pageConfig.buttonList
+    targetButton = buttonList[nestedButtonIndex.value]
+  }
 
   if (!targetButton) {
     ElMessage.error('未找到目标按钮')
@@ -6721,6 +6756,11 @@ const saveNestedButtonConfig = async () => {
       button.apiParams = editableNestedButtonApiParams.value
       button.sqlText = ''
       ElMessage.success('API配置已保存')
+    } else if (nestedButtonConfigType.value === 'page') {
+      // 保存页面配置
+      button.pageConfig = button.pageConfig || {}
+      button.pageConfig.sqlText = editableNestedButtonSql.value
+      ElMessage.success('页面配置已保存')
     }
 
     // 确保所有字段都存在（即使为空）
@@ -6740,6 +6780,7 @@ const saveNestedButtonConfig = async () => {
 
     // 关闭嵌套对话框
     nestedButtonConfigDialogVisible.value = false
+    nestedButtonDetailTableIndex.value = -1 // 重置从表索引
   } catch (error) {
     ElMessage.error('保存失败')
   }
@@ -7834,7 +7875,7 @@ const checkButtonPageDetailButtonCodeDuplicate = (detailIndex: number, buttonCod
   )
 }
 
-// 打开弹窗页面从表按钮配置对话框
+// 打开弹窗页面从表按钮配置对话框（使用嵌套对话框）
 const openButtonPageDetailButtonConfigDialog = (detailIndex: number, button: any) => {
   if (!currentButtonConfig.value.pageConfig?.detailTables) return
 
@@ -7845,30 +7886,36 @@ const openButtonPageDetailButtonConfigDialog = (detailIndex: number, button: any
   const buttonIndex = detailTable.buttonList?.indexOf(button)
   if (buttonIndex === undefined || buttonIndex === -1) return
 
-  // 设置当前按钮配置
-  currentButtonConfig.value = button
-  currentDetailTableIndex.value = detailIndex
+  // 保存从表按钮配置和索引
+  nestedButtonConfig.value = { ...button }
+  nestedButtonIndex.value = buttonIndex
+  // 添加标记表示这是从表按钮
+  nestedButtonDetailTableIndex.value = detailIndex
 
-  // 使用保存的 buttonConfigType，如果没有则默认为sql
-  const configType = currentButtonConfig.value.buttonConfigType || 'sql'
-
-  if (configType === 'api') {
-    buttonConfigType.value = 'api'
-    editableButtonSql.value = ''
-  } else if (configType === 'page') {
-    buttonConfigType.value = 'page'
-    editableButtonSql.value = button.pageConfig?.sqlText || ''
+  // 判断配置类型并初始化对应的编辑变量
+  if (button.apiUrl && button.apiUrl.trim()) {
+    nestedButtonConfigType.value = 'api'
+    editableNestedButtonApiUrl.value = button.apiUrl || ''
+    editableNestedButtonApiMethod.value = button.apiMethod || 'POST'
+    editableNestedButtonApiParams.value = button.apiParams || ''
+    editableNestedButtonSql.value = ''
+  } else if (button.buttonConfigType === 'page') {
+    nestedButtonConfigType.value = 'page'
+    editableNestedButtonSql.value = button.pageConfig?.sqlText || ''
+    editableNestedButtonApiUrl.value = ''
+    editableNestedButtonApiMethod.value = 'POST'
+    editableNestedButtonApiParams.value = ''
   } else {
-    buttonConfigType.value = 'sql'
+    nestedButtonConfigType.value = 'sql'
     const existingSql = button.sqlText || (button.url && !button.url.includes('字段1') ? button.url : '')
-    editableButtonSql.value = existingSql || generateButtonPageDetailButtonSql(detailIndex, button)
+    editableNestedButtonSql.value = existingSql || generateButtonPageDetailButtonSql(detailIndex, button)
+    editableNestedButtonApiUrl.value = ''
+    editableNestedButtonApiMethod.value = 'POST'
+    editableNestedButtonApiParams.value = ''
   }
 
-  editableButtonApiUrl.value = button.apiUrl || ''
-  editableButtonApiMethod.value = button.apiMethod || 'POST'
-  editableButtonApiParams.value = button.apiParams || ''
-
-  buttonConfigDialogVisible.value = true
+  // 打开嵌套对话框
+  nestedButtonConfigDialogVisible.value = true
 }
 
 // 生成弹窗页面从表按钮SQL语句
