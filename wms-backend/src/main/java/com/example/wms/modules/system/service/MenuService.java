@@ -849,42 +849,56 @@ public class MenuService {
         Map<String, Object> cleanParams = new java.util.HashMap<>(params);
         cleanParams.remove("_action");
         cleanParams.remove("_sql");
+        cleanParams.remove("_pageColumnConfig");
 
         // 获取菜单配置,识别密码字段和主键字段名
         List<String> passwordFields = new java.util.ArrayList<>();
         String idFieldName = null; // 从列配置中获取主键字段名
         try {
-            SysMenu menu = menuMapper.selectById(menuId);
-            if (menu != null) {
-                // 从列配置中查找主键字段
-                if (StringUtils.hasText(menu.getConfigJson())) {
-                    MenuConfigDO config = objectMapper.readValue(menu.getConfigJson(), MenuConfigDO.class);
-                    if (config.getColumnList() != null) {
-                        for (ColumnConfigDO column : config.getColumnList()) {
-                            // 识别密码字段
-                            if ("PasswordBox".equals(column.getControlTypeCode())) {
-                                passwordFields.add(column.getField());
-                            }
+            // 优先使用请求中传递的弹窗页面列配置
+            String pageColumnConfigJson = (String) params.get("_pageColumnConfig");
 
-                            // 查找主键字段
-                            if (idFieldName == null && column.getIsPrimaryKey() != null && column.getIsPrimaryKey()) {
-                                idFieldName = column.getField();
-                                log.debug("从列配置中找到主键字段: {}", idFieldName);
-                            }
-                        }
+            List<ColumnConfigDO> columns = null;
+
+            if (StringUtils.hasText(pageColumnConfigJson)) {
+                // 从传递的配置中解析列配置
+                log.debug("使用传递的弹窗页面列配置");
+                columns = objectMapper.readValue(pageColumnConfigJson,
+                    new TypeReference<List<ColumnConfigDO>>() {});
+            } else {
+                // 降级：从菜单配置中获取（原有逻辑）
+                SysMenu menu = menuMapper.selectById(menuId);
+                if (menu != null && StringUtils.hasText(menu.getConfigJson())) {
+                    MenuConfigDO config = objectMapper.readValue(menu.getConfigJson(), MenuConfigDO.class);
+                    columns = config.getColumnList();
+                }
+            }
+
+            // 从列配置中提取密码字段和主键字段
+            if (columns != null) {
+                for (ColumnConfigDO column : columns) {
+                    // 识别密码字段
+                    if ("PasswordBox".equals(column.getControlTypeCode())) {
+                        passwordFields.add(column.getField());
+                    }
+
+                    // 查找主键字段
+                    if (idFieldName == null && column.getIsPrimaryKey() != null && column.getIsPrimaryKey()) {
+                        idFieldName = column.getField();
+                        log.debug("从列配置中找到主键字段: {}", idFieldName);
                     }
                 }
+            }
 
-                // 如果没有找到主键字段，使用默认值
-                if (idFieldName == null) {
-                    idFieldName = "id";
-                    log.debug("未找到主键配置，使用默认值: {}", idFieldName);
-                }
+            // 如果没有找到主键字段，使用默认值
+            if (idFieldName == null) {
+                idFieldName = "id";
+                log.debug("未找到主键配置，使用默认值: {}", idFieldName);
             }
         } catch (JsonProcessingException e) {
             // 如果解析失败,使用默认值
             idFieldName = "id";
-            log.warn("解析菜单配置失败，使用默认ID字段名: id", e);
+            log.warn("解析列配置失败，使用默认ID字段名: id", e);
         }
 
         // 获取当前用户信息（用于默认值）

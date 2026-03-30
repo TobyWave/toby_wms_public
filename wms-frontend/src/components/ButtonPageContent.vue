@@ -184,6 +184,8 @@
         :stripe="true"
         v-loading="loading"
         @selection-change="handleSelectionChange"
+        @row-click="handleMasterRowClick"
+        highlight-current-row
       >
         <!-- 复选框列 -->
         <el-table-column
@@ -278,7 +280,7 @@
           <!-- 从表数据 -->
           <el-table
             :data="getDetailTableData(detailTable)"
-            v-loading="detailTableLoading[Number(dtIndex)]"
+            v-loading="detailTableLoadingMap[Number(dtIndex)]"
             border
             stripe
             class="detail-table"
@@ -963,15 +965,8 @@ const loadData = async () => {
     tableData.value = responseData.records || []
     total.value = Number(responseData.total || 0)
 
-    // 如果是主从表页面且有从表，自动选中第一行并加载从表数据
-    if (currentPageType.value === 'master_detail' && hasDetailTables.value && tableData.value.length > 0) {
-      // 自动选中第一行
-      selectedMasterRow.value = tableData.value[0]
-      // 加载所有从表数据
-      detailTablesConfig.value.forEach((_, index) => {
-        loadDetailTableData(index)
-      })
-    }
+    // 主从表页面：打开弹窗时默认不加载从表数据
+    // 从表数据仅在用户单击主表行时加载（由 handleMasterRowClick 处理）
   } catch (error: any) {
     ElMessage.error(error.message || '加载数据失败')
   } finally {
@@ -1298,8 +1293,8 @@ const getDetailTableLabel = (detailTable: any, dtIndex: number) => {
 
 // 获取从表数据
 const getDetailTableData = (detailTable: any) => {
-  const key = detailTable.tableName || detailTable.tableLabel || `detail_${detailTablesConfig.value.indexOf(detailTable)}`
-  return detailTableDataMap.value[key] || []
+  const index = detailTablesConfig.value.indexOf(detailTable)
+  return detailTableDataMap.value[index] ?? []
 }
 
 // 获取从表显示列
@@ -1354,27 +1349,24 @@ const isDetailTablePaginationEnabled = (dtIndex: number) => {
 
 // 处理从表选择变化
 const handleDetailTableSelectionChange = (dtIndex: number, rows: any[]) => {
-  const key = `detail_${dtIndex}`
-  detailTableSelection.value[key] = rows
+  detailTableSelection.value[dtIndex] = rows
 }
 
 // 处理从表大小变化
 const handleDetailSizeChange = (dtIndex: number, size: number) => {
-  const key = `detail_${dtIndex}`
-  if (!detailTablePagination.value[key]) {
-    detailTablePagination.value[key] = { current: 1, size: 10, total: 0 }
+  if (!detailTablePagination.value[dtIndex]) {
+    detailTablePagination.value[dtIndex] = { current: 1, size: 10, total: 0 }
   }
-  detailTablePagination.value[key].size = size
+  detailTablePagination.value[dtIndex].size = size
   loadDetailTableData(dtIndex)
 }
 
 // 处理从表页码变化
 const handleDetailPageChange = (dtIndex: number, page: number) => {
-  const key = `detail_${dtIndex}`
-  if (!detailTablePagination.value[key]) {
-    detailTablePagination.value[key] = { current: 1, size: 10, total: 0 }
+  if (!detailTablePagination.value[dtIndex]) {
+    detailTablePagination.value[dtIndex] = { current: 1, size: 10, total: 0 }
   }
-  detailTablePagination.value[key].current = page
+  detailTablePagination.value[dtIndex].current = page
   loadDetailTableData(dtIndex)
 }
 
@@ -1677,6 +1669,58 @@ const executeButtonApi = async (btn: any, data: any | any[] | null) => {
 }
 
 /**
+ * 构建按钮SQL参数（合并表单数据 + 字段映射 + 固定常量）
+ * 用于按钮SQL执行时，将父页面字段值或固定常量传递到SQL占位符中
+ */
+const buildButtonSqlParams = (formData: any) => {
+  const params: Record<string, any> = { ...formData }
+
+  // 处理按钮字段映射配置
+  if (props.pageConfig?.buttonFieldMapping) {
+    let mappings: any[] = []
+    try {
+      mappings = typeof props.pageConfig.buttonFieldMapping === 'string'
+        ? JSON.parse(props.pageConfig.buttonFieldMapping)
+        : props.pageConfig.buttonFieldMapping
+    } catch {
+      mappings = []
+    }
+
+    mappings.forEach((mapping: any) => {
+      if (mapping.valueType === 'constant' && mapping.constantValue) {
+        // 固定常量值
+        params[mapping.targetParam] = mapping.constantValue
+      } else if (mapping.valueType === 'field' && mapping.sourceField) {
+        // 从父页面获取字段值（如果表单中没有该字段）
+        if (params[mapping.targetParam] === undefined) {
+          let sourceValue = props.parentData?.[mapping.sourceField]
+          // 不区分大小写匹配
+          if (sourceValue === undefined && props.parentData) {
+            const keyLower = mapping.sourceField.toLowerCase()
+            const matchedKey = Object.keys(props.parentData).find(
+              k => k.toLowerCase() === keyLower
+            )
+            if (matchedKey) {
+              sourceValue = props.parentData[matchedKey]
+            }
+          }
+          if (sourceValue !== undefined && sourceValue !== null) {
+            params[mapping.targetParam] = sourceValue
+          }
+        }
+      }
+    })
+  }
+
+  // 传递弹窗页面的列配置，用于后端识别密码字段和主键字段
+  if (props.pageConfig?.columnList && props.pageConfig.columnList.length > 0) {
+    params._pageColumnConfig = JSON.stringify(props.pageConfig.columnList)
+  }
+
+  return params
+}
+
+/**
  * 执行按钮操作 (优先API,其次SQL)
  */
 const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: string, action?: string) => {
@@ -1695,12 +1739,15 @@ const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: 
       }
     }
 
+    // 构建包含字段映射的完整参数
+    const finalParams = buildButtonSqlParams(data || {})
+
     return await menuApi.queryDynamicData({
       menuId: menuId || getCurrentMenuId(),
       pageNum: 1,
       pageSize: 1,
       params: {
-        ...(data || {}),
+        ...finalParams,
         _action: sqlAction,
         _sql: sql
       }

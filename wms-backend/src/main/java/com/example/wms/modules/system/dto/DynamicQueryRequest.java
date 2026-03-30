@@ -83,4 +83,19 @@ public class DynamicQueryRequest {
      */
     private String i18nConfig;
 
+    /**
+     * 弹窗页面列配置 JSON（用于按钮 SQL 执行时获取密码字段、主键字段等配置）
+     * <p>
+     * 当此字段有值时，优先使用此配置而不是从菜单配置中查询。
+     * </p>
+     * <p>
+     * 使用场景：弹窗动态页面内的按钮执行 SQL 时，需要使用弹窗页面的列配置
+     * （如主键字段名、密码字段等），而不是主页面的列配置。
+     * </p>
+     * <p>
+     * 前端通过 params 传递此参数，参数名为 "_pageColumnConfig"
+     * </p>
+     */
+    private String pageColumnConfig;
+
 }

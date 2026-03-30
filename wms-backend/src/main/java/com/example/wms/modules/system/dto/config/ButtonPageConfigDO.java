@@ -133,4 +133,61 @@ public class ButtonPageConfigDO {
      * 配置左侧树的父子关系或分组规则
      */
     private TreeTableConfigDO treeConfig;
+
+    // ========== 按钮SQL字段映射配置 ==========
+
+    /**
+     * 按钮SQL字段映射配置列表
+     * 用于将父页面字段值或固定常量传递到按钮SQL的占位符中
+     *
+     * 使用场景：
+     * 1. 当弹窗内按钮执行SQL时，需要使用父页面的字段值
+     * 2. 当SQL中需要使用固定常量值时
+     *
+     * 示例配置：
+     * [
+     *   {
+     *     "sourceField": "TECHNOLOGYZONEID",
+     *     "targetParam": "TECHNOLOGYZONEID",
+     *     "valueType": "field",
+     *     "constantValue": null
+     *   },
+     *   {
+     *     "sourceField": null,
+     *     "targetParam": "WAREHOUSEID",
+     *     "valueType": "constant",
+     *     "constantValue": "ab933387cffe489cb65b29665d0c58e5"
+     *   }
+     * ]
+     */
+    private List<ButtonFieldMappingDO> buttonFieldMapping;
+
+    /**
+     * 按钮字段映射配置项
+     */
+    @Data
+    public static class ButtonFieldMappingDO {
+
+        /**
+         * 源字段名（从父页面获取的字段名）
+         * valueType=field 时使用
+         */
+        private String sourceField;
+
+        /**
+         * 目标参数名（SQL中的占位符名称，如 #{TARGET_PARAM}）
+         */
+        private String targetParam;
+
+        /**
+         * 值类型：field-从父页面字段获取, constant-固定常量
+         */
+        private String valueType;
+
+        /**
+         * 固定常量值
+         * valueType=constant 时使用
+         */
+        private String constantValue;
+    }
 }

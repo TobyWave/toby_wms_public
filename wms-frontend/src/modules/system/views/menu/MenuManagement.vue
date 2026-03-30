@@ -1934,6 +1934,102 @@
                   </el-table-column>
                 </el-table>
               </el-tab-pane>
+
+              <!-- 字段映射配置 -->
+              <el-tab-pane label="字段映射" name="fieldMapping">
+                <el-alert type="info" :closable="false" style="margin-bottom: 16px;">
+                  <template #default>
+                    <p>配置按钮SQL执行时的字段映射：</p>
+                    <ul>
+                      <li><strong>字段映射</strong>：从父页面获取字段值，填充到SQL占位符中</li>
+                      <li><strong>固定常量</strong>：使用固定的常量值填充到SQL占位符中</li>
+                    </ul>
+                    <p style="margin-top: 8px;">例如：SQL中的 <code>#{TECHNOLOGYZONEID}</code> 可以从父页面的 <code>TECHNOLOGYZONEID</code> 字段获取值，或使用配置的固定常量。</p>
+                  </template>
+                </el-alert>
+
+                <div class="button-actions" style="margin-bottom: 12px;">
+                  <el-space wrap>
+                    <el-button type="primary" size="small" @click="addButtonFieldMapping">
+                      <el-icon><Plus /></el-icon>
+                      添加字段映射
+                    </el-button>
+                    <el-button
+                      v-if="currentButtonConfig.pageConfig?.buttonFieldMapping && currentButtonConfig.pageConfig.buttonFieldMapping.length > 0"
+                      type="danger"
+                      plain
+                      size="small"
+                      @click="currentButtonConfig.pageConfig.buttonFieldMapping = []"
+                    >
+                      <el-icon><Delete /></el-icon>
+                      清空全部
+                    </el-button>
+                  </el-space>
+                  <span class="button-count">共 {{ currentButtonConfig.pageConfig?.buttonFieldMapping?.length || 0 }} 个映射</span>
+                </div>
+
+                <el-table :data="currentButtonConfig.pageConfig?.buttonFieldMapping || []" border max-height="300" class="mapping-table">
+                  <!-- 值类型 -->
+                  <el-table-column label="值类型" width="140">
+                    <template #default="{ row }">
+                      <el-select v-model="row.valueType" placeholder="选择类型" size="small">
+                        <el-option label="字段映射" value="field" />
+                        <el-option label="固定常量" value="constant" />
+                      </el-select>
+                    </template>
+                  </el-table-column>
+                  <!-- 源字段（父页面） -->
+                  <el-table-column label="源字段(父页面)" width="220">
+                    <template #default="{ row }">
+                      <el-input
+                        v-if="row.valueType === 'field'"
+                        v-model="row.sourceField"
+                        placeholder="如: TECHNOLOGYZONEID"
+                        size="small"
+                      />
+                      <span v-else style="color: #909399; font-size: 12px;">-</span>
+                    </template>
+                  </el-table-column>
+                  <!-- 目标参数名 -->
+                  <el-table-column label="目标参数名" width="200">
+                    <template #default="{ row }">
+                      <el-input
+                        v-model="row.targetParam"
+                        placeholder="如: TECHNOLOGYZONEID"
+                        size="small"
+                      />
+                      <div style="color: #909399; font-size: 11px; margin-top: 2px;">
+                        SQL中使用 #{目标参数名}
+                      </div>
+                    </template>
+                  </el-table-column>
+                  <!-- 固定常量值 -->
+                  <el-table-column label="固定常量值">
+                    <template #default="{ row }">
+                      <el-input
+                        v-if="row.valueType === 'constant'"
+                        v-model="row.constantValue"
+                        placeholder="常量值"
+                        size="small"
+                      />
+                      <span v-else style="color: #909399; font-size: 12px;">-</span>
+                    </template>
+                  </el-table-column>
+                  <!-- 操作 -->
+                  <el-table-column label="操作" width="80" fixed="right" align="center">
+                    <template #default="{ $index }">
+                      <el-button
+                        type="danger"
+                        link
+                        size="small"
+                        @click="removeButtonFieldMapping($index)"
+                      >
+                        <el-icon><Delete /></el-icon>
+                      </el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </el-tab-pane>
               </el-tabs>
             </el-tab-pane>
           </el-tabs>
@@ -2413,6 +2509,102 @@
                                 <el-icon><Delete /></el-icon>
                               </el-button>
                             </el-button-group>
+                          </template>
+                        </el-table-column>
+                      </el-table>
+                    </el-tab-pane>
+
+                    <!-- 字段映射配置 -->
+                    <el-tab-pane label="字段映射" name="fieldMapping">
+                      <el-alert type="info" :closable="false" style="margin-bottom: 16px;">
+                        <template #default>
+                          <p>配置按钮SQL执行时的字段映射：</p>
+                          <ul>
+                            <li><strong>字段映射</strong>：从父页面获取字段值，填充到SQL占位符中</li>
+                            <li><strong>固定常量</strong>：使用固定的常量值填充到SQL占位符中</li>
+                          </ul>
+                          <p style="margin-top: 8px;">例如：SQL中的 <code>#{TECHNOLOGYZONEID}</code> 可以从父页面的 <code>TECHNOLOGYZONEID</code> 字段获取值，或使用配置的固定常量。</p>
+                        </template>
+                      </el-alert>
+
+                      <div class="button-actions" style="margin-bottom: 12px;">
+                        <el-space wrap>
+                          <el-button type="primary" size="small" @click="addButtonFieldMapping">
+                            <el-icon><Plus /></el-icon>
+                            添加字段映射
+                          </el-button>
+                          <el-button
+                            v-if="currentButtonConfig.pageConfig?.buttonFieldMapping && currentButtonConfig.pageConfig.buttonFieldMapping.length > 0"
+                            type="danger"
+                            plain
+                            size="small"
+                            @click="currentButtonConfig.pageConfig.buttonFieldMapping = []"
+                          >
+                            <el-icon><Delete /></el-icon>
+                            清空全部
+                          </el-button>
+                        </el-space>
+                        <span class="button-count">共 {{ currentButtonConfig.pageConfig?.buttonFieldMapping?.length || 0 }} 个映射</span>
+                      </div>
+
+                      <el-table :data="currentButtonConfig.pageConfig?.buttonFieldMapping || []" border max-height="300" class="mapping-table">
+                        <!-- 值类型 -->
+                        <el-table-column label="值类型" width="140">
+                          <template #default="{ row }">
+                            <el-select v-model="row.valueType" placeholder="选择类型" size="small">
+                              <el-option label="字段映射" value="field" />
+                              <el-option label="固定常量" value="constant" />
+                            </el-select>
+                          </template>
+                        </el-table-column>
+                        <!-- 源字段（父页面） -->
+                        <el-table-column label="源字段(父页面)" width="220">
+                          <template #default="{ row }">
+                            <el-input
+                              v-if="row.valueType === 'field'"
+                              v-model="row.sourceField"
+                              placeholder="如: TECHNOLOGYZONEID"
+                              size="small"
+                            />
+                            <span v-else style="color: #909399; font-size: 12px;">-</span>
+                          </template>
+                        </el-table-column>
+                        <!-- 目标参数名 -->
+                        <el-table-column label="目标参数名" width="200">
+                          <template #default="{ row }">
+                            <el-input
+                              v-model="row.targetParam"
+                              placeholder="如: TECHNOLOGYZONEID"
+                              size="small"
+                            />
+                            <div style="color: #909399; font-size: 11px; margin-top: 2px;">
+                              SQL中使用 #{目标参数名}
+                            </div>
+                          </template>
+                        </el-table-column>
+                        <!-- 固定常量值 -->
+                        <el-table-column label="固定常量值">
+                          <template #default="{ row }">
+                            <el-input
+                              v-if="row.valueType === 'constant'"
+                              v-model="row.constantValue"
+                              placeholder="常量值"
+                              size="small"
+                            />
+                            <span v-else style="color: #909399; font-size: 12px;">-</span>
+                          </template>
+                        </el-table-column>
+                        <!-- 操作 -->
+                        <el-table-column label="操作" width="80" fixed="right" align="center">
+                          <template #default="{ $index }">
+                            <el-button
+                              type="danger"
+                              link
+                              size="small"
+                              @click="removeButtonFieldMapping($index)"
+                            >
+                              <el-icon><Delete /></el-icon>
+                            </el-button>
                           </template>
                         </el-table-column>
                       </el-table>
@@ -6606,6 +6798,26 @@ const addButtonPageButton = () => {
 
 const removeButtonPageButton = (index: number) => {
   currentButtonConfig.value.pageConfig?.buttonList?.splice(index, 1)
+}
+
+// 按钮字段映射操作
+const addButtonFieldMapping = () => {
+  if (!currentButtonConfig.value.pageConfig) {
+    currentButtonConfig.value.pageConfig = {}
+  }
+  if (!currentButtonConfig.value.pageConfig.buttonFieldMapping) {
+    currentButtonConfig.value.pageConfig.buttonFieldMapping = []
+  }
+  currentButtonConfig.value.pageConfig.buttonFieldMapping.push({
+    sourceField: '',
+    targetParam: '',
+    valueType: 'field',
+    constantValue: ''
+  })
+}
+
+const removeButtonFieldMapping = (index: number) => {
+  currentButtonConfig.value.pageConfig?.buttonFieldMapping?.splice(index, 1)
 }
 
 // 根据SQL生成列配置
