@@ -235,6 +235,66 @@
                   </el-table-column>
                 </el-table>
               </div>
+
+              <!-- 从表翻译 (仅主从表和树表关联页面显示) -->
+              <div v-if="dialogDetailTablesWithI18n.length > 0" class="config-section">
+                <h4>从表翻译</h4>
+                <el-tabs v-model="activeDialogDetailTabIndex" type="card">
+                  <el-tab-pane
+                    v-for="(detailTable, index) in dialogDetailTablesWithI18n"
+                    :key="index"
+                    :label="detailTable.tableLabel"
+                    :name="String(index)"
+                  >
+                    <div class="detail-table-config">
+                      <el-form label-width="120px">
+                        <el-form-item label="从表名称">
+                          <!-- @ts-expect-error -->
+                          <el-input
+                            :model-value="detailTable.i18n.tableLabel[currentLocale] || ''"
+                            @input="(val: any) => updateDetailTableLabel(detailTable.tableKey, val)"
+                            placeholder="请输入从表名称"
+                          />
+                        </el-form-item>
+                      </el-form>
+
+                      <!-- 从表列配置 -->
+                      <div class="subsection-title">列配置</div>
+                      <el-table :data="detailTable.columnsWithI18n" border max-height="300">
+                        <el-table-column label="字段名" prop="field" width="150" />
+                        <el-table-column label="列名" width="200">
+                          <template #default="{ row }">
+                            <!-- @ts-expect-error -->
+                            <el-input
+                              :model-value="row.i18n.label[currentLocale] || ''"
+                              @input="(val: any) => updateDetailTableColumnLabel(detailTable.tableKey, row.field, val)"
+                              placeholder="请输入列名"
+                              size="small"
+                            />
+                          </template>
+                        </el-table-column>
+                      </el-table>
+
+                      <!-- 从表按钮配置 -->
+                      <div class="subsection-title">按钮配置</div>
+                      <el-table :data="detailTable.buttonsWithI18n" border max-height="300">
+                        <el-table-column label="按钮编码" prop="buttonCode" width="150" />
+                        <el-table-column label="按钮文本" width="200">
+                          <template #default="{ row }">
+                            <!-- @ts-expect-error -->
+                            <el-input
+                              :model-value="row.i18n.label[currentLocale] || ''"
+                              @input="(val: any) => updateDetailTableButtonLabel(detailTable.tableKey, row.buttonCode, val)"
+                              placeholder="请输入按钮文本"
+                              size="small"
+                            />
+                          </template>
+                        </el-table-column>
+                      </el-table>
+                    </div>
+                  </el-tab-pane>
+                </el-tabs>
+              </div>
             </div>
 
             <!-- 未选中按钮时的提示 -->
@@ -314,12 +374,17 @@ const currentDialogConfig = ref<any>({
   pageTitle: {},
   columns: {},
   buttons: {},
-  filters: {}
+  filters: {},
+  detailTables: {}
 })
 // 可用的列列表（从 pageConfig 获取）
 const availableColumns = ref<any[]>([])
 // 可用的按钮列表（从 pageConfig 获取）
 const availableButtons = ref<any[]>([])
+// 可用的从表列表（从 pageConfig 获取）
+const availableDetailTables = ref<any[]>([])
+// 弹窗从表激活的标签页
+const activeDialogDetailTabIndex = ref('0')
 
 // i18n 配置
 const i18nConfig = ref<any>({
@@ -443,6 +508,62 @@ const detailTablesWithI18n = computed(() => {
           buttonCode: code,
           i18n: tableI18n.buttons[code]
         }
+      })
+    }
+  })
+})
+
+// 弹窗按钮从表配置（带 i18n）
+const dialogDetailTablesWithI18n = computed(() => {
+  if (!availableDetailTables.value || availableDetailTables.value.length === 0) {
+    return []
+  }
+
+  return availableDetailTables.value.map((dt, index) => {
+    const tableKey = `detail_${index}`
+
+    if (!currentDialogConfig.value.detailTables) {
+      currentDialogConfig.value.detailTables = {}
+    }
+    if (!currentDialogConfig.value.detailTables[tableKey]) {
+      currentDialogConfig.value.detailTables[tableKey] = {
+        tableLabel: {},
+        columns: {},
+        buttons: {}
+      }
+    }
+
+    const tableI18n = currentDialogConfig.value.detailTables[tableKey]
+
+    return {
+      tableLabel: dt.tableLabel || `从表${index + 1}`,
+      tableKey: tableKey,
+      i18n: tableI18n,
+      columnsWithI18n: (dt.columnList || []).map((col: any) => {
+        const field = col.field
+        if (!tableI18n.columns[field]) {
+          tableI18n.columns[field] = { label: {} }
+        }
+        if (!tableI18n.columns[field].label['zh-CN']) {
+          tableI18n.columns[field].label['zh-CN'] = col.columnName || ''
+        }
+        if (!tableI18n.columns[field].label['en-US']) {
+          tableI18n.columns[field].label['en-US'] = ''
+        }
+        return { field: field, i18n: tableI18n.columns[field] }
+      }),
+      buttonsWithI18n: (dt.buttonList || []).map((btn: any) => {
+        const code = btn.buttonCode || btn.typeCode
+        if (!tableI18n.buttons[code]) {
+          tableI18n.buttons[code] = { label: {} }
+        }
+        if (!tableI18n.buttons[code].label['zh-CN']) {
+          tableI18n.buttons[code].label['zh-CN'] = btn.buttonName || ''
+        }
+        if (!tableI18n.buttons[code].label['en-US']) {
+          tableI18n.buttons[code].label['en-US'] = ''
+        }
+        return { buttonCode: code, i18n: tableI18n.buttons[code] }
       })
     }
   })
@@ -621,7 +742,8 @@ const loadSelectedButtonTranslations = () => {
       pageTitle: buttonI18n?.dialogConfig?.pageTitle || {},
       columns: buttonI18n?.dialogConfig?.columns || {},
       buttons: buttonI18n?.dialogConfig?.buttons || {},
-      filters: buttonI18n?.dialogConfig?.filters || {}
+      filters: buttonI18n?.dialogConfig?.filters || {},
+      detailTables: buttonI18n?.dialogConfig?.detailTables || {}
     }
 
     // 从 pageConfig 获取可用的列和按钮列表
@@ -629,9 +751,18 @@ const loadSelectedButtonTranslations = () => {
     if (selectedBtnData?.pageConfig) {
       availableColumns.value = selectedBtnData.pageConfig.columnList || []
       availableButtons.value = selectedBtnData.pageConfig.buttonList || []
+
+      // 如果是主从表或树表关联页面，加载从表配置
+      const pageType = selectedBtnData.pageConfig.pageType
+      if (pageType === 'master_detail' || pageType === 'tree_table') {
+        availableDetailTables.value = selectedBtnData.pageConfig.detailTables || []
+      } else {
+        availableDetailTables.value = []
+      }
     } else {
       availableColumns.value = []
       availableButtons.value = []
+      availableDetailTables.value = []
     }
 
     // 确保当前语言的键存在
@@ -687,6 +818,62 @@ const ensureDialogLocaleKeys = (locale: string) => {
         }
       })
     }
+
+    // 从表配置
+    if (availableDetailTables.value && Array.isArray(availableDetailTables.value)) {
+      availableDetailTables.value.forEach((dt: any, dtIndex: number) => {
+        const tableKey = `detail_${dtIndex}`
+
+        if (!currentDialogConfig.value.detailTables) {
+          currentDialogConfig.value.detailTables = {}
+        }
+        if (!currentDialogConfig.value.detailTables[tableKey]) {
+          currentDialogConfig.value.detailTables[tableKey] = {
+            tableLabel: {}, columns: {}, buttons: {}
+          }
+        }
+
+        const tableI18n = currentDialogConfig.value.detailTables[tableKey]
+
+        // 从表标签
+        if (!tableI18n.tableLabel) tableI18n.tableLabel = {}
+        if (!tableI18n.tableLabel[locale]) tableI18n.tableLabel[locale] = ''
+
+        // 从表列配置
+        if (dt.columnList && Array.isArray(dt.columnList)) {
+          dt.columnList.forEach((col: any) => {
+            if (col && col.field) {
+              if (!tableI18n.columns[col.field]) {
+                tableI18n.columns[col.field] = { label: {} }
+              }
+              if (!tableI18n.columns[col.field].label) {
+                tableI18n.columns[col.field].label = {}
+              }
+              if (!tableI18n.columns[col.field].label[locale]) {
+                tableI18n.columns[col.field].label[locale] = ''
+              }
+            }
+          })
+        }
+
+        // 从表按钮配置
+        if (dt.buttonList && Array.isArray(dt.buttonList)) {
+          dt.buttonList.forEach((btn: any) => {
+            if (btn && btn.buttonCode) {
+              if (!tableI18n.buttons[btn.buttonCode]) {
+                tableI18n.buttons[btn.buttonCode] = { label: {} }
+              }
+              if (!tableI18n.buttons[btn.buttonCode].label) {
+                tableI18n.buttons[btn.buttonCode].label = {}
+              }
+              if (!tableI18n.buttons[btn.buttonCode].label[locale]) {
+                tableI18n.buttons[btn.buttonCode].label[locale] = ''
+              }
+            }
+          })
+        }
+      })
+    }
   } catch (error) {
     console.error('[I18nConfigDialog] ensureDialogLocaleKeys error:', error)
   }
@@ -726,6 +913,66 @@ const updateButtonLabel = (buttonCode: string, value: any) => {
     currentDialogConfig.value.buttons[buttonCode].label = {}
   }
   currentDialogConfig.value.buttons[buttonCode].label[currentLocale.value] = value
+}
+
+/**
+ * 更新从表标签
+ */
+const updateDetailTableLabel = (tableKey: string, value: string) => {
+  if (!currentDialogConfig.value.detailTables) {
+    currentDialogConfig.value.detailTables = {}
+  }
+  if (!currentDialogConfig.value.detailTables[tableKey]) {
+    currentDialogConfig.value.detailTables[tableKey] = {
+      tableLabel: {}, columns: {}, buttons: {}
+    }
+  }
+  if (!currentDialogConfig.value.detailTables[tableKey].tableLabel) {
+    currentDialogConfig.value.detailTables[tableKey].tableLabel = {}
+  }
+  currentDialogConfig.value.detailTables[tableKey].tableLabel[currentLocale.value] = value
+}
+
+/**
+ * 更新从表列标签
+ */
+const updateDetailTableColumnLabel = (tableKey: string, field: string, value: string) => {
+  if (!currentDialogConfig.value.detailTables) {
+    currentDialogConfig.value.detailTables = {}
+  }
+  if (!currentDialogConfig.value.detailTables[tableKey]) {
+    currentDialogConfig.value.detailTables[tableKey] = {
+      tableLabel: {}, columns: {}, buttons: {}
+    }
+  }
+  if (!currentDialogConfig.value.detailTables[tableKey].columns[field]) {
+    currentDialogConfig.value.detailTables[tableKey].columns[field] = { label: {} }
+  }
+  if (!currentDialogConfig.value.detailTables[tableKey].columns[field].label) {
+    currentDialogConfig.value.detailTables[tableKey].columns[field].label = {}
+  }
+  currentDialogConfig.value.detailTables[tableKey].columns[field].label[currentLocale.value] = value
+}
+
+/**
+ * 更新从表按钮标签
+ */
+const updateDetailTableButtonLabel = (tableKey: string, buttonCode: string, value: string) => {
+  if (!currentDialogConfig.value.detailTables) {
+    currentDialogConfig.value.detailTables = {}
+  }
+  if (!currentDialogConfig.value.detailTables[tableKey]) {
+    currentDialogConfig.value.detailTables[tableKey] = {
+      tableLabel: {}, columns: {}, buttons: {}
+    }
+  }
+  if (!currentDialogConfig.value.detailTables[tableKey].buttons[buttonCode]) {
+    currentDialogConfig.value.detailTables[tableKey].buttons[buttonCode] = { label: {} }
+  }
+  if (!currentDialogConfig.value.detailTables[tableKey].buttons[buttonCode].label) {
+    currentDialogConfig.value.detailTables[tableKey].buttons[buttonCode].label = {}
+  }
+  currentDialogConfig.value.detailTables[tableKey].buttons[buttonCode].label[currentLocale.value] = value
 }
 
 /**
