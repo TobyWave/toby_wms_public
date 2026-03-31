@@ -1329,7 +1329,7 @@
       :fullscreen="buttonConfigFullscreen"
       @close="handleButtonConfigClose"
     >
-      <template #header="{ close, titleId, titleClass }">
+      <template #header="{ titleId, titleClass }">
         <div class="dialog-header">
           <span :id="titleId" :class="titleClass">按钮配置</span>
           <el-button
@@ -1856,7 +1856,7 @@
                   </el-table-column>
                   <!-- 按钮编码 -->
                   <el-table-column label="按钮编码" width="220">
-                    <template #default="{ row, $index: btnIndex }">
+                    <template #default="{ row }">
                       <el-input
                         v-model="row.buttonCode"
                         placeholder="btn_page_operation_xxx"
@@ -3109,7 +3109,7 @@
       :fullscreen="nestedButtonConfigFullscreen"
       @close="handleNestedButtonConfigClose"
     >
-      <template #header="{ close, titleId, titleClass }">
+      <template #header="{ titleId, titleClass }">
         <div class="dialog-header">
           <span :id="titleId" :class="titleClass">弹窗页面按钮配置</span>
           <el-button
@@ -3679,7 +3679,7 @@ const getTableSettingsTitle = () => {
   if (tableSettingsTarget.value === 'master') {
     return `${menuForm.pageName || '主表'} - 表格设置`
   }
-  return `${detailTables[tableSettingsDetailIndex.value]?.tableLabel || '从表'} - 表格设置`
+  return `${(detailTables.value as any)[tableSettingsDetailIndex.value]?.tableLabel || '从表'} - 表格设置`
 }
 
 // 获取表格设置对话框的列数据
@@ -3695,7 +3695,7 @@ const getTableSettingsColumns = () => {
   if (tableSettingsTarget.value === 'master') {
     return columnList
   }
-  return detailTables[tableSettingsDetailIndex.value]?.columnList || []
+  return (detailTables.value as any)[tableSettingsDetailIndex.value]?.columnList || []
 }
 
 // 从表配置（用于多语言对话框）
@@ -4612,7 +4612,7 @@ const handleSaveMenu = async () => {
               ? (Array.isArray(table.dataMapping) ? [...table.dataMapping] : JSON.parse(JSON.stringify(table.dataMapping)))
               : undefined,
             // 深拷贝按钮配置，确保 pageConfig.dataMapping 被正确序列化
-            buttonList: (table.buttonList || []).map(btn => {
+            buttonList: (table.buttonList || []).map((btn: any) => {
               const button: any = {
                 id: btn.id || undefined,
                 buttonCode: btn.buttonCode || '',
@@ -5640,14 +5640,14 @@ const removeColumn = (index: number) => {
 }
 
 // 处理主键勾选变化 - 确保只有一个主键
-const handlePrimaryKeyChange = (source: 'master' | 'detail' | 'buttonPage', tableIndex?: number | null, row: any) => {
+const handlePrimaryKeyChange = (source: 'master' | 'detail' | 'buttonPage', tableIndex: number | null | undefined, row: any) => {
   if (row.isPrimaryKey) {
     let targetList: any[] = []
 
     if (source === 'master') {
       targetList = columnList.value
-    } else if (source === 'detail' && tableIndex !== null) {
-      targetList = detailTables.value[tableIndex]?.columnList || []
+    } else if (source === 'detail' && tableIndex !== null && tableIndex !== undefined) {
+      targetList = (detailTables.value as any)[tableIndex]?.columnList || []
     } else if (source === 'buttonPage') {
       targetList = currentButtonConfig.value?.pageConfig?.columnList || []
     }
@@ -6649,7 +6649,7 @@ const updateOriginalButtonFromConfig = (button: any) => {
   if (currentDetailTableIndex.value === -2 && currentButtonConfig.value.pageConfig?.buttonList) {
     // 找到原按钮并更新
     const originalButtonIndex = currentButtonConfig.value.pageConfig.buttonList.findIndex(
-      btn => btn.buttonCode === button.buttonCode || btn === currentButtonConfig.value
+      (btn: any) => btn.buttonCode === button.buttonCode || btn === currentButtonConfig.value
     )
     if (originalButtonIndex >= 0) {
       Object.assign(currentButtonConfig.value.pageConfig.buttonList[originalButtonIndex], button)
@@ -6814,9 +6814,9 @@ const removeButtonPageColumn = (index: number) => {
   currentButtonConfig.value.pageConfig?.columnList?.splice(index, 1)
 }
 
-const editButtonPageColumn = (index: number) => {
-  ElMessage.info('列编辑功能：可直接在表格中编辑列信息')
-}
+// const editButtonPageColumn = (_index: number) => {
+//   ElMessage.info('列编辑功能：可直接在表格中编辑列信息')
+// }
 
 // 弹窗页面按钮操作
 const addButtonPageButton = () => {

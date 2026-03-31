@@ -465,7 +465,7 @@
             @node-contextmenu="handleTreeNodeContextMenu"
             v-loading="treeLoading"
           >
-            <template #default="{ node, data }">
+            <template #default="{ node }">
               <span class="custom-tree-node">
                 <span>{{ node.label }}</span>
               </span>
@@ -1660,9 +1660,9 @@ const rightNormalSearchColumns = computed(() => {
 })
 
 // 右侧列表高级搜索列
-const rightAdvancedSearchColumns = computed(() => {
-  return rightSearchableColumns.value.filter((col: any) => col.isAdvancedSearch === true)
-})
+// const rightAdvancedSearchColumns = computed(() => {
+//   return rightSearchableColumns.value.filter((col: any) => col.isAdvancedSearch === true)
+// })
 
 // 右侧列表是否有搜索列
 const rightHasAnySearchColumns = computed(() => {
@@ -1670,9 +1670,9 @@ const rightHasAnySearchColumns = computed(() => {
 })
 
 // 右侧列表是否有高级搜索
-const rightHasAdvancedSearch = computed(() => {
-  return rightAdvancedSearchColumns.value.length > 0
-})
+// const rightHasAdvancedSearch = computed(() => {
+//   return rightAdvancedSearchColumns.value.length > 0
+// })
 
 // 右侧列表是否启用分页
 const isRightTablePaginationEnabled = computed(() => {
@@ -1867,7 +1867,8 @@ const loadDictionaryData = async () => {
               const sql = dataSource.substring(4)
               const response = await menuApi.queryDataSource(sql)
               // SQL查询返回 {value, label} 格式，转换为 {id, text} 格式
-              items = (response as any[]).map((item: any) => ({
+              const responseData = (response as any).data || response
+              items = (Array.isArray(responseData) ? responseData : []).map((item: any) => ({
                 id: item.value,
                 text: item.label
               }))
@@ -1875,7 +1876,8 @@ const loadDictionaryData = async () => {
               // 数据字典数据源（包括 DIC:xxx 和纯ID格式）
               // 后端会自动处理 DIC: 前缀
               const response = await dictApi.getDictItemsByTypeCode(dataSource)
-              const dictItems: DictItem[] = response as any[]
+              const responseData = (response as any).data || response
+              const dictItems: DictItem[] = Array.isArray(responseData) ? responseData : []
               // 数据字典返回 {itemValue, itemName} 格式，转换为 {id, text} 格式
               items = dictItems.map((item: DictItem) => ({
                 id: item.itemValue,
@@ -4320,7 +4322,7 @@ const loadTreeData = async () => {
       params: {}
     })
 
-    treeData.value = result || []
+    treeData.value = (result as any).data || result || []
   } catch (error) {
     console.error('[SystemDataPage] Failed to load tree data:', error)
     ElMessage.error(t('message.loadDataFailed'))

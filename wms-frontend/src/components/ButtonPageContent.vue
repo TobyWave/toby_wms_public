@@ -346,7 +346,7 @@
         <el-card shadow="never" class="tree-card">
           <template #header>
             <div class="card-header">
-              <span>{{ treeConfig?.tableLabel || '树形数据' }}</span>
+              <span>{{ (treeConfig as any)?.tableLabel || '树形数据' }}</span>
             </div>
           </template>
           <el-tree
@@ -359,7 +359,7 @@
             @node-click="handleTreeNodeClick"
             v-loading="treeLoading"
           >
-            <template #default="{ node, data }">
+            <template #default="{ node }">
               <span class="custom-tree-node">
                 <span>{{ node.label }}</span>
               </span>
@@ -955,10 +955,10 @@ const hasMasterRowSelection = computed(() => {
 })
 
 // 当前激活的从表
-const currentDetailTable = computed(() => {
-  if (!hasDetailTables.value) return null
-  return detailTablesConfig.value[activeDetailTabIndex.value]
-})
+// const currentDetailTable = computed(() => {
+//   if (!hasDetailTables.value) return null
+//   return detailTablesConfig.value[activeDetailTabIndex.value]
+// })
 
 // 树配置
 const treeConfig = computed(() => {
@@ -968,15 +968,15 @@ const treeConfig = computed(() => {
 // 树节点属性配置
 const treeProps = computed(() => ({
   children: 'children',
-  label: treeConfig.value.labelField || 'name',
-  value: treeConfig.value.valueField || 'id'
+  label: (treeConfig.value as any)?.labelField || 'name',
+  value: (treeConfig.value as any)?.valueField || 'id'
 }))
 
 // 树节点唯一标识
-const treeNodeKey = computed(() => treeConfig.value.valueField || 'id')
+const treeNodeKey = computed(() => (treeConfig.value as any)?.valueField || 'id')
 
 // 是否默认展开树
-const isTreeExpandAll = computed(() => treeConfig.value.defaultExpandAll !== false)
+const isTreeExpandAll = computed(() => (treeConfig.value as any)?.defaultExpandAll !== false)
 
 // 查询
 const handleSearch = () => {
@@ -1270,13 +1270,13 @@ const loadTreeData = async () => {
 const buildTreeStructure = (flatData: any[]) => {
   if (!flatData || flatData.length === 0) return []
 
-  const parentField = treeConfig.value.parentField || 'parent_id'
-  const valueField = treeConfig.value.valueField || 'id'
+  const parentField = (treeConfig.value as any)?.parentField || 'parent_id'
+  const valueField = (treeConfig.value as any)?.valueField || 'id'
 
   // 分组模式：按指定字段分组
-  if (treeConfig.value.groupField) {
-    const groupField = treeConfig.value.groupField
-    const groupLabelsMap = tryParseJson(treeConfig.value.groupLabels || {})
+  if ((treeConfig.value as any)?.groupField) {
+    const groupField = (treeConfig.value as any).groupField
+    const groupLabelsMap = tryParseJson((treeConfig.value as any)?.groupLabels || '{}')
 
     const groups: Record<string, any[]> = {}
     flatData.forEach(item => {
@@ -1299,7 +1299,7 @@ const buildTreeStructure = (flatData: any[]) => {
 
       treeNodes.push({
         [valueField]: `group_${groupKey}`,
-        [treeConfig.value.labelField || 'name']: groupLabel,
+        [(treeConfig.value as any)?.labelField || 'name']: groupLabel,
         children: children,
         isGroup: true
       })
@@ -1440,7 +1440,7 @@ const loadDataSource = async (dataSourceConfig: string): Promise<any[] | null> =
 
     // 字典数据源
     if (dataSourceConfig.startsWith('DIC:')) {
-      const dictCode = dataSourceConfig.substring(4).trim()
+      // const dictCode = dataSourceConfig.substring(4).trim()
       // TODO: 从字典服务加载
       return null
     }
@@ -1746,7 +1746,7 @@ const openDetailEditDialog = (detailTable: any, dtIndex: number, mode: 'add' | '
 /**
  * 生成从表表单验证规则
  */
-const generateDetailFormRules = (detailTable: any, dtIndex: number) => {
+const generateDetailFormRules = (detailTable: any, _dtIndex: number) => {
   const rules: Record<string, any> = {}
 
   const displayColumns = getDetailTableDisplayColumns(detailTable)
@@ -1792,7 +1792,7 @@ const generateDetailFormRules = (detailTable: any, dtIndex: number) => {
 
     // 数值范围验证
     if (validationRules.maxValue !== undefined || validationRules.minValue !== undefined) {
-      const validator = (rule: any, value: any, callback: any) => {
+      const validator = (_rule: any, value: any, callback: any) => {
         if (value === '' || value === null || value === undefined) {
           callback()
           return
@@ -1893,7 +1893,7 @@ const handleDetailTableSoftDelete = async (detailTable: any, dtIndex: number, ro
 /**
  * 处理从表导出
  */
-const handleDetailTableExport = (detailTable: any, dtIndex: number) => {
+const handleDetailTableExport = (detailTable: any, _dtIndex: number) => {
   ElMessage.info(`${detailTable.tableLabel || '从表'}导出功能待实现`)
 }
 
@@ -1923,7 +1923,7 @@ const executeDetailTableOperation = async (detailTable: any, dtIndex: number, op
 /**
  * 构建从表查询参数
  */
-const buildDetailTableQueryParams = (detailTable: any, dtIndex: number, button: any, rowData?: any) => {
+const buildDetailTableQueryParams = (_detailTable: any, dtIndex: number, button: any, rowData?: any) => {
   const params: Record<string, any> = {
     menuId: getCurrentMenuId(),
     detailTableIndex: dtIndex,
@@ -2307,12 +2307,12 @@ const buildButtonSqlParams = (formData: any) => {
   const params: Record<string, any> = { ...formData }
 
   // 处理按钮字段映射配置
-  if (props.pageConfig?.buttonFieldMapping) {
+  if ((props.pageConfig as any)?.buttonFieldMapping) {
     let mappings: any[] = []
     try {
-      mappings = typeof props.pageConfig.buttonFieldMapping === 'string'
-        ? JSON.parse(props.pageConfig.buttonFieldMapping)
-        : props.pageConfig.buttonFieldMapping
+      mappings = typeof (props.pageConfig as any).buttonFieldMapping === 'string'
+        ? JSON.parse((props.pageConfig as any).buttonFieldMapping)
+        : (props.pageConfig as any).buttonFieldMapping
     } catch {
       mappings = []
     }
@@ -2404,7 +2404,7 @@ const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: 
       Object.assign(requestParams.params, detailParams)
     }
 
-    return await menuApi.queryDynamicData(requestParams)
+    return await menuApi.queryDynamicData(requestParams as any)
   } else {
     throw new Error('按钮未配置SQL或API')
   }
@@ -2420,11 +2420,11 @@ const resetUploadFileLists = () => {
 /**
  * 从URL提取文件名
  */
-const getFileNameFromUrl = (url: string) => {
-  if (!url) return ''
-  const parts = url.split('/')
-  return parts[parts.length - 1]
-}
+// const getFileNameFromUrl = (url: string) => {
+//   if (!url) return ''
+//   const parts = url.split('/')
+//   return parts[parts.length - 1]
+// }
 
 // 选择变化
 const handleSelectionChange = (selection: any[]) => {
@@ -2437,14 +2437,14 @@ const handleSelectionChange = (selection: any[]) => {
 }
 
 // 排序变化
-const handleSortChange = (sortData: { column: any; prop: string; order: string | null }) => {
-  // 更新排序参数并重新加载数据
-  if (sortData.prop) {
-    props.pageConfig.sortField = sortData.prop
-    props.pageConfig.sortOrder = sortData.order === 'descending' ? 'desc' : 'asc'
-    refreshData()
-  }
-}
+// const handleSortChange = (sortData: { column: any; prop: string; order: string | null }) => {
+//   // 更新排序参数并重新加载数据
+//   if (sortData.prop) {
+//     props.pageConfig.sortField = sortData.prop
+//     props.pageConfig.sortOrder = sortData.order === 'descending' ? 'desc' : 'asc'
+//     refreshData()
+//   }
+// }
 
 // 分页变化
 const handleSizeChange = (size: number) => {
