@@ -1343,8 +1343,20 @@
           </el-button>
         </div>
       </template>
+      <!-- 自定义弹窗按钮的提示 -->
       <el-alert
-        title="提示"
+        v-if="currentButtonConfig?.typeCode === 'ButtonType_CustomDialog'"
+        title="自定义弹窗按钮配置"
+        type="info"
+        :closable="false"
+        style="margin-bottom: 16px;"
+      >
+        配置弹窗页面的显示内容和交互方式，支持组件、页面路径和弹窗配置页面三种模式
+      </el-alert>
+      <!-- 其他按钮类型的提示 -->
+      <el-alert
+        v-else
+        title="按钮执行方式配置"
         type="info"
         :closable="false"
         style="margin-bottom: 16px;"
@@ -1359,11 +1371,11 @@
           </el-tag>
         </el-form-item>
 
-        <el-form-item label="配置方式">
+        <!-- 配置方式：自定义弹窗按钮默认使用页面配置，不显示此选项；其他按钮类型显示SQL和API选项 -->
+        <el-form-item v-if="currentButtonConfig?.typeCode !== 'ButtonType_CustomDialog'" label="配置方式">
           <el-radio-group v-model="buttonConfigType">
             <el-radio value="sql">SQL语句</el-radio>
             <el-radio value="api">API接口</el-radio>
-            <el-radio value="page" v-if="currentButtonConfig?.typeCode === 'ButtonType_CustomDialog'">页面配置</el-radio>
           </el-radio-group>
         </el-form-item>
 
@@ -1850,7 +1862,7 @@
                         <el-option label="导出按钮" value="ButtonType_ExportButton" />
                         <el-option label="批量操作按钮" value="ButtonType_BatchEditButton" />
                         <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
-                        <el-option label="自定义弹窗按钮" value="ButtonType_CustomDialog" />
+                        <!-- 弹窗页面配置中不允许再配置自定义弹窗按钮，防止无限嵌套 -->
                       </el-select>
                     </template>
                   </el-table-column>
@@ -1944,7 +1956,7 @@
                       <li><strong>字段映射</strong>：从父页面获取字段值，填充到SQL占位符中</li>
                       <li><strong>固定常量</strong>：使用固定的常量值填充到SQL占位符中</li>
                     </ul>
-                    <p style="margin-top: 8px;">例如：SQL中的 <code>#{TECHNOLOGYZONEID}</code> 可以从父页面的 <code>TECHNOLOGYZONEID</code> 字段获取值，或使用配置的固定常量。</p>
+                    <p style="margin-top: 8px;">例如：SQL中的 <code>#{PARENT_ID}</code> 可以从父页面的 ID<code></code> 字段获取值，或使用配置的固定常量。</p>
                   </template>
                 </el-alert>
 
@@ -2429,7 +2441,7 @@
                               <el-option label="导出按钮" value="ButtonType_ExportButton" />
                               <el-option label="批量操作按钮" value="ButtonType_BatchEditButton" />
                               <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
-                              <el-option label="自定义弹窗按钮" value="ButtonType_CustomDialog" />
+                              <!-- 弹窗页面配置中不允许再配置自定义弹窗按钮，防止无限嵌套 -->
                             </el-select>
                           </template>
                         </el-table-column>
@@ -2964,7 +2976,7 @@
                               <el-option label="导出按钮" value="ButtonType_ExportButton" />
                               <el-option label="批量操作按钮" value="ButtonType_BatchEditButton" />
                               <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
-                              <el-option label="自定义弹窗按钮" value="ButtonType_CustomDialog" />
+                              <!-- 弹窗页面配置中不允许再配置自定义弹窗按钮，防止无限嵌套 -->
                             </el-select>
                           </template>
                         </el-table-column>
@@ -3143,7 +3155,7 @@
           <el-radio-group v-model="nestedButtonConfigType">
             <el-radio value="sql">SQL语句</el-radio>
             <el-radio value="api">API接口</el-radio>
-            <el-radio value="page">弹窗页面</el-radio>
+            <!-- 弹窗页面按钮配置中不允许再配置弹窗页面，防止无限嵌套 -->
           </el-radio-group>
         </el-form-item>
 
@@ -6393,8 +6405,13 @@ const openButtonConfigDialog = (button: any) => {
     hasPageConfig: !!currentButtonConfig.value.pageConfig
   })
 
-  // 使用保存的 buttonConfigType，如果没有则默认为sql
-  const configType = currentButtonConfig.value.buttonConfigType || 'sql'
+  // 自定义弹窗按钮默认使用页面配置，其他按钮类型使用保存的配置或默认为sql
+  let configType = currentButtonConfig.value.buttonConfigType || 'sql'
+
+  // 如果是自定义弹窗按钮，强制使用页面配置
+  if (currentButtonConfig.value.typeCode === 'ButtonType_CustomDialog') {
+    configType = 'page'
+  }
 
   if (configType === 'api') {
     buttonConfigType.value = 'api'
