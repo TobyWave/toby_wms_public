@@ -1,11 +1,12 @@
 package com.example.wms.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import org.springframework.context.annotation.Primary;
 
 /**
  * Jackson 配置类
@@ -16,8 +17,9 @@ import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 public class JacksonConfig {
 
     @Bean
-    public ObjectMapper objectMapper(Jackson2ObjectMapperBuilder builder) {
-        ObjectMapper objectMapper = builder.createXmlMapper(false).build();
+    @Primary
+    public ObjectMapper objectMapper() {
+        ObjectMapper objectMapper = new ObjectMapper();
 
         // 创建自定义模块
         SimpleModule module = new SimpleModule();
@@ -28,6 +30,15 @@ public class JacksonConfig {
 
         // 注册模块
         objectMapper.registerModule(module);
+
+        // 配置压缩输出（不缩进），节省存储空间
+        objectMapper.disable(SerializationFeature.INDENT_OUTPUT);
+
+        // 确保不使用漂亮的打印
+        objectMapper.configure(SerializationFeature.INDENT_OUTPUT, false);
+
+        // 配置日期格式
+        objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
         return objectMapper;
     }

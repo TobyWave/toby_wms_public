@@ -1428,9 +1428,18 @@
         <template v-else-if="buttonConfigType === 'page'">
           <el-form-item label="页面类型">
             <el-radio-group v-model="currentButtonConfig.pageType">
-              <el-radio value="component">组件</el-radio>
-              <el-radio value="url">页面路径</el-radio>
-              <el-radio value="configPage">弹窗配置页面</el-radio>
+              <el-radio value="component">
+                <el-icon><Grid /></el-icon>
+                组件方式（推荐）
+              </el-radio>
+              <el-radio value="url">
+                <el-icon><Link /></el-icon>
+                外部链接
+              </el-radio>
+              <el-radio value="configPage">
+                <el-icon><Setting /></el-icon>
+                弹窗配置页面
+              </el-radio>
             </el-radio-group>
           </el-form-item>
 
@@ -3073,10 +3082,10 @@
           </template>
 
           <template v-else>
-            <el-form-item :label="currentButtonConfig?.pageType === 'url' ? '页面路径' : '组件名'">
+            <el-form-item :label="getPageTypeLabel()">
               <el-input
                 v-model="currentButtonConfig.pageValue"
-                :placeholder="currentButtonConfig?.pageType === 'url' ? '例如: /system/role-menu-permission' : '例如: RoleMenuDialog'"
+                :placeholder="getPageTypePlaceholder()"
                 clearable
               />
             </el-form-item>
@@ -3087,10 +3096,15 @@
               style="margin-top: 8px;"
             >
               <template v-if="currentButtonConfig?.pageType === 'component'">
-                组件配置：输入组件名称（如 RoleMenuDialog），系统会在点击按钮时打开对应的弹窗组件
+                <strong>组件配置：</strong>输入组件名称（如 RoleMenuDialog），系统会在点击按钮时打开对应的弹窗组件。<br/>
+                <span style="color: #E6A23C;">推荐：系统内实现的页面统一使用组件方式。</span>
+              </template>
+              <template v-else-if="currentButtonConfig?.pageType === 'url'">
+                <strong>外部链接：</strong>输入完整的URL（如 https://www.example.com），系统会在弹窗中通过iframe嵌入外部页面。<br/>
+                <span style="color: #F56C6C;">注意：仅用于外部链接，系统内页面请使用"组件"方式。</span>
               </template>
               <template v-else>
-                页面配置：输入页面路径（如 /system/role-menu-permission），系统会在点击按钮时跳转到对应页面
+                <strong>弹窗配置页面：</strong>通过配置数据源、列、按钮等实现完整的弹窗页面功能
               </template>
             </el-alert>
           </template>
@@ -3363,7 +3377,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox, ElLoading, type FormInstance, type FormRules } from 'element-plus'
-import { Check, Switch, DocumentCopy, Setting, Clock, View, RefreshLeft, MoreFilled, Upload, Download, MagicStick, InfoFilled, Plus, Delete, Crop, FullScreen, Top, Bottom, Operation, Files } from '@element-plus/icons-vue'
+import { Check, Switch, DocumentCopy, Setting, Clock, View, RefreshLeft, MoreFilled, Upload, Download, MagicStick, InfoFilled, Plus, Delete, Crop, FullScreen, Top, Bottom, Operation, Files, Grid, Link } from '@element-plus/icons-vue'
 import {
   menuApi,
   type Menu,
@@ -4713,8 +4727,9 @@ const handleSaveMenu = async () => {
         console.log('  detailTables JSON:', JSON.stringify(configToSave.detailTables, null, 2))
       }
 
+      // 压缩JSON存储，去掉空格和换行符节省空间
       menuForm.configJson = Object.keys(configToSave).length > 0
-        ? JSON.stringify(configToSave, null, 2)
+        ? JSON.stringify(configToSave)
         : ''
 
       // 调试：输出最终保存的 configJson
@@ -4752,6 +4767,16 @@ const handleSaveMenu = async () => {
 
       menuForm.changeDescription = changeDescription
 
+      // 压缩 i18nJson（如果存在且不是空字符串）
+      if (menuForm.i18nJson && menuForm.i18nJson.trim()) {
+        try {
+          const parsed = JSON.parse(menuForm.i18nJson)
+          menuForm.i18nJson = JSON.stringify(parsed) // 压缩存储
+        } catch (e) {
+          console.warn('[保存] i18nJson 解析失败，保持原样:', e)
+        }
+      }
+
       // 调试：记录发送给API的完整数据
       console.log('[API调用] 发送的 menuForm 数据:', JSON.stringify(menuForm, null, 2))
       console.log('[API调用] menuForm.configJson:', menuForm.configJson)
@@ -4771,6 +4796,16 @@ const handleSaveMenu = async () => {
       await menuApi.updateMenu(menuForm as any)
       ElMessage.success('修改成功')
     } else {
+      // 压缩 i18nJson（如果存在且不是空字符串）
+      if (menuForm.i18nJson && menuForm.i18nJson.trim()) {
+        try {
+          const parsed = JSON.parse(menuForm.i18nJson)
+          menuForm.i18nJson = JSON.stringify(parsed) // 压缩存储
+        } catch (e) {
+          console.warn('[保存-新增] i18nJson 解析失败，保持原样:', e)
+        }
+      }
+
       // 调试：记录发送给API的完整数据（新增）
       console.log('[API调用-新增] 发送的 menuForm 数据:', JSON.stringify(menuForm, null, 2))
       console.log('[API调用-新增] menuForm.configJson:', menuForm.configJson)
@@ -6252,6 +6287,34 @@ const getButtonTypeTag = (typeCode: string | undefined) => {
     'ButtonType_CustomDialog': 'success'
   }
   return tagMap[typeCode || ''] || 'info'
+}
+
+// 获取页面类型标签
+const getPageTypeLabel = () => {
+  switch (currentButtonConfig.value?.pageType) {
+    case 'component':
+      return '组件名'
+    case 'url':
+      return '外部链接URL'
+    case 'configPage':
+      return '页面配置'
+    default:
+      return '组件名/链接'
+  }
+}
+
+// 获取页面类型占位符
+const getPageTypePlaceholder = () => {
+  switch (currentButtonConfig.value?.pageType) {
+    case 'component':
+      return '例如: RoleMenuDialog'
+    case 'url':
+      return '例如: https://www.example.com'
+    case 'configPage':
+      return '请在下方配置页面详情'
+    default:
+      return '请选择页面类型'
+  }
 }
 
 // 生成按钮SQL语句

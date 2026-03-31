@@ -1014,7 +1014,8 @@ const handleSave = () => {
   const cleanedConfig = cleanEmptyValues(i18nConfig.value)
 
   try {
-    const i18nJson = JSON.stringify(cleanedConfig, null, 2)
+    // 压缩JSON存储，去掉空格和换行符节省空间
+    const i18nJson = JSON.stringify(cleanedConfig)
     emit('save', i18nJson)
     handleClose()
   } catch (e) {

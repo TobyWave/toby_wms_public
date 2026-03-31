@@ -2757,10 +2757,12 @@ const handleCustomPage = async (btn: any, row: any) => {
     }
 
     if (btn.pageType === 'component') {
-      // 组件方式：直接显示对话框组件
+      // 组件方式：直接显示对话框组件（推荐方式）
+      // 用于系统内实现的页面，使用组件名如 RoleMenuDialog
       handleCustomDialog(value, row)
     } else {
-      // 页面方式：使用弹窗 + iframe
+      // 外部链接：使用弹窗 + iframe 嵌入外部页面
+      // 注意：url类型仅用于外部链接（http/https开头），系统内页面请使用组件方式
       openPageInDialog(value, row, btn)
     }
     return
@@ -2791,6 +2793,7 @@ const buildPageUrl = (pageUrl: string, row: any) => {
   const fullPath = params.toString() ? `${pageUrl}?${params.toString()}` : pageUrl
 
   // 如果是绝对路径（以 http 开头），直接返回
+  // 注意：url类型应该仅用于外部链接（http/https开头）
   if (fullPath.startsWith('http://') || fullPath.startsWith('https://')) {
     return fullPath
   }
