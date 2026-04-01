@@ -42,3 +42,9 @@ $glow-green: 0 0 20px rgba(0, 217, 165, 0.3);
 $breakpoint-mobile: 767px;
 $breakpoint-tablet: 768px;
 $breakpoint-desktop: 1200px;
+
+// ========== 表单布局变量 ==========
+$form-label-width: 100px;                    // 表单标签宽度
+$form-item-content-width: 280px;             // 表单项内容宽度（统一）
+$form-dialog-max-width: 650px;               // 对话框表单最大宽度
+$form-item-margin-bottom: 18px;              // 表单项垂直间距

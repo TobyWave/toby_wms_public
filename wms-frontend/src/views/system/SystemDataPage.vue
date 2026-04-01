@@ -4943,6 +4943,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
+@import '@/assets/styles/variables.scss';
+
 .system-data-page {
 
   .page-toolbar {
@@ -5329,42 +5331,50 @@ onUnmounted(() => {
 // 表单控件居中显示
 :deep(.el-dialog) {
   .el-form {
+    max-width: #{$form-dialog-max-width};
     margin: 0 auto;
-  }
 
-  .el-form-item {
+    .el-form-item {
+      display: flex;
+      justify-content: center;
 
-    .el-form-item__label {
-      text-align: right;
-    }
-
-    .el-form-item__content {
-      max-width: 350px;
-      text-align: left;
-
-      .el-input,
-      .el-select,
-      .el-input-number,
-      .el-date-picker {
-        width: 100%;
+      .el-form-item__label {
+        text-align: right;
+        width: #{$form-label-width};
+        flex-shrink: 0;
       }
 
-      // 确保下拉框选项文字大小一致
-      .el-select {
-        .el-select__wrapper {
+      .el-form-item__content {
+        width: #{$form-item-content-width};
+        max-width: #{$form-item-content-width};
+        text-align: left;
+        flex-shrink: 0;
+
+        .el-input,
+        .el-select,
+        .el-input-number,
+        .el-cascader,
+        .el-date-picker {
+          width: 100%;
+        }
+
+        // 确保下拉框选项文字大小一致
+        .el-select {
+          .el-select__wrapper {
+            font-size: 14px;
+          }
+        }
+
+        // 确保开关控件文字大小一致
+        .el-switch {
           font-size: 14px;
         }
-      }
 
-      // 确保开关控件文字大小一致
-      .el-switch {
-        font-size: 14px;
-      }
-
-      // 确保输入框文字大小一致
-      .el-input {
-        .el-input__wrapper {
-          font-size: 14px;
+        // 确保输入框文字大小一致
+        .el-input {
+          .el-input__wrapper {
+            font-size: 14px;
+          }
         }
       }
     }

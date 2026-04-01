@@ -2857,7 +2857,9 @@ defineExpose({
 })
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
+@import '@/assets/styles/variables.scss';
+
 .button-page-content {
   min-height: 200px;
 }
@@ -2998,6 +3000,40 @@ defineExpose({
   :deep(.el-dialog__body) {
     height: calc(100vh - 120px);
     overflow-y: auto;
+  }
+}
+
+/* ==================== 对话框表单居中样式 ==================== */
+:deep(.el-dialog) {
+  .el-form {
+    max-width: #{$form-dialog-max-width};
+    margin: 0 auto;
+
+    .el-form-item {
+      display: flex;
+      justify-content: center;
+      margin-bottom: #{$form-item-margin-bottom};
+
+      .el-form-item__label {
+        width: #{$form-label-width};
+        text-align: right;
+        flex-shrink: 0;
+      }
+
+      .el-form-item__content {
+        width: #{$form-item-content-width};
+        max-width: #{$form-item-content-width};
+        flex-shrink: 0;
+
+        .el-input,
+        .el-select,
+        .el-input-number,
+        .el-cascader,
+        .el-date-picker {
+          width: 100%;
+        }
+      }
+    }
   }
 }
 </style>
