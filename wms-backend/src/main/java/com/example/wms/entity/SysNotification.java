@@ -26,6 +26,21 @@ public class SysNotification {
     private Long userId;
 
     /**
+     * 目标类型: USER-单个用户, ROLE-按角色, ALL-全员广播
+     */
+    private String targetType;
+
+    /**
+     * 目标ID（当targetType=ROLE时为角色ID）
+     */
+    private Long targetId;
+
+    /**
+     * 批量ID（用于追踪同一次群发操作）
+     */
+    private Long batchId;
+
+    /**
      * 通知类型: system-系统通知, task-任务通知, warning-警告通知, error-错误通知, success-成功通知, info-信息通知
      */
     private String type;

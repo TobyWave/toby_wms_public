@@ -129,4 +129,10 @@ public class DetailTableConfigDO {
      */
     private String linkField;
 
+    /**
+     * 激活的标签页
+     * 用于多标签页场景，指定默认激活的标签页
+     */
+    private String activeTab;
+
 }

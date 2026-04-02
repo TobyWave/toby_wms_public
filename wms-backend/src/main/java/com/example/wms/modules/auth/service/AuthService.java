@@ -227,7 +227,7 @@ public class AuthService {
 
     private UserInfoResponse buildUserInfo(SysUser user) {
         return UserInfoResponse.builder()
-                .id(user.getId())
+                .id(user.getId() != null ? String.valueOf(user.getId()) : null)
                 .username(user.getUsername())
                 .nickname(user.getNickname())
                 .email(user.getEmail())

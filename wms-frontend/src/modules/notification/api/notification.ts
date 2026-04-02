@@ -166,6 +166,94 @@ export const createNotification = (data: {
   })
 }
 
+// ==================== 多目标通知API ====================
+
+// 创建通知（支持多种目标类型）
+export const createNotificationTarget = (data: {
+  targetType: 'USER' | 'ROLE' | 'ALL'
+  targetId?: string | number  // 当targetType=USER时为用户ID，当targetType=ROLE时为角色ID
+  type: string
+  title: string
+  content: string
+  titleParams?: string
+  contentParams?: string
+  link?: string
+  linkText?: string
+  linkType?: string
+  linkTarget?: string
+  menuId?: number
+  priority?: string
+  category?: string
+  data?: string
+}) => {
+  return request.post<{
+    targetType: string
+    targetId: string | null
+    batchId: number
+    totalCount: number
+    successCount: number
+    failedCount: number
+    failedUserIds?: number[]
+    errorMessage?: string
+  }>('/sys/notifications/create', data)
+}
+
+// 按角色发送通知
+export const sendToRole = (roleId: string, data: {
+  type: string
+  title: string
+  content: string
+  priority?: string
+  category?: string
+  link?: string
+  linkText?: string
+}) => {
+  return request.post<{
+    targetType: string
+    targetId: number | null
+    batchId: number
+    totalCount: number
+    successCount: number
+    failedCount: number
+  }>(`/sys/notifications/send-to-role?roleId=${roleId}`, data)
+}
+
+// 全员广播
+export const broadcast = (data: {
+  type: string
+  title: string
+  content: string
+  priority?: string
+  category?: string
+  link?: string
+  linkText?: string
+}) => {
+  return request.post<{
+    targetType: string
+    targetId: null
+    batchId: number
+    totalCount: number
+    successCount: number
+    failedCount: number
+  }>('/sys/notifications/broadcast', data)
+}
+
+// 查询任务状态
+export const getTaskStatus = (batchId: number) => {
+  return request.get<{
+    batchId: number
+    status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED'
+    totalCount: number
+    processedCount: number
+    successCount: number
+    failedCount: number
+    progress: number
+    errorMessage?: string
+    createdTime: number
+    completedTime?: number
+  }>(`/sys/notifications/task/${batchId}`)
+}
+
 // 模拟数据（开发演示用）
 export const mockNotifications: Notification[] = [
   {

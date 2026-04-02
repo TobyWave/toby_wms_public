@@ -1,6 +1,7 @@
 package com.example.wms.modules.system.dto.config;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Data;
 
 import java.util.List;
@@ -11,12 +12,18 @@ import java.util.List;
  */
 @Data
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class ColumnConfigDO {
 
     /**
      * 字段名
      */
     private String field;
+
+    /**
+     * 数据库列名
+     */
+    private String columnName;
 
     /**
      * 列宽
@@ -78,6 +85,17 @@ public class ColumnConfigDO {
      * 验证规则列表
      */
     private List<ColumnRuleDO> rules;
+
+    /**
+     * 验证规则 (前端使用的字段名，可能是对象或数组格式)
+     * 使用Object类型以兼容前端不同的存储格式
+     */
+    private Object validationRules;
+
+    /**
+     * 是否必填
+     */
+    private Boolean isRequired;
 
     /**
      * 新增时是否显示

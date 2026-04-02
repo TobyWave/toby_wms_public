@@ -7,6 +7,7 @@ import com.example.wms.entity.SysNotification;
 import com.example.wms.exception.BusinessException;
 import com.example.wms.modules.system.dto.*;
 import com.example.wms.modules.system.mapper.NotificationMapper;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,7 @@ import java.util.Map;
 /**
  * 通知Service
  */
+@Slf4j
 @Service
 public class NotificationService {
 
@@ -310,5 +312,431 @@ public class NotificationService {
     private String getCurrentUser() {
         // TODO: 从Spring Security上下文获取当前登录用户
         return "system";
+    }
+
+    // ==================== 多目标通知方法 ====================
+
+    @Autowired
+    private com.example.wms.modules.system.mapper.UserRoleMapper userRoleMapper;
+
+    @Autowired
+    private com.example.wms.modules.system.mapper.UserMapper userMapper;
+
+    @Autowired
+    private NotificationTaskManager taskManager;
+
+    /**
+     * 统一创建通知入口（支持多种目标类型）
+     * 小规模（<500用户）同步处理，大规模异步处理
+     */
+    public NotificationBatchResult createNotification(com.example.wms.modules.system.dto.NotificationTargetRequest request) {
+        // 根据目标类型预估用户数量，决定同步/异步
+        int estimatedUserCount = estimateUserCount(request.getTargetType(), request.getTargetId());
+
+        // 小于500用户：同步处理
+        if (estimatedUserCount < 500) {
+            return createNotificationSync(request);
+        }
+
+        // 大于等于500用户：异步处理
+        return createNotificationAsync(request);
+    }
+
+    /**
+     * 预估用户数量
+     */
+    private int estimateUserCount(com.example.wms.enums.NotificationTargetType targetType, String targetId) {
+        switch (targetType) {
+            case USER:
+                return 1;
+            case ROLE:
+                if (targetId != null) {
+                    try {
+                        Long roleId = Long.parseLong(targetId);
+                        java.util.List<Long> userIds = userRoleMapper.selectActiveUserIdsByRoleId(roleId);
+                        return userIds.size();
+                    } catch (NumberFormatException e) {
+                        return 0;
+                    }
+                }
+                return 0;
+            case ALL:
+                // 全员广播假设大于500，使用异步
+                return 1000;
+            default:
+                return 0;
+        }
+    }
+
+    /**
+     * 同步创建通知
+     */
+    @Transactional
+    public NotificationBatchResult createNotificationSync(com.example.wms.modules.system.dto.NotificationTargetRequest request) {
+        switch (request.getTargetType()) {
+            case USER:
+                return createSingleNotification(request);
+            case ROLE:
+                return createRoleNotificationSync(request);
+            case ALL:
+                return createBroadcastNotificationSync(request);
+            default:
+                throw new BusinessException("不支持的目标类型: " + request.getTargetType());
+        }
+    }
+
+    /**
+     * 异步创建通知
+     */
+    public NotificationBatchResult createNotificationAsync(com.example.wms.modules.system.dto.NotificationTargetRequest request) {
+        // 生成batchId
+        Long batchId = System.currentTimeMillis();
+
+        // 预估用户数量
+        int estimatedCount = estimateUserCount(request.getTargetType(), request.getTargetId());
+
+        // 创建任务记录
+        NotificationTaskManager.TaskInfo taskInfo = taskManager.createTask(batchId, estimatedCount);
+
+        // 异步执行
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            try {
+                taskManager.markRunning(batchId);
+
+                switch (request.getTargetType()) {
+                    case ROLE:
+                        createRoleNotificationAsync(request, batchId, taskInfo);
+                        break;
+                    case ALL:
+                        createBroadcastNotificationAsync(request, batchId, taskInfo);
+                        break;
+                    default:
+                        throw new BusinessException("异步不支持的目标类型: " + request.getTargetType());
+                }
+
+                taskManager.markCompleted(batchId);
+            } catch (Exception e) {
+                log.error("异步创建通知失败: {}", e.getMessage(), e);
+                taskManager.markFailed(batchId, e.getMessage());
+            }
+        }, getAsyncExecutor());
+
+        // 返回任务信息
+        NotificationBatchResult result = new NotificationBatchResult();
+        result.setBatchId(batchId);
+        result.setTargetType(request.getTargetType().name());
+        // targetId: String -> Long conversion for result
+        String targetIdStr = request.getTargetId();
+        Long targetId = targetIdStr != null && !targetIdStr.isEmpty() ? Long.parseLong(targetIdStr) : null;
+        result.setTargetId(targetId);
+        result.setTotalCount(estimatedCount);
+        result.setSuccessCount(0);
+        result.setFailedCount(0);
+        return result;
+    }
+
+    /**
+     * 创建单个用户通知（兼容现有逻辑）
+     */
+    private NotificationBatchResult createSingleNotification(com.example.wms.modules.system.dto.NotificationTargetRequest request) {
+        // 转换为现有的 NotificationCreateRequest
+        NotificationCreateRequest createRequest = convertToCreateRequest(request);
+        // 生成batchId
+        Long batchId = System.currentTimeMillis();
+        // 注意：NotificationCreateRequest 没有 batchId 和 targetType 字段，这里直接使用现有方法
+        NotificationResponse response = createNotification(createRequest);
+
+        return NotificationBatchResult.success("USER", null, batchId, 1);
+    }
+
+    /**
+     * 按角色创建通知（同步）
+     */
+    @Transactional
+    public NotificationBatchResult createRoleNotificationSync(com.example.wms.modules.system.dto.NotificationTargetRequest request) {
+        if (request.getTargetId() == null) {
+            throw new BusinessException("角色ID不能为空");
+        }
+
+        // 1. 查询角色下所有用户
+        Long roleId = Long.parseLong(request.getTargetId());
+        java.util.List<Long> userIds = userRoleMapper.selectActiveUserIdsByRoleId(roleId);
+
+        if (userIds.isEmpty()) {
+            return NotificationBatchResult.failure("ROLE", roleId,
+                "该角色下没有有效用户");
+        }
+
+        // 2. 批量创建通知
+        return createBulkNotifications(request, userIds);
+    }
+
+    /**
+     * 按角色创建通知（异步）
+     */
+    private void createRoleNotificationAsync(com.example.wms.modules.system.dto.NotificationTargetRequest request,
+                                            Long batchId,
+                                            NotificationTaskManager.TaskInfo taskInfo) {
+        if (request.getTargetId() == null) {
+            throw new BusinessException("角色ID不能为空");
+        }
+
+        // 1. 查询角色下所有用户
+        Long roleId = Long.parseLong(request.getTargetId());
+        java.util.List<Long> userIds = userRoleMapper.selectActiveUserIdsByRoleId(roleId);
+
+        if (userIds.isEmpty()) {
+            taskManager.markFailed(batchId, "该角色下没有有效用户");
+            return;
+        }
+
+        // 更新任务总数
+        taskInfo.setTotalCount(userIds.size());
+
+        // 2. 批量创建通知
+        createBulkNotificationsAsync(request, userIds, batchId, taskInfo);
+    }
+
+    /**
+     * 创建全员广播通知（同步）
+     */
+    @Transactional
+    public NotificationBatchResult createBroadcastNotificationSync(com.example.wms.modules.system.dto.NotificationTargetRequest request) {
+        // 1. 查询所有活跃用户
+        java.util.List<Long> userIds = userMapper.selectAllActiveUserIds();
+
+        if (userIds.isEmpty()) {
+            return NotificationBatchResult.failure("ALL", null,
+                "系统中没有有效用户");
+        }
+
+        // 2. 批量创建通知
+        return createBulkNotifications(request, userIds);
+    }
+
+    /**
+     * 创建全员广播通知（异步）
+     */
+    private void createBroadcastNotificationAsync(com.example.wms.modules.system.dto.NotificationTargetRequest request,
+                                                 Long batchId,
+                                                 NotificationTaskManager.TaskInfo taskInfo) {
+        // 1. 查询所有活跃用户
+        java.util.List<Long> userIds = userMapper.selectAllActiveUserIds();
+
+        if (userIds.isEmpty()) {
+            taskManager.markFailed(batchId, "系统中没有有效用户");
+            return;
+        }
+
+        // 更新任务总数
+        taskInfo.setTotalCount(userIds.size());
+
+        // 2. 批量创建通知
+        createBulkNotificationsAsync(request, userIds, batchId, taskInfo);
+    }
+
+    /**
+     * 批量创建通知（同步核心方法）
+     */
+    @Transactional
+    public NotificationBatchResult createBulkNotifications(com.example.wms.modules.system.dto.NotificationTargetRequest request,
+                                                          java.util.List<Long> userIds) {
+        Long batchId = System.currentTimeMillis();
+        return doCreateBulkNotifications(request, userIds, batchId, null);
+    }
+
+    /**
+     * 批量创建通知（异步核心方法）
+     */
+    private void createBulkNotificationsAsync(com.example.wms.modules.system.dto.NotificationTargetRequest request,
+                                             java.util.List<Long> userIds,
+                                             Long batchId,
+                                             NotificationTaskManager.TaskInfo taskInfo) {
+        doCreateBulkNotifications(request, userIds, batchId, taskInfo);
+    }
+
+    /**
+     * 执行批量创建通知
+     */
+    private NotificationBatchResult doCreateBulkNotifications(com.example.wms.modules.system.dto.NotificationTargetRequest request,
+                                                             java.util.List<Long> userIds,
+                                                             Long batchId,
+                                                             NotificationTaskManager.TaskInfo taskInfo) {
+        String targetType = request.getTargetType().name();
+        String targetIdStr = request.getTargetId();
+        Long targetId = targetIdStr != null ? Long.parseLong(targetIdStr) : null;
+
+        // 构建通知实体列表
+        java.util.List<SysNotification> notifications = new java.util.ArrayList<>();
+        LocalDateTime now = LocalDateTime.now();
+
+        for (Long userId : userIds) {
+            SysNotification notification = new SysNotification();
+            notification.setUserId(userId);
+            notification.setTargetType(targetType);
+            notification.setTargetId(targetId);
+            notification.setBatchId(batchId);
+            notification.setType(request.getType());
+            notification.setTitle(request.getTitle());
+            notification.setTitleParams(request.getTitleParams());
+            notification.setContent(request.getContent());
+            notification.setContentParams(request.getContentParams());
+            notification.setLink(request.getLink());
+            notification.setLinkText(request.getLinkText());
+            notification.setLinkType(request.getLinkType() != null ? request.getLinkType() : "custom");
+            notification.setLinkTarget(request.getLinkTarget() != null ? request.getLinkTarget() : "current");
+            // 转换menuId字符串为Long
+            if (request.getMenuId() != null && !request.getMenuId().isEmpty()) {
+                try {
+                    notification.setMenuId(Long.parseLong(request.getMenuId()));
+                } catch (NumberFormatException e) {
+                    // 如果转换失败，保持为null
+                    notification.setMenuId(null);
+                }
+            }
+            notification.setIsRead(0);
+            notification.setPriority(request.getPriority() != null ? request.getPriority() : "normal");
+            notification.setCategory(request.getCategory() != null ? request.getCategory() : "informational");
+            notification.setData(request.getData());
+            notification.setDeleted(0);
+            notification.setCreatedBy("system");
+            notification.setCreatedTime(now);
+
+            notifications.add(notification);
+        }
+
+        // 批量插入
+        int batchSize = 1000;
+        int successCount = 0;
+        int failedCount = 0;
+        java.util.List<Long> failedUserIds = new java.util.ArrayList<>();
+
+        // 分批处理
+        for (int i = 0; i < notifications.size(); i += batchSize) {
+            int end = Math.min(i + batchSize, notifications.size());
+            java.util.List<SysNotification> batch = notifications.subList(i, end);
+
+            try {
+                for (SysNotification notification : batch) {
+                    notificationMapper.insert(notification);
+                    successCount++;
+
+                    // 更新进度（异步模式）
+                    if (taskInfo != null) {
+                        taskManager.updateProgress(batchId,
+                            successCount + failedCount, successCount, failedCount);
+                    }
+                }
+            } catch (Exception e) {
+                log.error("批量插入通知失败: {}", e.getMessage(), e);
+                // 单条处理失败的记录
+                for (SysNotification notification : batch) {
+                    try {
+                        notificationMapper.insert(notification);
+                        successCount++;
+                    } catch (Exception ex) {
+                        failedCount++;
+                        failedUserIds.add(notification.getUserId());
+                        log.error("插入通知失败，用户ID: {}", notification.getUserId(), ex);
+                    }
+                }
+
+                // 更新进度（异步模式）
+                if (taskInfo != null) {
+                    taskManager.updateProgress(batchId,
+                        successCount + failedCount, successCount, failedCount);
+                }
+            }
+        }
+
+        // 异步推送通知
+        asyncPushNotifications(notifications, failedUserIds);
+
+        // 构建结果
+        NotificationBatchResult result = new NotificationBatchResult();
+        result.setTargetType(targetType);
+        result.setTargetId(targetId);
+        result.setBatchId(batchId);
+        result.setTotalCount(userIds.size());
+        result.setSuccessCount(successCount);
+        result.setFailedCount(failedCount);
+        result.setFailedUserIds(failedUserIds);
+
+        return result;
+    }
+
+    /**
+     * 异步推送通知（使用现有线程池）
+     */
+    @org.springframework.scheduling.annotation.Async("notificationExecutor")
+    private void asyncPushNotifications(java.util.List<SysNotification> notifications,
+                                       java.util.List<Long> failedUserIds) {
+        for (SysNotification notification : notifications) {
+            // 跳过插入失败的记录
+            if (failedUserIds.contains(notification.getUserId())) {
+                continue;
+            }
+
+            try {
+                NotificationResponse response = convertToResponse(notification);
+                webSocketService.sendNotificationToUser(notification.getUserId(), response);
+
+                // 推送未读数量更新
+                Integer unreadCount = getUnreadCount(notification.getUserId());
+                webSocketService.sendUnreadCountToUser(notification.getUserId(), unreadCount);
+            } catch (Exception e) {
+                log.error("推送通知失败，用户ID: {}", notification.getUserId(), e);
+            }
+        }
+    }
+
+    /**
+     * 查询任务状态
+     */
+    public NotificationTaskManager.TaskInfo getTaskStatus(Long batchId) {
+        return taskManager.getTask(batchId);
+    }
+
+    /**
+     * 获取异步执行器
+     */
+    private java.util.concurrent.Executor getAsyncExecutor() {
+        // 使用 Spring 的默认异步执行器或自定义的
+        return java.util.concurrent.Executors.newFixedThreadPool(5);
+    }
+
+    /**
+     * 转换为现有的NotificationCreateRequest
+     */
+    private NotificationCreateRequest convertToCreateRequest(com.example.wms.modules.system.dto.NotificationTargetRequest request) {
+        NotificationCreateRequest createRequest = new NotificationCreateRequest();
+        // 当targetType=USER时，targetId就是userId
+        String targetIdStr = request.getTargetId();
+        Long userId = targetIdStr != null ? Long.parseLong(targetIdStr) : null;
+        createRequest.setUserId(userId);
+        createRequest.setType(request.getType());
+        createRequest.setTitle(request.getTitle());
+        createRequest.setTitleParams(request.getTitleParams());
+        createRequest.setContent(request.getContent());
+        createRequest.setContentParams(request.getContentParams());
+        createRequest.setLink(request.getLink());
+        createRequest.setLinkText(request.getLinkText());
+        createRequest.setLinkType(request.getLinkType());
+        createRequest.setLinkTarget(request.getLinkTarget());
+        // menuId: String -> Long conversion (snowflake ID)
+        String menuIdStr = request.getMenuId();
+        if (menuIdStr != null && !menuIdStr.isEmpty()) {
+            try {
+                createRequest.setMenuId(Long.parseLong(menuIdStr));
+            } catch (NumberFormatException e) {
+                createRequest.setMenuId(null);
+            }
+        } else {
+            createRequest.setMenuId(null);
+        }
+        createRequest.setPriority(request.getPriority());
+        createRequest.setCategory(request.getCategory());
+        createRequest.setData(request.getData());
+        return createRequest;
     }
 }

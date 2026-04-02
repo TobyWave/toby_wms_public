@@ -1,10 +1,13 @@
 package com.example.wms.modules.system.controller;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.example.wms.common.Result;
 import com.example.wms.entity.SysNotification;
 import com.example.wms.modules.system.dto.*;
+import com.example.wms.modules.system.mapper.NotificationMapper;
 import com.example.wms.modules.system.service.NotificationService;
+import com.example.wms.modules.system.service.NotificationTaskManager;
 import com.example.wms.security.LoginUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -31,6 +34,9 @@ public class NotificationController {
 
     @Autowired
     private NotificationService notificationService;
+
+    @Autowired
+    private NotificationMapper notificationMapper;
 
     /**
      * 从Spring Security上下文获取当前登录用户ID
@@ -166,5 +172,78 @@ public class NotificationController {
 
         NotificationResponse response = notificationService.createNotification(request);
         return Result.success(response);
+    }
+
+    // ==================== 新增多目标通知接口 ====================
+
+    @Operation(summary = "创建通知（支持多种目标类型）")
+    @PostMapping("/create")
+    public Result<NotificationBatchResult> createNotificationTarget(
+            @Valid @RequestBody com.example.wms.modules.system.dto.NotificationTargetRequest request) {
+        NotificationBatchResult result = notificationService.createNotification(request);
+        return Result.success(result);
+    }
+
+    @Operation(summary = "按角色发送通知")
+    @PostMapping("/send-to-role")
+    public Result<NotificationBatchResult> sendToRole(
+            @Parameter(description = "角色ID") @RequestParam String roleId,
+            @RequestBody com.example.wms.modules.system.dto.NotificationTargetRequest request) {
+
+        // 先设置目标类型，避免验证失败
+        request.setTargetType(com.example.wms.enums.NotificationTargetType.ROLE);
+        request.setTargetId(roleId);
+
+        NotificationBatchResult result = notificationService.createNotification(request);
+        return Result.success(result);
+    }
+
+    @Operation(summary = "全员广播")
+    @PostMapping("/broadcast")
+    public Result<NotificationBatchResult> broadcast(
+            @RequestBody com.example.wms.modules.system.dto.NotificationTargetRequest request) {
+
+        // 先设置目标类型，避免验证失败
+        request.setTargetType(com.example.wms.enums.NotificationTargetType.ALL);
+
+        NotificationBatchResult result = notificationService.createNotification(request);
+        return Result.success(result);
+    }
+
+    @Operation(summary = "查询任务状态（异步任务）")
+    @GetMapping("/task/{batchId}")
+    public Result<NotificationTaskManager.TaskInfo> getTaskStatus(
+            @Parameter(description = "批量ID/任务ID") @PathVariable Long batchId) {
+
+        NotificationTaskManager.TaskInfo taskInfo = notificationService.getTaskStatus(batchId);
+        if (taskInfo == null) {
+            return Result.error("任务不存在或已过期");
+        }
+        return Result.success(taskInfo);
+    }
+
+    @Operation(summary = "查询批量通知结果")
+    @GetMapping("/batch/{batchId}")
+    public Result<NotificationBatchResult> getBatchResult(
+            @Parameter(description = "批量ID") @PathVariable Long batchId) {
+
+        // 查询该批次的通知统计信息
+        LambdaQueryWrapper<SysNotification> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(SysNotification::getBatchId, batchId);
+        queryWrapper.eq(SysNotification::getDeleted, 0);
+
+        java.util.List<SysNotification> notifications = notificationMapper.selectList(queryWrapper);
+
+        NotificationBatchResult result = new NotificationBatchResult();
+        result.setBatchId(batchId);
+        result.setTotalCount(notifications.size());
+
+        if (!notifications.isEmpty()) {
+            SysNotification first = notifications.get(0);
+            result.setTargetType(first.getTargetType());
+            result.setTargetId(first.getTargetId());
+        }
+
+        return Result.success(result);
     }
 }

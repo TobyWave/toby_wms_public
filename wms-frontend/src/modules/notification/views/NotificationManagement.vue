@@ -12,6 +12,59 @@
           </template>
 
           <el-form :model="sendForm" :rules="rules" ref="formRef" label-width="100px">
+            <el-form-item label="目标类型" prop="targetType">
+              <el-radio-group v-model="sendForm.targetType">
+                <el-radio-button label="USER">单个用户</el-radio-button>
+                <el-radio-button label="ROLE">按角色群发</el-radio-button>
+                <el-radio-button label="ALL">全员广播</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+
+            <el-form-item v-if="sendForm.targetType === 'USER'" label="选择用户" prop="targetId">
+              <el-select
+                v-model="sendForm.targetId"
+                filterable
+                remote
+                reserve-keyword
+                placeholder="搜索用户名/昵称/手机号"
+                :remote-method="searchUsers"
+                :loading="userSearchLoading"
+                style="width: 100%"
+                clearable
+              >
+                <el-option
+                  v-for="user in userOptions"
+                  :key="user.id"
+                  :label="`${user.nickname || user.username} (${user.username})`"
+                  :value="user.id"
+                />
+              </el-select>
+            </el-form-item>
+
+            <el-form-item v-if="sendForm.targetType === 'ROLE'" label="选择角色" prop="targetId">
+              <el-select
+                v-model="sendForm.targetId"
+                placeholder="选择角色"
+                style="width: 100%"
+                :loading="roleLoading"
+                clearable
+                @visible-change="handleRoleSelectOpen"
+              >
+                <el-option
+                  v-for="role in roleOptions"
+                  :key="role.id"
+                  :label="`${role.name} (${role.code})`"
+                  :value="role.id"
+                />
+              </el-select>
+            </el-form-item>
+
+            <el-form-item v-if="sendForm.targetType === 'ALL'">
+              <el-alert type="warning" :closable="false">
+                此操作将向系统中的所有用户发送通知
+              </el-alert>
+            </el-form-item>
+
             <el-form-item :label="t('notification.send.type')" prop="type">
               <el-select v-model="sendForm.type" :placeholder="t('notification.send.typePlaceholder')">
                 <el-option :label="t('notification.types.system')" value="system" />
@@ -106,10 +159,6 @@
               <el-button type="primary" :loading="sending" @click="handleSend">
                 <el-icon><Promotion /></el-icon>
                 {{ t('notification.send.send') }}
-              </el-button>
-              <el-button @click="handleSendTest">
-                <el-icon><Lightning /></el-icon>
-                {{ t('notification.send.sendTest') }}
               </el-button>
               <el-button @click="handleReset">{{ t('common.reset') }}</el-button>
             </el-form-item>
@@ -262,7 +311,6 @@ import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import {
   Bell,
   Promotion,
-  Lightning,
   DocumentCopy,
   Connection,
   SwitchButton,
@@ -280,6 +328,8 @@ import type { Notification, NotificationType, NotificationLinkType, Notification
 import * as notificationApi from '@/modules/notification/api/notification'
 import { menuApi } from '@/modules/system/api/menu'
 import type { Menu } from '@/modules/system/api/menu'
+import { userApi, type User } from '@/modules/system/api/user'
+import { roleApi, type Role } from '@/modules/system/api/role'
 
 const { t } = useI18n()
 const notificationStore = useNotificationStore()
@@ -296,8 +346,16 @@ const userId = ref('1')
 const wsUrl = ref('')
 const menuOptions = ref<Menu[]>([])
 
+// 用户和角色选择
+const userOptions = ref<User[]>([])
+const roleOptions = ref<Role[]>([])
+const userSearchLoading = ref(false)
+const roleLoading = ref(false)
+
 // 发送表单
 const sendForm = ref({
+  targetType: 'USER' as 'USER' | 'ROLE' | 'ALL',
+  targetId: undefined as string | undefined,
   type: 'info' as NotificationType,
   priority: 'normal' as 'low' | 'normal' | 'high' | 'urgent',
   category: 'informational' as 'actionable' | 'informational',
@@ -374,20 +432,54 @@ const handleSend = async () => {
 
     sending.value = true
     try {
-      await notificationApi.createNotification({
-        type: sendForm.value.type,
-        title: sendForm.value.title,
-        content: sendForm.value.content,
-        link: sendForm.value.link || undefined,
-        linkText: sendForm.value.linkText || undefined,
-        linkType: sendForm.value.linkType,
-        linkTarget: sendForm.value.linkTarget,
-        menuId: sendForm.value.menuId,
-        priority: sendForm.value.priority,
-        category: sendForm.value.category
-      })
+      let result: any
 
-      ElMessage.success(t('notification.send.sendSuccess'))
+      if (sendForm.value.targetType === 'USER') {
+        // 发送给单个用户
+        result = await notificationApi.createNotificationTarget({
+          targetType: 'USER',
+          targetId: sendForm.value.targetId,
+          type: sendForm.value.type,
+          title: sendForm.value.title,
+          content: sendForm.value.content,
+          priority: sendForm.value.priority,
+          category: sendForm.value.category,
+          link: sendForm.value.link || undefined,
+          linkText: sendForm.value.linkText || undefined,
+          linkType: sendForm.value.linkType,
+          linkTarget: sendForm.value.linkTarget,
+          menuId: sendForm.value.menuId
+        })
+      } else if (sendForm.value.targetType === 'ROLE') {
+        // 按角色群发
+        result = await notificationApi.sendToRole(sendForm.value.targetId!, {
+          type: sendForm.value.type,
+          title: sendForm.value.title,
+          content: sendForm.value.content,
+          priority: sendForm.value.priority,
+          category: sendForm.value.category,
+          link: sendForm.value.link,
+          linkText: sendForm.value.linkText
+        })
+      } else {
+        // 全员广播
+        result = await notificationApi.broadcast({
+          type: sendForm.value.type,
+          title: sendForm.value.title,
+          content: sendForm.value.content,
+          priority: sendForm.value.priority,
+          category: sendForm.value.category,
+          link: sendForm.value.link,
+          linkText: sendForm.value.linkText
+        })
+      }
+
+      if (result.failedCount === 0) {
+        ElMessage.success(`发送成功！共 ${result.totalCount} 条通知`)
+      } else {
+        ElMessage.warning(`发送完成！成功: ${result.successCount}, 失败: ${result.failedCount}`)
+      }
+
       handleReset()
       // 刷新通知列表
       await notificationStore.fetchNotifications()
@@ -400,24 +492,50 @@ const handleSend = async () => {
   })
 }
 
-// 发送测试通知（前端模拟）
-const handleSendTest = () => {
-  const testNotification: Notification = {
-    id: Date.now().toString(),
-    type: sendForm.value.type,
-    title: sendForm.value.title || t('notification.send.testTitle'),
-    content: sendForm.value.content || t('notification.send.testContent'),
-    link: sendForm.value.link,
-    linkText: sendForm.value.linkText,
-    isRead: false,
-    priority: sendForm.value.priority,
-    category: sendForm.value.category,
-    createdAt: new Date().toISOString()
+// 搜索用户（远程搜索）
+const searchUsers = async (query: string) => {
+  if (!query || query.trim().length === 0) {
+    userOptions.value = []
+    return
   }
 
-  notificationStore.addNotification(testNotification)
-  ElMessage.success(t('notification.send.testSent'))
-  handleReset()
+  userSearchLoading.value = true
+  try {
+    // 只使用nickname搜索，避免多个AND条件导致查不到结果
+    const response = await userApi.getUserList({
+      nickname: query,
+      pageSize: 50
+    })
+    console.log('[SearchUsers] Response:', response)
+    userOptions.value = response.records || []
+  } catch (error) {
+    console.error('Search users error:', error)
+    userOptions.value = []
+  } finally {
+    userSearchLoading.value = false
+  }
+}
+
+// 处理角色下拉框打开事件
+const handleRoleSelectOpen = async (visible: boolean) => {
+  if (visible && roleOptions.value.length === 0) {
+    roleLoading.value = true
+    try {
+      const response = await roleApi.getRoleList({
+        pageNum: 1,
+        pageSize: 100
+      })
+      console.log('[RoleSelect] Response:', response)
+      // request.ts拦截器已经返回了data部分，所以response就是 {records: [...]}
+      roleOptions.value = response.records || []
+      console.log('[RoleSelect] Role options set:', roleOptions.value)
+    } catch (error) {
+      console.error('Load roles error:', error)
+      roleOptions.value = []
+    } finally {
+      roleLoading.value = false
+    }
+  }
 }
 
 // 使用模板
@@ -464,6 +582,8 @@ const useTemplate = (type: string) => {
 const handleReset = () => {
   formRef.value?.resetFields()
   sendForm.value = {
+    targetType: 'USER',
+    targetId: undefined,
     type: 'info',
     priority: 'normal',
     category: 'informational',

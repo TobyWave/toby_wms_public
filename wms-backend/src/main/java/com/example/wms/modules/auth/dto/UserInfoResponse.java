@@ -6,7 +6,7 @@ import lombok.Data;
 @Data
 @Builder
 public class UserInfoResponse {
-    private Long id;
+    private String id;  // 改为String类型，避免前端JavaScript精度丢失
     private String username;
     private String nickname;
     private String email;
