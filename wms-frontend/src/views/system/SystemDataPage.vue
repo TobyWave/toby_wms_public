@@ -675,6 +675,7 @@
       :title="dialogTitle"
       width="800px"
       :close-on-click-modal="false"
+      class="edit-dialog"
     >
       <el-form
         ref="editFormRef"
@@ -835,6 +836,7 @@
       :title="detailDialogTitle"
       width="800px"
       :close-on-click-modal="false"
+      class="edit-dialog"
     >
       <el-form
         ref="detailEditFormRef"
@@ -5329,7 +5331,8 @@ onUnmounted(() => {
 }
 
 // 表单控件居中显示
-:deep(.el-dialog) {
+/* 仅针对编辑对话框（.edit-dialog）应用居中样式，不影响其他对话框 */
+:deep(.el-dialog.edit-dialog) {
   .el-form {
     max-width: #{$form-dialog-max-width};
     margin: 0 auto;

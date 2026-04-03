@@ -454,6 +454,7 @@
       :width="isFullscreen ? '100%' : '600px'"
       :fullscreen="isFullscreen"
       destroy-on-close
+      class="edit-dialog"
     >
       <el-form
         ref="editFormRef"
@@ -581,6 +582,7 @@
       :close-on-click-modal="false"
       width="600px"
       destroy-on-close
+      class="edit-dialog"
     >
       <el-form
         v-if="currentDetailTableIndex >= 0"
@@ -3004,7 +3006,8 @@ defineExpose({
 }
 
 /* ==================== 对话框表单居中样式 ==================== */
-:deep(.el-dialog) {
+/* 仅针对编辑对话框（.edit-dialog）应用居中样式，不影响其他对话框 */
+:deep(.el-dialog.edit-dialog) {
   .el-form {
     max-width: #{$form-dialog-max-width};
     margin: 0 auto;
