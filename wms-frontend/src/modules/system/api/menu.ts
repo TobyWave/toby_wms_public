@@ -77,8 +77,16 @@ export interface ButtonConfig {
   apiUrl?: string
   apiMethod?: string
   apiParams?: string
+  /** 按钮配置类型：sql | api | page | procedure */
+  buttonConfigType?: string
   /** 弹窗页面配置 */
   pageConfig?: ButtonPageConfig
+  /** 存储过程名称 */
+  procedureName?: string
+  /** 存储过程参数配置（JSON格式） */
+  procedureParams?: string
+  /** 存储过程返回类型：resultSet | outParams | both */
+  procedureReturnType?: string
 }
 
 /**

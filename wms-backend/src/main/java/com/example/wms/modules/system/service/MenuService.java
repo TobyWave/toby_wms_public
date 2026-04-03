@@ -67,6 +67,9 @@ public class MenuService {
     @Autowired
     private MenuArchiveMapper menuArchiveMapper;
 
+    @Autowired
+    private ProcedureExecutor procedureExecutor;
+
     /**
      * 获取当前登录用户名
      * @return 用户名，如果未登录返回null
@@ -665,6 +668,24 @@ public class MenuService {
         Map<String, Object> params = request.getParams();
         String action = params != null ? (String) params.get("_action") : null;
         String customSql = params != null ? (String) params.get("_sql") : null;
+        String buttonConfigType = params != null ? (String) params.get("_buttonConfigType") : null;
+
+        // 如果是存储过程调用
+        if ("procedure".equals(buttonConfigType)) {
+            String procedureName = params != null ? (String) params.get("_procedureName") : null;
+            String procedureParams = params != null ? (String) params.get("_procedureParams") : null;
+            String simpleParams = params != null ? (String) params.get("_simpleParams") : null;
+            String returnType = params != null ? (String) params.get("_procedureReturnType") : null;
+
+            return procedureExecutor.executeProcedure(
+                procedureName,
+                parseProcedureParams(procedureParams),
+                simpleParams,
+                params,
+                returnType != null ? returnType : "resultSet",
+                menu != null ? menu.getId() : null
+            );
+        }
 
         // 如果是自定义SQL操作（增删改）
         if (StringUtils.hasText(action) && StringUtils.hasText(customSql)) {
@@ -3304,6 +3325,25 @@ public class MenuService {
 
         String whereClause = hasWhere ? " AND " : " WHERE ";
         return sql + whereClause + conditions;
+    }
+
+    /**
+     * 解析存储过程参数配置JSON字符串
+     * @param procedureParams JSON格式的参数配置字符串
+     * @return 参数配置列表
+     */
+    private List<com.example.wms.modules.system.dto.config.ProcedureParamConfigDO> parseProcedureParams(String procedureParams) {
+        if (!StringUtils.hasText(procedureParams)) {
+            return null;
+        }
+
+        try {
+            return objectMapper.readValue(procedureParams,
+                new TypeReference<List<com.example.wms.modules.system.dto.config.ProcedureParamConfigDO>>() {});
+        } catch (JsonProcessingException e) {
+            log.error("解析存储过程参数配置失败: {}", e.getMessage(), e);
+            throw new BusinessException("存储过程参数配置格式错误");
+        }
     }
 
 }

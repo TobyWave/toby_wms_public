@@ -78,7 +78,7 @@ public class ButtonConfigDO {
     private String apiParams;
 
     /**
-     * 配置类型：sql（SQL语句）、api（API接口）、page（页面配置）
+     * 配置类型：sql（SQL语句）、api（API接口）、page（页面配置）、procedure（存储过程）
      * 用于明确标识按钮使用的配置方式，避免通过推断判断
      */
     private String buttonConfigType;
@@ -89,4 +89,29 @@ public class ButtonConfigDO {
      * 与 pageType/pageValue 互斥
      */
     private ButtonPageConfigDO pageConfig;
+
+    // ==================== 存储过程配置字段 ====================
+
+    /**
+     * 存储过程名称
+     * 当 buttonConfigType 为 "procedure" 时使用
+     * 例如: sp_update_user_status, sp_check_user_exists
+     */
+    private String procedureName;
+
+    /**
+     * 存储过程参数配置（JSON格式）
+     * 当 buttonConfigType 为 "procedure" 时使用
+     * 示例：[{"name":"p_id","type":"IN","dataType":"BIGINT","value":"#{id}"},{"name":"p_result","type":"OUT","dataType":"INT"}]
+     */
+    private String procedureParams;
+
+    /**
+     * 存储过程返回结果配置
+     * 当 buttonConfigType 为 "procedure" 时使用
+     * resultSet: 返回结果集（SELECT查询结果）
+     * outParams: 返回OUT/INOUT参数的值
+     * both: 同时返回结果集和OUT参数
+     */
+    private String procedureReturnType;
 }

@@ -1376,6 +1376,7 @@
           <el-radio-group v-model="buttonConfigType">
             <el-radio value="sql">SQL语句</el-radio>
             <el-radio value="api">API接口</el-radio>
+            <el-radio value="procedure">存储过程</el-radio>
           </el-radio-group>
         </el-form-item>
 
@@ -1419,6 +1420,79 @@
               type="textarea"
               :rows="4"
               placeholder="可选的JSON格式请求参数，例如: {&quot;param1&quot;: &quot;value1&quot;}"
+              style="font-family: 'Courier New', monospace;"
+            />
+          </el-form-item>
+        </template>
+
+        <!-- 存储过程配置 -->
+        <template v-else-if="buttonConfigType === 'procedure'">
+          <el-form-item label="存储过程名称" required>
+            <el-input
+              v-model="currentButtonConfig.procedureName"
+              placeholder="例如: sp_update_user_status"
+              clearable
+            >
+              <template #prepend>
+                <el-icon><DataLine /></el-icon>
+              </template>
+            </el-input>
+            <div class="form-tip">支持MySQL存储过程，使用CALL语法调用</div>
+          </el-form-item>
+
+          <el-form-item label="配置模式">
+            <el-radio-group v-model="procedureConfigMode">
+              <el-radio value="simple">简单模式</el-radio>
+              <el-radio value="advanced">高级模式</el-radio>
+            </el-radio-group>
+          </el-form-item>
+
+          <!-- 简单模式：只需填写参数占位符 -->
+          <template v-if="procedureConfigMode === 'simple'">
+            <el-form-item label="参数占位符">
+              <el-input
+                v-model="simpleProcedureParams"
+                type="textarea"
+                :rows="2"
+                placeholder="例如: #{id}, #{name}, #{status}"
+                style="font-family: 'Courier New', monospace;"
+              />
+              <div class="form-tip">使用 #{字段名} 格式，系统自动处理为IN参数</div>
+            </el-form-item>
+          </template>
+
+          <!-- 高级模式：完整参数配置 -->
+          <template v-else>
+            <el-form-item label="参数配置">
+              <ProcedureParamEditor v-model="currentButtonConfig.procedureParams" />
+            </el-form-item>
+          </template>
+
+          <el-form-item label="返回类型">
+            <el-select
+              v-model="currentButtonConfig.procedureReturnType"
+              placeholder="请选择返回类型"
+              style="width: 100%;"
+            >
+              <el-option label="结果集（ResultSet）" value="resultSet">
+                <div>返回SELECT查询结果集</div>
+              </el-option>
+              <el-option label="OUT参数" value="outParams">
+                <div>返回OUT/INOUT参数的值</div>
+              </el-option>
+              <el-option label="两者都返回" value="both">
+                <div>同时返回结果集和OUT参数</div>
+              </el-option>
+            </el-select>
+          </el-form-item>
+
+          <!-- 存储过程调用预览 -->
+          <el-form-item label="调用预览">
+            <el-input
+              :model-value="generateProcedureCallPreview()"
+              type="textarea"
+              :rows="3"
+              readonly
               style="font-family: 'Courier New', monospace;"
             />
           </el-form-item>
@@ -3377,7 +3451,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox, ElLoading, type FormInstance, type FormRules } from 'element-plus'
-import { Check, Switch, DocumentCopy, Setting, Clock, View, RefreshLeft, MoreFilled, Upload, Download, MagicStick, InfoFilled, Plus, Delete, Crop, FullScreen, Top, Bottom, Operation, Files, Grid, Link } from '@element-plus/icons-vue'
+import { Check, Switch, DocumentCopy, Setting, Clock, View, RefreshLeft, MoreFilled, Upload, Download, MagicStick, InfoFilled, Plus, Delete, Crop, FullScreen, Top, Bottom, Operation, Files, Grid, Link, DataLine } from '@element-plus/icons-vue'
 import {
   menuApi,
   type Menu,
@@ -3387,6 +3461,7 @@ import {
 } from '@/modules/system/api/menu'
 import I18nConfigDialog from '@/components/I18nConfigDialog.vue'
 import TableSettingsDialog from '@/components/TableSettingsDialog.vue'
+import ProcedureParamEditor from '@/components/ProcedureParamEditor.vue'
 
 defineOptions({
   name: 'MenuManagement'
@@ -3496,9 +3571,13 @@ const buttonList = ref<any[]>([])
 // 按钮配置对话框（主对话框）
 const buttonConfigDialogVisible = ref(false)
 const buttonConfigFullscreen = ref(true) // 默认全屏
-const buttonConfigType = ref<'sql' | 'api' | 'page'>('sql')
+const buttonConfigType = ref<'sql' | 'api' | 'page' | 'procedure'>('sql')
 const currentButtonConfig = ref<any>(null)
 const currentDetailTableIndex = ref<number>(-1) // 当前操作的从表索引，-1表示主表
+
+// 存储过程配置相关
+const procedureConfigMode = ref<'simple' | 'advanced'>('simple')
+const simpleProcedureParams = ref('')
 
 // 弹窗页面的按钮配置对话框（嵌套对话框，独立状态）
 const nestedButtonConfigDialogVisible = ref(false)
@@ -6708,6 +6787,49 @@ const saveButtonConfig = async () => {
         updateOriginalButtonFromConfig(button)
       }
       ElMessage.success('API配置已保存')
+    } else if (buttonConfigType.value === 'procedure') {
+      // 保存存储过程配置
+      if (!button.procedureName || !button.procedureName.trim()) {
+        ElMessage.error('请输入存储过程名称')
+        return
+      }
+      button.procedureName = button.procedureName.trim()
+      button.procedureReturnType = button.procedureReturnType || 'resultSet'
+
+      // 根据配置模式保存参数
+      if (procedureConfigMode.value === 'simple') {
+        // 简单模式：将参数占位符保存到 procedureParams（格式化为JSON）
+        const params = simpleProcedureParams.value.split(',')
+          .map(p => p.trim())
+          .filter(p => p)
+          .map(p => ({
+            name: p.replace(/^[#{]+|[}]+$/g, ''),
+            type: 'IN',
+            dataType: 'VARCHAR',
+            value: p
+          }))
+        button.procedureParams = JSON.stringify(params)
+      } else {
+        // 高级模式：直接使用 procedureParams
+        if (!button.procedureParams) {
+          button.procedureParams = '[]'
+        }
+      }
+
+      // 存储过程配置时，清空页面和SQL、API相关参数
+      button.pageType = ''
+      button.pageValue = ''
+      button.pageConfig = undefined
+      button.sqlText = ''
+      button.apiUrl = ''
+      button.apiMethod = ''
+      button.apiParams = ''
+
+      // 如果是弹窗页面的按钮，更新原按钮
+      if (currentDetailTableIndex.value === -2) {
+        updateOriginalButtonFromConfig(button)
+      }
+      ElMessage.success('存储过程配置已保存')
     } else {
       // 页面配置
       console.log('[MenuManagement] 保存页面配置前，button.pageConfig:', JSON.stringify(button.pageConfig, null, 2))
@@ -8472,6 +8594,44 @@ const performImport = async (config: MenuExportData, mode: 'create' | 'overwrite
   } catch (error: any) {
     ElMessage.error('导入失败: ' + (error.message || error))
   }
+}
+
+// ==================== 存储过程相关方法 ====================
+
+/**
+ * 生成存储过程调用预览
+ */
+const generateProcedureCallPreview = () => {
+  if (!currentButtonConfig.value?.procedureName) {
+    return '请先输入存储过程名称'
+  }
+
+  let preview = `CALL ${currentButtonConfig.value.procedureName}(`
+
+  if (procedureConfigMode.value === 'simple') {
+    // 简单模式：显示参数占位符
+    if (simpleProcedureParams.value) {
+      const params = simpleProcedureParams.value.split(',').map(p => p.trim()).filter(p => p)
+      preview += params.join(', ')
+    }
+  } else {
+    // 高级模式：解析参数配置
+    try {
+      if (currentButtonConfig.value?.procedureParams) {
+        const paramConfigs = JSON.parse(currentButtonConfig.value.procedureParams)
+        const paramStr = paramConfigs.map((p: any) => {
+          const direction = p.type === 'OUT' ? 'OUT' : p.type === 'INOUT' ? 'INOUT' : 'IN'
+          return `${direction} ${p.name} ${p.dataType || 'VARCHAR'}`
+        }).join(', ')
+        preview += paramStr
+      }
+    } catch {
+      preview += '?'
+    }
+  }
+
+  preview += ');'
+  return preview
 }
 
 onMounted(() => {
