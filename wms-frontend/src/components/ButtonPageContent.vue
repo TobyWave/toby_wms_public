@@ -910,6 +910,25 @@ const getDictionaryData = (field: string) => {
   return []
 }
 
+// 获取字典标签
+const getDictionaryLabel = (field: string, value: any) => {
+  const items = getDictionaryData(field)
+
+  // 如果值为 null、undefined 或空字符串,显示为空
+  if (value === null || value === undefined || value === '') {
+    return ''
+  }
+
+  // 如果字典数据未加载,返回原始值
+  if (!items || items.length === 0) {
+    return value
+  }
+
+  // 查找匹配的项
+  const item = items.find((item: any) => String(item.value) === String(value))
+  return item ? (item.text || item.label) : value
+}
+
 // 获取从表字典数据
 const getDetailTableDictionaryData = (field: string, dtIndex: number) => {
   const detailTable = detailTablesConfig.value[dtIndex]

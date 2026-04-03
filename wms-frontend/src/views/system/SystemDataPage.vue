@@ -254,6 +254,7 @@
         stripe
         highlight-current-row
         @row-click="handleRowClick"
+        @row-dblclick="handleRowDblClick"
         @selection-change="handleSelectionChange"
         @row-contextmenu="handleTableContextMenu"
       >
@@ -392,6 +393,7 @@
           class="detail-table"
           @selection-change="(rows: any[]) => handleDetailTableSelectionChange(Number(dtIndex), rows)"
           @row-contextmenu="(row: any, column: any, event: MouseEvent) => handleDetailTableContextMenu(detailTable, Number(dtIndex), row, column, event)"
+          @row-dblclick="(row: any) => handleDetailTableRowDblClick(detailTable, row, Number(dtIndex))"
         >
           <el-table-column type="selection" width="55" v-if="detailTable.enableCheckbox === 1" />
           <el-table-column
@@ -594,6 +596,7 @@
             stripe
             highlight-current-row
             @row-click="handleRightRowClick"
+            @row-dblclick="handleRightTableRowDblClick"
             @selection-change="handleRightSelectionChange"
           >
             <el-table-column type="selection" width="55" v-if="hasRightBatchOperation" />
@@ -827,6 +830,115 @@
         >
           {{ t('common.confirm') }}
         </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 详情查看对话框 -->
+    <el-dialog
+      v-model="showViewDialog"
+      :title="viewDialogTitle"
+      width="800px"
+      :close-on-click-modal="false"
+      class="view-dialog"
+    >
+      <el-descriptions :column="1" border>
+        <el-descriptions-item
+          v-for="col in viewColumns"
+          :key="col.field"
+          :label="col.hiddenInForm === true ? '' : getColumnLabelForForm(col)"
+          :label-align="'right'"
+          :label-style="{ width: '150px' }"
+        >
+          <!-- 布尔值显示 -->
+          <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
+            <el-tag :type="viewFormData[col.field] === 1 || viewFormData[col.field] === '1' || viewFormData[col.field] === true ? 'success' : 'info'">
+              {{ viewFormData[col.field] === 1 || viewFormData[col.field] === '1' || viewFormData[col.field] === true ? t('common.yes') : t('common.no') }}
+            </el-tag>
+          </span>
+          <!-- 下拉框类型且配置了数据源，使用字典映射显示 -->
+          <span v-else-if="(col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource">
+            <el-tag :type="getDictionaryTagType(col.field, viewFormData[col.field])">
+              {{ getDictionaryLabel(col.field, viewFormData[col.field]) }}
+            </el-tag>
+          </span>
+          <!-- 多选下拉框类型，显示为逗号分隔的标签列表 -->
+          <span v-else-if="col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource">
+            <el-tag
+              v-for="(val, idx) in (viewFormData[col.field] ? String(viewFormData[col.field]).split(',') : [])"
+              :key="idx"
+              :type="getDictionaryTagType(col.field, val.trim())"
+              style="margin-right: 4px; margin-bottom: 4px;"
+            >
+              {{ getDictionaryLabel(col.field, val.trim()) }}
+            </el-tag>
+            <span v-if="!viewFormData[col.field]">{{ viewFormData[col.field] }}</span>
+          </span>
+          <!-- 文件上传类型，显示下载链接 -->
+          <div v-else-if="col.controlTypeCode === 'ControlType_FileUpload' && viewFormData[col.field]">
+            <el-button type="primary" link size="small" @click="downloadFile(viewFormData[col.field])">
+              <el-icon><Download /></el-icon>
+              {{ getFileNameFromUrl(viewFormData[col.field]) }}
+            </el-button>
+          </div>
+          <!-- 图片上传类型，显示预览 -->
+          <div v-else-if="col.controlTypeCode === 'ControlType_ImageUpload' && viewFormData[col.field]">
+            <el-image
+              :src="viewFormData[col.field]"
+              :preview-src-list="[viewFormData[col.field]]"
+              fit="cover"
+              style="width: 100px; height: 100px; border-radius: 4px;"
+              preview-teleported
+            >
+              <template #error>
+                <div class="image-slot">
+                  <el-icon><Picture /></el-icon>
+                </div>
+              </template>
+            </el-image>
+          </div>
+          <!-- 默认文本显示 -->
+          <span v-else>{{ viewFormData[col.field] !== null && viewFormData[col.field] !== undefined ? viewFormData[col.field] : '-' }}</span>
+        </el-descriptions-item>
+      </el-descriptions>
+      <template #footer>
+        <el-button type="primary" @click="showViewDialog = false">{{ t('common.confirm') || '确认' }}</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 从表详情查看对话框 -->
+    <el-dialog
+      v-model="showDetailViewDialog"
+      :title="detailViewDialogTitle"
+      width="800px"
+      :close-on-click-modal="false"
+      class="view-dialog"
+    >
+      <el-descriptions :column="1" border>
+        <el-descriptions-item
+          v-for="col in detailViewColumns"
+          :key="col.field"
+          :label="col.hiddenInForm === true ? '' : getDetailTableColumnLabel(col, detailViewTableIndex)"
+          :label-align="'right'"
+          :label-style="{ width: '150px' }"
+        >
+          <!-- 布尔值显示 -->
+          <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
+            <el-tag :type="detailViewFormData[col.field] === 1 || detailViewFormData[col.field] === '1' || detailViewFormData[col.field] === true ? 'success' : 'info'">
+              {{ detailViewFormData[col.field] === 1 || detailViewFormData[col.field] === '1' || detailViewFormData[col.field] === true ? t('common.yes') : t('common.no') }}
+            </el-tag>
+          </span>
+          <!-- 下拉框类型且配置了数据源，使用字典映射显示 -->
+          <span v-else-if="(col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource">
+            <el-tag :type="getDictionaryTagType(col.field, detailViewFormData[col.field])">
+              {{ getDictionaryLabel(col.field, detailViewFormData[col.field]) }}
+            </el-tag>
+          </span>
+          <!-- 默认文本显示 -->
+          <span v-else>{{ detailViewFormData[col.field] !== null && detailViewFormData[col.field] !== undefined ? detailViewFormData[col.field] : '-' }}</span>
+        </el-descriptions-item>
+      </el-descriptions>
+      <template #footer>
+        <el-button type="primary" @click="showDetailViewDialog = false">{{ t('common.confirm') || '确认' }}</el-button>
       </template>
     </el-dialog>
 
@@ -1301,6 +1413,17 @@ const editFormRules: FormRules = {}
 // 标记当前编辑的是右侧从表（用于树表关联页面）
 const isEditingRightTable = ref(false)
 
+// 详情查看对话框
+const showViewDialog = ref(false)
+const viewDialogTitle = ref('')
+const viewFormData = reactive<Record<string, any>>({})
+
+// 从表详情查看对话框
+const showDetailViewDialog = ref(false)
+const detailViewDialogTitle = ref('')
+const detailViewFormData = reactive<Record<string, any>>({})
+const detailViewTableIndex = ref<number>(0)
+
 // 从表编辑对话框状态
 const detailEditDialogVisible = ref(false)
 const detailDialogMode = ref<'add' | 'edit' | 'view'>('add')
@@ -1481,6 +1604,24 @@ const editColumns = computed(() => {
     }
 
     return false
+  })
+})
+
+// 详情对话框显示的列
+const viewColumns = computed(() => {
+  if (!menuConfig.value?.columnList) return []
+  return menuConfig.value.columnList.filter((col: any) => {
+    // 过滤隐藏字段和表单隐藏字段
+    return col.isHidden !== true && col.hiddenInForm !== true
+  })
+})
+
+// 从表详情对话框显示的列
+const detailViewColumns = computed(() => {
+  const dtIndex = detailViewTableIndex.value
+  if (!detailTablesConfig.value[dtIndex]?.columnList) return []
+  return detailTablesConfig.value[dtIndex].columnList.filter((col: any) => {
+    return col.isHidden !== true && col.hiddenInForm !== true
   })
 })
 
@@ -2180,6 +2321,38 @@ const handleRowClick = (row: any) => {
   if (detailTablesConfig.value.length > 0) {
     loadDetailTableData(row.id)
   }
+}
+
+// 双击行 - 打开查看详情对话框
+const handleRowDblClick = (row: any) => {
+  viewDialogTitle.value = `查看详情 - ${menuConfig.value.pageName || ''}`
+  // 清空并填充数据
+  Object.keys(viewFormData).forEach(key => delete viewFormData[key])
+  Object.assign(viewFormData, convertRowDataForEdit(row))
+  showViewDialog.value = true
+}
+
+// 双击树表右侧从表行 - 打开查看详情对话框
+const handleRightTableRowDblClick = (row: any) => {
+  // 树表关联页面的右侧表格是 detailTables[0]
+  const dtIndex = 0
+  detailViewTableIndex.value = dtIndex
+  const detailTable = detailTablesConfig.value[dtIndex]
+  detailViewDialogTitle.value = `查看详情 - ${getDetailTableLabel(detailTable, dtIndex)}`
+  // 清空并填充数据
+  Object.keys(detailViewFormData).forEach(key => delete detailViewFormData[key])
+  Object.assign(detailViewFormData, convertRowDataForEdit(row))
+  showDetailViewDialog.value = true
+}
+
+// 双击从表行 - 打开查看详情对话框
+const handleDetailTableRowDblClick = (detailTable: any, row: any, dtIndex: number) => {
+  detailViewTableIndex.value = dtIndex
+  detailViewDialogTitle.value = `查看详情 - ${getDetailTableLabel(detailTable, dtIndex)}`
+  // 清空并填充数据
+  Object.keys(detailViewFormData).forEach(key => delete detailViewFormData[key])
+  Object.assign(detailViewFormData, convertRowDataForEdit(row))
+  showDetailViewDialog.value = true
 }
 
 // 选择行 (复选框)
@@ -5445,6 +5618,22 @@ onUnmounted(() => {
         width: 200px;
       }
     }
+  }
+}
+
+/* 详情对话框样式 */
+.view-dialog {
+  :deep(.el-descriptions__label) {
+    font-weight: 500;
+    color: #606266;
+  }
+
+  :deep(.el-descriptions__content) {
+    color: #303133;
+  }
+
+  :deep(.el-descriptions__body) {
+    background-color: #fafafa;
   }
 }
 
