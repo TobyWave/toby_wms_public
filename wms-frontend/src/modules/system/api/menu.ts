@@ -61,6 +61,27 @@ export interface ColumnRule {
 }
 
 /**
+ * 按钮表单字段配置接口
+ * 用于按钮级别的表单字段配置，支持每个按钮独立配置表单字段
+ */
+export interface ButtonFormFieldConfig {
+  /** 字段名（对应实体属性名） */
+  field: string
+  /** 数据库列名 */
+  columnName?: string
+  /** 控件类型编码 */
+  controlTypeCode?: string
+  /** 数据源（SQL或JSON） */
+  dataSource?: string
+  /** 验证规则列表 */
+  validationRules?: ColumnRule[]
+  /** 是否在表单中隐藏 */
+  isHidden?: boolean
+  /** 是否只读 */
+  isReadonly?: boolean
+}
+
+/**
  * 按钮配置接口
  */
 export interface ButtonConfig {
@@ -87,6 +108,8 @@ export interface ButtonConfig {
   procedureParams?: string
   /** 存储过程返回类型：resultSet | outParams | both */
   procedureReturnType?: string
+  /** 按钮表单字段配置（JSON格式） */
+  formFields?: string
 }
 
 /**

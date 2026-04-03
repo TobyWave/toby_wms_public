@@ -114,4 +114,20 @@ public class ButtonConfigDO {
      * both: 同时返回结果集和OUT参数
      */
     private String procedureReturnType;
+
+    // ==================== 表单字段配置字段 ====================
+
+    /**
+     * 按钮表单字段配置（JSON格式）
+     * 当按钮需要独立的表单字段配置时使用
+     * 如果为空，则使用全局的列配置（columnList）
+     *
+     * 使用场景：
+     * 1. 同一表格有多个编辑按钮，每个按钮显示不同的字段
+     * 2. 按钮需要特定的字段验证规则
+     * 3. 按钮需要自定义控件类型或数据源
+     *
+     * 示例：[{"field":"name","columnName":"NAME","controlTypeCode":"TextBox","isHidden":false,"isReadonly":false}]
+     */
+    private String formFields;
 }

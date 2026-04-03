@@ -532,11 +532,9 @@
                       <el-select v-model="row.typeCode" placeholder="选择类型" size="small">
                         <el-option label="新增按钮" value="ButtonType_AddButton" />
                         <el-option label="编辑按钮" value="ButtonType_EditButton" />
-                        <el-option label="查看按钮" value="ButtonType_ViewButton" />
                         <el-option label="删除按钮" value="ButtonType_DeleteButton" />
                         <el-option label="软删除按钮" value="ButtonType_SoftDeleteButton" />
                         <el-option label="导出按钮" value="ButtonType_ExportButton" />
-                        <el-option label="批量操作按钮" value="ButtonType_BatchEditButton" />
                         <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
                         <el-option label="自定义弹窗按钮" value="ButtonType_CustomDialog" />
                       </el-select>
@@ -967,11 +965,9 @@
                             <el-select v-model="row.typeCode" placeholder="选择类型" size="small">
                               <el-option label="新增按钮" value="ButtonType_AddButton" />
                               <el-option label="编辑按钮" value="ButtonType_EditButton" />
-                              <el-option label="查看按钮" value="ButtonType_ViewButton" />
                               <el-option label="删除按钮" value="ButtonType_DeleteButton" />
                               <el-option label="软删除按钮" value="ButtonType_SoftDeleteButton" />
                               <el-option label="导出按钮" value="ButtonType_ExportButton" />
-                              <el-option label="批量操作按钮" value="ButtonType_BatchEditButton" />
                               <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
                               <el-option label="自定义弹窗按钮" value="ButtonType_CustomDialog" />
                             </el-select>
@@ -1391,6 +1387,18 @@
               style="font-family: 'Courier New', monospace;"
             />
           </el-form-item>
+
+          <!-- 表单字段配置：只在需要表单输入的按钮类型中显示 -->
+          <el-form-item
+            v-if="shouldShowFormFieldConfig()"
+            label="表单字段"
+          >
+            <ButtonFormFieldEditor
+              v-model="currentButtonConfig.formFields"
+              :column-list="columnList"
+              :button-type-code="currentButtonConfig?.typeCode"
+            />
+          </el-form-item>
         </template>
 
         <!-- API配置 -->
@@ -1421,6 +1429,28 @@
               :rows="4"
               placeholder="可选的JSON格式请求参数，例如: {&quot;param1&quot;: &quot;value1&quot;}"
               style="font-family: 'Courier New', monospace;"
+            />
+          </el-form-item>
+          <el-form-item label="生成参数">
+            <el-button
+              type="primary"
+              size="small"
+              @click="generateAndSetApiParams"
+            >
+              <el-icon><MagicStick /></el-icon>
+              根据字段配置生成参数
+            </el-button>
+          </el-form-item>
+
+          <!-- 表单字段配置：只在需要表单输入的按钮类型中显示 -->
+          <el-form-item
+            v-if="shouldShowFormFieldConfig()"
+            label="表单字段"
+          >
+            <ButtonFormFieldEditor
+              v-model="currentButtonConfig.formFields"
+              :column-list="columnList"
+              :button-type-code="currentButtonConfig?.typeCode"
             />
           </el-form-item>
         </template>
@@ -1494,6 +1524,18 @@
               :rows="3"
               readonly
               style="font-family: 'Courier New', monospace;"
+            />
+          </el-form-item>
+
+          <!-- 表单字段配置：只在需要表单输入的按钮类型中显示 -->
+          <el-form-item
+            v-if="shouldShowFormFieldConfig()"
+            label="表单字段"
+          >
+            <ButtonFormFieldEditor
+              v-model="currentButtonConfig.formFields"
+              :column-list="columnList"
+              :button-type-code="currentButtonConfig?.typeCode"
             />
           </el-form-item>
         </template>
@@ -1939,11 +1981,9 @@
                       <el-select v-model="row.typeCode" placeholder="选择类型" size="small">
                         <el-option label="新增按钮" value="ButtonType_AddButton" />
                         <el-option label="编辑按钮" value="ButtonType_EditButton" />
-                        <el-option label="查看按钮" value="ButtonType_ViewButton" />
                         <el-option label="删除按钮" value="ButtonType_DeleteButton" />
                         <el-option label="软删除按钮" value="ButtonType_SoftDeleteButton" />
                         <el-option label="导出按钮" value="ButtonType_ExportButton" />
-                        <el-option label="批量操作按钮" value="ButtonType_BatchEditButton" />
                         <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
                         <!-- 弹窗页面配置中不允许再配置自定义弹窗按钮，防止无限嵌套 -->
                       </el-select>
@@ -2518,11 +2558,9 @@
                             <el-select v-model="row.typeCode" placeholder="选择类型" size="small">
                               <el-option label="新增按钮" value="ButtonType_AddButton" />
                               <el-option label="编辑按钮" value="ButtonType_EditButton" />
-                              <el-option label="查看按钮" value="ButtonType_ViewButton" />
                               <el-option label="删除按钮" value="ButtonType_DeleteButton" />
                               <el-option label="软删除按钮" value="ButtonType_SoftDeleteButton" />
                               <el-option label="导出按钮" value="ButtonType_ExportButton" />
-                              <el-option label="批量操作按钮" value="ButtonType_BatchEditButton" />
                               <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
                               <!-- 弹窗页面配置中不允许再配置自定义弹窗按钮，防止无限嵌套 -->
                             </el-select>
@@ -3053,11 +3091,9 @@
                             <el-select v-model="row.typeCode" placeholder="选择类型" size="small">
                               <el-option label="新增按钮" value="ButtonType_AddButton" />
                               <el-option label="编辑按钮" value="ButtonType_EditButton" />
-                              <el-option label="查看按钮" value="ButtonType_ViewButton" />
                               <el-option label="删除按钮" value="ButtonType_DeleteButton" />
                               <el-option label="软删除按钮" value="ButtonType_SoftDeleteButton" />
                               <el-option label="导出按钮" value="ButtonType_ExportButton" />
-                              <el-option label="批量操作按钮" value="ButtonType_BatchEditButton" />
                               <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
                               <!-- 弹窗页面配置中不允许再配置自定义弹窗按钮，防止无限嵌套 -->
                             </el-select>
@@ -3462,6 +3498,7 @@ import {
 import I18nConfigDialog from '@/components/I18nConfigDialog.vue'
 import TableSettingsDialog from '@/components/TableSettingsDialog.vue'
 import ProcedureParamEditor from '@/components/ProcedureParamEditor.vue'
+import ButtonFormFieldEditor from '@/components/ButtonFormFieldEditor.vue'
 
 defineOptions({
   name: 'MenuManagement'
@@ -5220,7 +5257,7 @@ const addDetailButton = (tableIndex: number) => {
       typeCode: 'ButtonType_OperationButton',
       icon: '',
       sortNumber: maxSortNumber + 1,
-      menuPositionCode: 'MenuPosition_Row',
+      menuPositionCode: 'MenuPosition_ButtonBar',
       pageType: '',
       pageValue: '',
       sqlText: '',
@@ -5325,45 +5362,15 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
     },
     {
       id: undefined,
-      buttonCode: `btn_detail_${tableIndex}_view`,
-      buttonName: '查看',
-      icon: 'View',
-      typeCode: 'ButtonType_ViewButton',
-      menuPositionCode: 'MenuPosition_Row',
-      sortNumber: 3,
-      pageType: '',
-      pageValue: '',
-      sqlText: `SELECT * FROM ${tableName}\nWHERE id = #{id};`,
-      apiUrl: '',
-      apiMethod: '',
-      apiParams: ''
-    },
-    {
-      id: undefined,
       buttonCode: `btn_detail_${tableIndex}_delete`,
       buttonName: '删除',
       icon: 'Delete',
       typeCode: 'ButtonType_DeleteButton',
       menuPositionCode: 'MenuPosition_Row',
-      sortNumber: 4,
+      sortNumber: 3,
       pageType: '',
       pageValue: '',
       sqlText: `DELETE FROM ${tableName}\nWHERE id = #{id};`,
-      apiUrl: '',
-      apiMethod: '',
-      apiParams: ''
-    },
-    {
-      id: undefined,
-      buttonCode: `btn_detail_${tableIndex}_soft_delete`,
-      buttonName: '软删除',
-      icon: 'RemoveFilled',
-      typeCode: 'ButtonType_SoftDeleteButton',
-      menuPositionCode: 'MenuPosition_Row',
-      sortNumber: 5,
-      pageType: '',
-      pageValue: '',
-      sqlText: `UPDATE ${tableName}\nSET deleted = 1\nWHERE id = #{id};`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -5375,25 +5382,10 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       icon: 'Download',
       typeCode: 'ButtonType_ExportButton',
       menuPositionCode: 'MenuPosition_ButtonBar',
-      sortNumber: 6,
+      sortNumber: 4,
       pageType: '',
       pageValue: '',
       sqlText: `SELECT * FROM ${tableName};`,
-      apiUrl: '',
-      apiMethod: '',
-      apiParams: ''
-    },
-    {
-      id: undefined,
-      buttonCode: `btn_detail_${tableIndex}_batch_edit`,
-      buttonName: '批量操作',
-      icon: 'Operation',
-      typeCode: 'ButtonType_BatchEditButton',
-      menuPositionCode: 'MenuPosition_ButtonBar',
-      sortNumber: 7,
-      pageType: '',
-      pageValue: '',
-      sqlText: '',
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -5404,8 +5396,8 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       buttonName: '自定义操作',
       icon: 'Operation',
       typeCode: 'ButtonType_OperationButton',
-      menuPositionCode: 'MenuPosition_Row',
-      sortNumber: 8,
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: 5,
       pageType: '',
       pageValue: '',
       sqlText: '',
@@ -5420,7 +5412,7 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       icon: 'Setting',
       typeCode: 'ButtonType_CustomDialog',
       menuPositionCode: 'MenuPosition_ButtonBar',
-      sortNumber: 9,
+      sortNumber: 6,
       pageType: 'component',
       pageValue: '',
       sqlText: '',
@@ -5644,16 +5636,6 @@ WHERE ${primaryKeyField} = #{${primaryKeyField}};`
 -- ⚠️ 错误：未在从表列配置中勾选主键字段！`
       }
       return `DELETE FROM ${tableName}
-WHERE ${primaryKeyField} = #{${primaryKeyField}};`
-
-    case 'ButtonType_ViewButton':
-      // 查看详情SQL
-      if (!primaryKeyColumn) {
-        return `-- ❌ 查看${table.tableLabel}详情
--- ⚠️ 错误：未在从表列配置中勾选主键字段！`
-      }
-      return `SELECT *
-FROM ${tableName}
 WHERE ${primaryKeyField} = #{${primaryKeyField}};`
 
     default:
@@ -6256,45 +6238,15 @@ const generateDefaultButtons = () => {
     },
     {
       id: undefined,
-      buttonCode: 'btn_view',
-      buttonName: '查看',
-      icon: 'View',
-      typeCode: 'ButtonType_ViewButton',
-      menuPositionCode: 'MenuPosition_Row',
-      sortNumber: 3,
-      pageType: '',
-      pageValue: '',
-      sqlText: `SELECT * FROM ${tableName}\n${whereStr}`,
-      apiUrl: '',
-      apiMethod: '',
-      apiParams: ''
-    },
-    {
-      id: undefined,
       buttonCode: 'btn_delete',
       buttonName: '删除',
       icon: 'Delete',
       typeCode: 'ButtonType_DeleteButton',
       menuPositionCode: 'MenuPosition_Row',
-      sortNumber: 4,
+      sortNumber: 3,
       pageType: '',
       pageValue: '',
       sqlText: `DELETE FROM ${tableName}\n${whereStr}`,
-      apiUrl: '',
-      apiMethod: '',
-      apiParams: ''
-    },
-    {
-      id: undefined,
-      buttonCode: 'btn_soft_delete',
-      buttonName: '软删除',
-      icon: 'RemoveFilled',
-      typeCode: 'ButtonType_SoftDeleteButton',
-      menuPositionCode: 'MenuPosition_Row',
-      sortNumber: 5,
-      pageType: '',
-      pageValue: '',
-      sqlText: `UPDATE ${tableName}\nSET deleted = 1\n${whereStr}`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -6306,25 +6258,10 @@ const generateDefaultButtons = () => {
       icon: 'Download',
       typeCode: 'ButtonType_ExportButton',
       menuPositionCode: 'MenuPosition_ButtonBar',
-      sortNumber: 6,
+      sortNumber: 4,
       pageType: '',
       pageValue: '',
       sqlText: `SELECT * FROM ${tableName};`,
-      apiUrl: '',
-      apiMethod: '',
-      apiParams: ''
-    },
-    {
-      id: undefined,
-      buttonCode: 'btn_batch_edit',
-      buttonName: '批量操作',
-      icon: 'Operation',
-      typeCode: 'ButtonType_BatchEditButton',
-      menuPositionCode: 'MenuPosition_ButtonBar',
-      sortNumber: 7,
-      pageType: '',
-      pageValue: '',
-      sqlText: '',
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -6335,8 +6272,8 @@ const generateDefaultButtons = () => {
       buttonName: '自定义操作',
       icon: 'Operation',
       typeCode: 'ButtonType_OperationButton',
-      menuPositionCode: 'MenuPosition_Row',
-      sortNumber: 8,
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: 5,
       pageType: '',
       pageValue: '',
       sqlText: '',
@@ -6351,7 +6288,7 @@ const generateDefaultButtons = () => {
       icon: 'Setting',
       typeCode: 'ButtonType_CustomDialog',
       menuPositionCode: 'MenuPosition_ButtonBar',
-      sortNumber: 9,
+      sortNumber: 6,
       pageType: 'component',
       pageValue: '',
       sqlText: '',
@@ -6380,11 +6317,9 @@ const getButtonTypeName = (typeCode: string | undefined) => {
   const typeMap: Record<string, string> = {
     'ButtonType_AddButton': '新增按钮',
     'ButtonType_EditButton': '编辑按钮',
-    'ButtonType_ViewButton': '查看按钮',
     'ButtonType_DeleteButton': '删除按钮',
     'ButtonType_SoftDeleteButton': '软删除按钮',
     'ButtonType_ExportButton': '导出按钮',
-    'ButtonType_BatchEditButton': '批量操作',
     'ButtonType_OperationButton': '自定义操作',
     'ButtonType_CustomDialog': '自定义弹窗'
   }
@@ -6396,11 +6331,9 @@ const getButtonTypeTag = (typeCode: string | undefined) => {
   const tagMap: Record<string, string> = {
     'ButtonType_AddButton': 'success',
     'ButtonType_EditButton': 'primary',
-    'ButtonType_ViewButton': 'info',
     'ButtonType_DeleteButton': 'danger',
     'ButtonType_SoftDeleteButton': 'warning',
     'ButtonType_ExportButton': 'warning',
-    'ButtonType_BatchEditButton': 'primary',
     'ButtonType_OperationButton': 'default',
     'ButtonType_CustomDialog': 'success'
   }
@@ -6435,6 +6368,100 @@ const getPageTypePlaceholder = () => {
   }
 }
 
+/**
+ * 判断是否应该显示表单字段配置
+ * 只有需要表单输入的按钮类型才显示表单字段配置
+ */
+const shouldShowFormFieldConfig = () => {
+  const buttonType = currentButtonConfig.value?.typeCode
+  // 不需要表单输入的按钮类型
+  const noFormButtonTypes = [
+    'ButtonType_DeleteButton',    // 删除按钮 - 只需ID
+    'ButtonType_SoftDeleteButton', // 软删除按钮 - 只需ID
+    'ButtonType_ExportButton'     // 导出按钮 - 不需要表单输入
+  ]
+  return !noFormButtonTypes.includes(buttonType)
+}
+
+/**
+ * 自动为按钮加载表单字段配置（从列配置复制）
+ */
+const autoLoadFormFieldsForButton = (button: any) => {
+  if (!columnList.value || columnList.value.length === 0) {
+    return
+  }
+
+  // Find primary key to exclude
+  const primaryKeyColumn = columnList.value.find(col => col.isPrimaryKey === true)
+  const primaryKeyField = primaryKeyColumn?.field || 'id'
+
+  // Filter based on button type
+  const filteredColumns = columnList.value.filter(col => {
+    const hasField = col.field && col.field.trim() !== ''
+    const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+
+    // Filter by button type
+    if (button.typeCode === 'ButtonType_AddButton') {
+      return hasField && notPrimaryKey && col.showInAdd === true
+    } else if (button.typeCode === 'ButtonType_EditButton') {
+      return hasField && notPrimaryKey && col.showInEdit === true
+    }
+
+    return hasField && notPrimaryKey
+  })
+
+  if (filteredColumns.length === 0) {
+    return
+  }
+
+  // 控件类型映射
+  const controlTypeMap: Record<string, string> = {
+    'ControlType_String': 'TextBox',
+    'ControlType_Number': 'NumberBox',
+    'ControlType_Boolean': 'CheckBox',
+    'ControlType_Date': 'DatePicker',
+    'ControlType_DateTime': 'DateTimePicker',
+    'ControlType_Select': 'DropDownList',
+    'ControlType_MultiSelect': 'DropDownList',
+    'ControlType_FileUpload': 'TextBox',
+    'ControlType_ImageUpload': 'TextBox',
+    'TextBox': 'TextBox',
+    'PasswordBox': 'PasswordBox',
+    'NumberBox': 'NumberBox',
+    'DatePicker': 'DatePicker',
+    'DateTimePicker': 'DateTimePicker',
+    'DropDownList': 'DropDownList',
+    'TextArea': 'TextArea',
+    'CheckBox': 'CheckBox',
+    'RadioButton': 'RadioButton'
+  }
+
+  // Convert to ButtonFormFieldConfig format
+  const formFields = filteredColumns.map(col => ({
+    field: col.field,
+    columnName: col.columnName || col.field?.toUpperCase(),
+    controlTypeCode: controlTypeMap[col.controlTypeCode || ''] || 'TextBox',
+    dataSource: col.dataSource,
+    validationRules: col.rules,
+    isHidden: col.hiddenInForm || false,
+    isReadonly: col.isReadonly || false
+  }))
+
+  // Save to button's formFields
+  button.formFields = JSON.stringify(formFields, null, 2)
+
+  console.log(`自动为 ${button.typeCode} 加载了 ${formFields.length} 个表单字段`)
+}
+
+// 监听按钮的 formFields 变化，自动更新 SQL
+watch(() => currentButtonConfig.value?.formFields, (newFormFields) => {
+  if (newFormFields !== undefined && buttonConfigType.value === 'sql') {
+    // 表单字段发生变化，重新生成 SQL
+    const newSql = generateButtonSql(currentButtonConfig.value)
+    editableButtonSql.value = newSql
+  }
+}, { deep: true })
+
 // 生成按钮SQL语句
 const generateButtonSql = (button: any) => {
   // 优先使用配置的表名，否则从SQL中提取
@@ -6450,33 +6477,56 @@ const generateButtonSql = (button: any) => {
   // 根据按钮类型获取需要包含的字段
   let formColumns: any[] = []
 
-  switch (button.typeCode) {
-    case 'ButtonType_AddButton':
-      // 新增: 只包含 showInAdd = true 的字段（包括只读字段）
-      formColumns = columnList.value.filter(col => {
-        const hasField = col.field && col.field.trim() !== ''
-        const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-        const showInAdd = col.showInAdd === true // 必须明确勾选
-        return hasField && notPrimaryKey && showInAdd
-      })
-      break
+  // 优先使用按钮专用的表单字段配置
+  if (button.formFields && button.formFields.trim() !== '') {
+    try {
+      const buttonFormFields = JSON.parse(button.formFields)
+      if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
+        // 使用按钮专用配置，过滤掉隐藏的字段
+        formColumns = buttonFormFields.filter((field: any) => {
+          const hasField = field.field && field.field.trim() !== ''
+          const notPrimaryKey = hasField && field.field.toLowerCase() !== primaryKeyField.toLowerCase()
+          // 排除隐藏的字段（但保留用于WHERE条件的字段）
+          const includeField = !field.isHidden
+          return hasField && notPrimaryKey && includeField
+        })
+      }
+    } catch (e) {
+      console.error('解析按钮表单字段配置失败:', e)
+      // 解析失败，回退到全局配置
+    }
+  }
 
-    case 'ButtonType_EditButton':
-      // 编辑: 只包含 showInEdit = true 的字段(包括只读)
-      formColumns = columnList.value.filter(col => {
-        const hasField = col.field && col.field.trim() !== ''
-        const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-        const showInEdit = col.showInEdit === true // 必须明确勾选
-        return hasField && notPrimaryKey && showInEdit
-      })
-      break
+  // 如果没有按钮专用配置，使用全局列配置（原有逻辑）
+  if (formColumns.length === 0) {
+    switch (button.typeCode) {
+      case 'ButtonType_AddButton':
+        // 新增: 只包含 showInAdd = true 的字段（包括只读字段）
+        formColumns = columnList.value.filter(col => {
+          const hasField = col.field && col.field.trim() !== ''
+          const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+          const showInAdd = col.showInAdd === true // 必须明确勾选
+          return hasField && notPrimaryKey && showInAdd
+        })
+        break
 
-    default:
-      // 其他操作包含所有非主键字段
-      formColumns = columnList.value.filter(col =>
-        col.field &&
-        col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-      )
+      case 'ButtonType_EditButton':
+        // 编辑: 只包含 showInEdit = true 的字段(包括只读)
+        formColumns = columnList.value.filter(col => {
+          const hasField = col.field && col.field.trim() !== ''
+          const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+          const showInEdit = col.showInEdit === true // 必须明确勾选
+          return hasField && notPrimaryKey && showInEdit
+        })
+        break
+
+      default:
+        // 其他操作包含所有非主键字段
+        formColumns = columnList.value.filter(col =>
+          col.field &&
+          col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+        )
+    }
   }
 
   const columnNames = formColumns.map(col => col.field)
@@ -6522,15 +6572,6 @@ WHERE ${primaryKeyField} = #{${primaryKeyField}};`
       return `DELETE FROM ${tableName}
 WHERE ${primaryKeyField} = #{${primaryKeyField}};`
 
-    case 'ButtonType_ViewButton':
-      // 查看详情SQL
-      if (!primaryKeyColumn) {
-        return `-- 请先配置主键`
-      }
-      return `SELECT *
-FROM ${tableName}
-WHERE ${primaryKeyField} = #{${primaryKeyField}};`
-
     case 'ButtonType_ExportButton':
       // 导出SQL
       return `-- 导出${menuForm.pageName}数据
@@ -6543,6 +6584,75 @@ ORDER BY ${primaryKeyField} DESC;`
       return `-- ${button.buttonCode || '自定义操作'}的自定义SQL语句
 -- 请根据实际需求编写`
   }
+}
+
+/**
+ * 生成API请求参数（基于按钮表单字段配置或全局列配置）
+ * @param button 按钮配置对象
+ * @returns API请求参数JSON字符串
+ */
+const generateApiParams = (button: any) => {
+  // 从列配置中查找主键字段
+  const primaryKeyColumn = columnList.value.find(col => col.isPrimaryKey === true)
+  const primaryKeyField = primaryKeyColumn?.field || 'id'
+
+  let formColumns: any[] = []
+
+  // 优先使用按钮专用的表单字段配置
+  if (button.formFields && button.formFields.trim() !== '') {
+    try {
+      const buttonFormFields = JSON.parse(button.formFields)
+      if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
+        // 使用按钮专用配置，过滤掉隐藏的字段
+        formColumns = buttonFormFields.filter((field: any) => {
+          const hasField = field.field && field.field.trim() !== ''
+          const notPrimaryKey = hasField && field.field.toLowerCase() !== primaryKeyField.toLowerCase()
+          // 排除隐藏的字段
+          return hasField && notPrimaryKey && !field.isHidden
+        })
+      }
+    } catch (e) {
+      console.error('解析按钮表单字段配置失败:', e)
+    }
+  }
+
+  // 如果没有按钮专用配置，使用全局列配置
+  if (formColumns.length === 0) {
+    formColumns = columnList.value.filter(col => {
+      const hasField = col.field && col.field.trim() !== ''
+      const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+
+      // 根据按钮类型过滤
+      if (button.typeCode === 'ButtonType_AddButton') {
+        return hasField && notPrimaryKey && col.showInAdd === true
+      } else if (button.typeCode === 'ButtonType_EditButton') {
+        return hasField && notPrimaryKey && col.showInEdit === true
+      }
+
+      return hasField && notPrimaryKey
+    })
+  }
+
+  // 生成参数对象，使用占位符格式
+  const params: Record<string, any> = {}
+  formColumns.forEach(col => {
+    const fieldName = col.field || col.columnName
+    if (fieldName) {
+      // 使用 #{fieldName} 格式作为占位符
+      params[fieldName] = `#{${fieldName}}`
+    }
+  })
+
+  return JSON.stringify(params, null, 2)
+}
+
+/**
+ * 生成并设置API请求参数
+ */
+const generateAndSetApiParams = () => {
+  const params = generateApiParams(currentButtonConfig.value)
+  editableButtonApiParams.value = params
+  ElMessage.success('已生成API请求参数')
 }
 
 // 从SQL中提取表名
@@ -6618,6 +6728,14 @@ const openButtonConfigDialog = (button: any) => {
   // 确保 pageType 有默认值，以便在切换到页面配置时能正常显示
   if (!currentButtonConfig.value.pageType) {
     currentButtonConfig.value.pageType = 'component'
+  }
+
+  // 如果是新增或编辑按钮，且没有表单字段配置，自动从列配置加载
+  if ((currentButtonConfig.value.typeCode === 'ButtonType_AddButton' ||
+       currentButtonConfig.value.typeCode === 'ButtonType_EditButton') &&
+      (!currentButtonConfig.value.formFields || currentButtonConfig.value.formFields.trim() === '')) {
+    // 自动从列配置加载表单字段
+    autoLoadFormFieldsForButton(currentButtonConfig.value)
   }
 
   buttonConfigDialogVisible.value = true
@@ -7077,7 +7195,7 @@ const addButtonPageButton = () => {
     icon: '',
     typeCode: 'ButtonType_OperationButton',
     sortNumber: maxSortNumber + 1,
-    menuPositionCode: 'MenuPosition_Row',
+    menuPositionCode: 'MenuPosition_ButtonBar',
     pageType: '',
     pageValue: '',
     sqlText: '',
@@ -7453,11 +7571,8 @@ const generateButtonPageDefaultButtons = () => {
   const buttonList = pageConfig.buttonList
   const hasAddButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_AddButton')
   const hasEditButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_EditButton')
-  const hasViewButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_ViewButton')
   const hasDeleteButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_DeleteButton')
-  const hasSoftDeleteButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_SoftDeleteButton')
   const hasExportButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_ExportButton')
-  const hasBatchEditButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_BatchEditButton')
   const hasOperationButton = buttonList.some((btn: any) => btn.typeCode === 'ButtonType_OperationButton')
 
   const maxSortNumber = buttonList.length > 0 ? Math.max(...buttonList.map((btn: any) => btn.sortNumber || 0)) : 0
@@ -7498,24 +7613,6 @@ const generateButtonPageDefaultButtons = () => {
     })
   }
 
-  if (!hasViewButton) {
-    buttonList.push({
-      id: undefined,
-      buttonCode: 'btn_page_view',
-      buttonName: '查看',
-      icon: 'View',
-      typeCode: 'ButtonType_ViewButton',
-      menuPositionCode: 'MenuPosition_Row',
-      sortNumber: maxSortNumber + 3,
-      pageType: '',
-      pageValue: '',
-      sqlText: `SELECT * FROM ${tableName}\n${whereStr}`,
-      apiUrl: '',
-      apiMethod: '',
-      apiParams: ''
-    })
-  }
-
   if (!hasDeleteButton) {
     buttonList.push({
       id: undefined,
@@ -7524,28 +7621,10 @@ const generateButtonPageDefaultButtons = () => {
       icon: 'Delete',
       typeCode: 'ButtonType_DeleteButton',
       menuPositionCode: 'MenuPosition_Row',
-      sortNumber: maxSortNumber + 4,
+      sortNumber: maxSortNumber + 3,
       pageType: '',
       pageValue: '',
       sqlText: `DELETE FROM ${tableName}\n${whereStr}`,
-      apiUrl: '',
-      apiMethod: '',
-      apiParams: ''
-    })
-  }
-
-  if (!hasSoftDeleteButton) {
-    buttonList.push({
-      id: undefined,
-      buttonCode: 'btn_page_soft_delete',
-      buttonName: '软删除',
-      icon: 'RemoveFilled',
-      typeCode: 'ButtonType_SoftDeleteButton',
-      menuPositionCode: 'MenuPosition_Row',
-      sortNumber: maxSortNumber + 5,
-      pageType: '',
-      pageValue: '',
-      sqlText: `UPDATE ${tableName}\nSET deleted = 1\n${whereStr}`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -7560,7 +7639,7 @@ const generateButtonPageDefaultButtons = () => {
       icon: 'Download',
       typeCode: 'ButtonType_ExportButton',
       menuPositionCode: 'MenuPosition_ButtonBar',
-      sortNumber: maxSortNumber + 6,
+      sortNumber: maxSortNumber + 4,
       pageType: '',
       pageValue: '',
       sqlText: `SELECT * FROM ${tableName};`,
@@ -7570,18 +7649,18 @@ const generateButtonPageDefaultButtons = () => {
     })
   }
 
-  if (!hasBatchEditButton) {
+  if (!hasExportButton) {
     buttonList.push({
       id: undefined,
-      buttonCode: 'btn_page_batch_edit',
-      buttonName: '批量操作',
-      icon: 'Operation',
-      typeCode: 'ButtonType_BatchEditButton',
+      buttonCode: 'btn_page_export',
+      buttonName: '导出',
+      icon: 'Download',
+      typeCode: 'ButtonType_ExportButton',
       menuPositionCode: 'MenuPosition_ButtonBar',
-      sortNumber: maxSortNumber + 7,
+      sortNumber: maxSortNumber + 5,
       pageType: '',
       pageValue: '',
-      sqlText: '',
+      sqlText: `SELECT * FROM ${tableName};`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -7595,8 +7674,8 @@ const generateButtonPageDefaultButtons = () => {
       buttonName: '自定义操作',
       icon: 'Operation',
       typeCode: 'ButtonType_OperationButton',
-      menuPositionCode: 'MenuPosition_Row',
-      sortNumber: maxSortNumber + 8,
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: maxSortNumber + 6,
       pageType: '',
       pageValue: '',
       sqlText: '',
@@ -7606,7 +7685,7 @@ const generateButtonPageDefaultButtons = () => {
     })
   }
 
-  ElMessage.success(`已生成默认按钮（共8个：新增、编辑、查看、删除、软删除、导出、批量操作、自定义）`)
+  ElMessage.success(`已生成默认按钮（共5个：新增、编辑、删除、导出、自定义操作）`)
 }
 
 // ==================== 弹窗页面从表管理方法 ====================
@@ -8024,31 +8103,13 @@ const generateButtonPageDetailDefaultButtons = (detailIndex: number) => {
       sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\n${whereClause}`
     },
     {
-      buttonCode: `btn_page_detail_${detailIndex}_view`,
-      buttonName: '查看',
-      icon: 'View',
-      typeCode: 'ButtonType_ViewButton',
-      menuPositionCode: 'MenuPosition_Row',
-      sortNumber: 3,
-      sqlText: `SELECT * FROM ${tableName}\n${whereClause}`
-    },
-    {
       buttonCode: `btn_page_detail_${detailIndex}_delete`,
       buttonName: '删除',
       icon: 'Delete',
       typeCode: 'ButtonType_DeleteButton',
       menuPositionCode: 'MenuPosition_Row',
-      sortNumber: 4,
+      sortNumber: 3,
       sqlText: `DELETE FROM ${tableName}\n${whereClause}`
-    },
-    {
-      buttonCode: `btn_page_detail_${detailIndex}_soft_delete`,
-      buttonName: '软删除',
-      icon: 'RemoveFilled',
-      typeCode: 'ButtonType_SoftDeleteButton',
-      menuPositionCode: 'MenuPosition_Row',
-      sortNumber: 5,
-      sqlText: `UPDATE ${tableName}\nSET deleted = 1\n${whereClause}`
     },
     {
       buttonCode: `btn_page_detail_${detailIndex}_export`,
@@ -8056,25 +8117,16 @@ const generateButtonPageDetailDefaultButtons = (detailIndex: number) => {
       icon: 'Download',
       typeCode: 'ButtonType_ExportButton',
       menuPositionCode: 'MenuPosition_ButtonBar',
-      sortNumber: 6,
+      sortNumber: 4,
       sqlText: `SELECT * FROM ${tableName};`
-    },
-    {
-      buttonCode: `btn_page_detail_${detailIndex}_batch_edit`,
-      buttonName: '批量操作',
-      icon: 'Operation',
-      typeCode: 'ButtonType_BatchEditButton',
-      menuPositionCode: 'MenuPosition_ButtonBar',
-      sortNumber: 7,
-      sqlText: ''
     },
     {
       buttonCode: `btn_page_detail_${detailIndex}_custom`,
       buttonName: '自定义操作',
       icon: 'Operation',
       typeCode: 'ButtonType_OperationButton',
-      menuPositionCode: 'MenuPosition_Row',
-      sortNumber: 8,
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      sortNumber: 5,
       sqlText: ''
     },
     {
@@ -8083,7 +8135,7 @@ const generateButtonPageDetailDefaultButtons = (detailIndex: number) => {
       icon: 'Setting',
       typeCode: 'ButtonType_CustomDialog',
       menuPositionCode: 'MenuPosition_ButtonBar',
-      sortNumber: 9,
+      sortNumber: 6,
       pageType: 'component',
       pageValue: '',
       sqlText: ''
@@ -8244,15 +8296,6 @@ WHERE ${primaryKeyField} = #{${primaryKeyField}};`
       }
       return `UPDATE ${tableName}
 SET ${columnNames.map((col: string) => `${col} = #{${col}}`).join(', ')}
-WHERE ${primaryKeyField} = #{${primaryKeyField}};`
-
-    case 'ButtonType_ViewButton':
-      // 查看SQL
-      if (!primaryKeyColumn) {
-        return `-- ❌ 查看${detailTable.tableLabel}
--- ⚠️ 错误：未在从表列配置中勾选主键字段！`
-      }
-      return `SELECT * FROM ${tableName}
 WHERE ${primaryKeyField} = #{${primaryKeyField}};`
 
     case 'ButtonType_DeleteButton':
