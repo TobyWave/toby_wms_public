@@ -115,6 +115,7 @@ public class NotificationController {
     @PostMapping("/delete")
     public Result<Void> deleteNotification(@Valid @RequestBody NotificationIdRequest request) {
         Long userId = getCurrentUserId();
+        System.out.println("========== Debug: deleteNotification notificationId = " + request.getNotificationId() + ", userId = " + userId);
         notificationService.deleteNotification(request.getNotificationId(), userId);
         return Result.success();
     }

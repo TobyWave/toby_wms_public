@@ -4793,7 +4793,27 @@ const handleSaveMenu = async () => {
         console.error('[API调用] 解析 configJson 失败:', e)
       }
 
-      await menuApi.updateMenu(menuForm as any)
+      // 构建只包含后端支持字段的请求对象
+      // 注意：treeConfig 是前端表单字段，不应该发送给后端
+      const updateData: any = {
+        id: menuForm.id,
+        parentId: menuForm.parentId,
+        pageName: menuForm.pageName,
+        icon: menuForm.icon,
+        typeCode: menuForm.typeCode,
+        menuPositionCode: menuForm.menuPositionCode,
+        sortNumber: menuForm.sortNumber,
+        linkType: menuForm.linkType,
+        url: menuForm.url,
+        sqlText: menuForm.sqlText,
+        configJson: menuForm.configJson,
+        i18nJson: menuForm.i18nJson,
+        tableName: menuForm.tableName,
+        pageType: menuForm.pageType,
+        status: menuForm.status,
+        changeDescription: menuForm.changeDescription
+      }
+      await menuApi.updateMenu(updateData)
       ElMessage.success('修改成功')
     } else {
       // 压缩 i18nJson（如果存在且不是空字符串）
@@ -4809,7 +4829,26 @@ const handleSaveMenu = async () => {
       // 调试：记录发送给API的完整数据（新增）
       console.log('[API调用-新增] 发送的 menuForm 数据:', JSON.stringify(menuForm, null, 2))
       console.log('[API调用-新增] menuForm.configJson:', menuForm.configJson)
-      await menuApi.createMenu(menuForm as any)
+
+      // 构建只包含后端支持字段的请求对象
+      // 注意：treeConfig 是前端表单字段，不应该发送给后端
+      const createData: any = {
+        parentId: menuForm.parentId,
+        pageName: menuForm.pageName,
+        icon: menuForm.icon,
+        typeCode: menuForm.typeCode,
+        menuPositionCode: menuForm.menuPositionCode,
+        sortNumber: menuForm.sortNumber,
+        linkType: menuForm.linkType,
+        url: menuForm.url,
+        sqlText: menuForm.sqlText,
+        configJson: menuForm.configJson,
+        i18nJson: menuForm.i18nJson,
+        tableName: menuForm.tableName,
+        pageType: menuForm.pageType,
+        status: menuForm.status
+      }
+      await menuApi.createMenu(createData)
       ElMessage.success('新增成功')
     }
 

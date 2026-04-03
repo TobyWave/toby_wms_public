@@ -2,6 +2,7 @@ package com.example.wms.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
@@ -118,6 +119,7 @@ public class SysNotification {
     /**
      * 删除标识: 0-正常, 1-已删除
      */
+    @TableLogic
     private Integer deleted;
 
     /**

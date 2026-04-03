@@ -12,21 +12,21 @@
           </template>
 
           <el-form :model="sendForm" :rules="rules" ref="formRef" label-width="100px">
-            <el-form-item label="目标类型" prop="targetType">
+            <el-form-item :label="t('notification.send.targetType')" prop="targetType">
               <el-radio-group v-model="sendForm.targetType">
-                <el-radio-button label="USER">单个用户</el-radio-button>
-                <el-radio-button label="ROLE">按角色群发</el-radio-button>
-                <el-radio-button label="ALL">全员广播</el-radio-button>
+                <el-radio-button label="USER">{{ t('notification.send.targetTypeUser') }}</el-radio-button>
+                <el-radio-button label="ROLE">{{ t('notification.send.targetTypeRole') }}</el-radio-button>
+                <el-radio-button label="ALL">{{ t('notification.send.targetTypeAll') }}</el-radio-button>
               </el-radio-group>
             </el-form-item>
 
-            <el-form-item v-if="sendForm.targetType === 'USER'" label="选择用户" prop="targetId">
+            <el-form-item v-if="sendForm.targetType === 'USER'" :label="t('notification.send.selectUser')" prop="targetId">
               <el-select
                 v-model="sendForm.targetId"
                 filterable
                 remote
                 reserve-keyword
-                placeholder="搜索用户名/昵称/手机号"
+                :placeholder="t('notification.send.searchUserPlaceholder')"
                 :remote-method="searchUsers"
                 :loading="userSearchLoading"
                 style="width: 100%"
@@ -41,10 +41,10 @@
               </el-select>
             </el-form-item>
 
-            <el-form-item v-if="sendForm.targetType === 'ROLE'" label="选择角色" prop="targetId">
+            <el-form-item v-if="sendForm.targetType === 'ROLE'" :label="t('notification.send.selectRole')" prop="targetId">
               <el-select
                 v-model="sendForm.targetId"
-                placeholder="选择角色"
+                :placeholder="t('notification.send.selectRolePlaceholder')"
                 style="width: 100%"
                 :loading="roleLoading"
                 clearable
@@ -61,7 +61,7 @@
 
             <el-form-item v-if="sendForm.targetType === 'ALL'">
               <el-alert type="warning" :closable="false">
-                此操作将向系统中的所有用户发送通知
+                {{ t('notification.send.broadcastWarning') }}
               </el-alert>
             </el-form-item>
 
@@ -109,8 +109,8 @@
               <el-input v-model="sendForm.link" :placeholder="t('notification.send.linkPlaceholder')">
                 <template #prepend>
                   <el-select v-model="sendForm.linkType" style="width: 120px" @change="handleLinkTypeChange">
-                    <el-option label="自定义链接" value="custom" />
-                    <el-option label="选择菜单" value="menu" />
+                    <el-option :label="t('notification.send.customLink')" value="custom" />
+                    <el-option :label="t('notification.send.selectMenu')" value="menu" />
                   </el-select>
                 </template>
               </el-input>
@@ -501,13 +501,32 @@ const searchUsers = async (query: string) => {
 
   userSearchLoading.value = true
   try {
-    // 只使用nickname搜索，避免多个AND条件导致查不到结果
-    const response = await userApi.getUserList({
-      nickname: query,
-      pageSize: 50
-    })
-    console.log('[SearchUsers] Response:', response)
-    userOptions.value = response.records || []
+    // 分别按用户名、昵称、手机号搜索，然后合并结果去重
+    const [usernameResult, nicknameResult, phoneResult] = await Promise.allSettled([
+      userApi.getUserList({ username: query, pageSize: 50 }),
+      userApi.getUserList({ nickname: query, pageSize: 50 }),
+      userApi.getUserList({ phone: query, pageSize: 50 })
+    ])
+
+    // 合并结果并按 ID 去重
+    const allUsers = [
+      ...(usernameResult.status === 'fulfilled' ? usernameResult.value.records || [] : []),
+      ...(nicknameResult.status === 'fulfilled' ? nicknameResult.value.records || [] : []),
+      ...(phoneResult.status === 'fulfilled' ? phoneResult.value.records || [] : [])
+    ]
+
+    // 按 ID 去重，保留第一次出现的（优先级：用户名 > 昵称 > 手机号）
+    const uniqueUsers = Array.from(
+      new Map(allUsers.map(user => [user.id, user])).values()
+    )
+
+    console.log('[SearchUsers] Query:', query)
+    console.log('[SearchUsers] Username result:', usernameResult.status === 'fulfilled' ? usernameResult.value.records?.length : 0)
+    console.log('[SearchUsers] Nickname result:', nicknameResult.status === 'fulfilled' ? nicknameResult.value.records?.length : 0)
+    console.log('[SearchUsers] Phone result:', phoneResult.status === 'fulfilled' ? phoneResult.value.records?.length : 0)
+    console.log('[SearchUsers] Total unique users:', uniqueUsers.length)
+
+    userOptions.value = uniqueUsers
   } catch (error) {
     console.error('Search users error:', error)
     userOptions.value = []

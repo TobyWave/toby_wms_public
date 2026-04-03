@@ -172,14 +172,14 @@ public class NotificationService {
      */
     @Transactional
     public void deleteNotification(Long id, Long userId) {
+        System.out.println("========== Debug: deleteNotification id = " + id + ", userId = " + userId);
         SysNotification notification = getNotificationById(id, userId);
 
-        // 逻辑删除
-        notification.setDeleted(1);
-        notification.setUpdatedBy(getCurrentUser());
-        notification.setUpdatedTime(LocalDateTime.now());
-
-        notificationMapper.updateById(notification);
+        // 使用 MyBatis-Plus 的逻辑删除功能
+        // 直接调用 removeById 方法，MyBatis-Plus 会自动将 deleted 设置为 1
+        System.out.println("========== Debug: before delete, notification.deleted = " + notification.getDeleted());
+        int result = notificationMapper.deleteById(notification.getId());
+        System.out.println("========== Debug: removeById result = " + result);
     }
 
     /**
@@ -275,11 +275,9 @@ public class NotificationService {
 
         List<SysNotification> readNotifications = notificationMapper.selectList(queryWrapper);
 
+        // 使用 MyBatis-Plus 的逻辑删除功能
         for (SysNotification notification : readNotifications) {
-            notification.setDeleted(1);
-            notification.setUpdatedBy(getCurrentUser());
-            notification.setUpdatedTime(LocalDateTime.now());
-            notificationMapper.updateById(notification);
+            notificationMapper.deleteById(notification.getId());
         }
     }
 

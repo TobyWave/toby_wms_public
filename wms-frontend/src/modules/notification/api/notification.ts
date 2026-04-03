@@ -92,9 +92,13 @@ export const markAllAsRead = async () => {
 
 // 删除通知
 export const deleteNotification = async (id: string | number) => {
+  console.log('[Notification API] Deleting notification:', id)
   try {
-    return await request.post('/sys/notifications/delete', { notificationId: id })
+    const result = await request.post('/sys/notifications/delete', { notificationId: id })
+    console.log('[Notification API] Delete result:', result)
+    return result
   } catch (error) {
+    console.error('[Notification API] Delete failed:', error)
     console.warn('删除通知失败，仅更新本地状态')
     return {}
   }

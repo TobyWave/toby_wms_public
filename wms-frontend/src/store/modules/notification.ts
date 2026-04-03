@@ -173,7 +173,9 @@ export const useNotificationStore = defineStore('notification', () => {
 
   const deleteNotification = async (id: string) => {
     try {
-      await notificationApi.deleteNotification(id)
+      console.log('[Notification Store] Deleting notification:', id)
+      const result = await notificationApi.deleteNotification(id)
+      console.log('[Notification Store] Delete result:', result)
 
       // 更新本地状态
       const index = notifications.value.findIndex(n => n.id === id)
@@ -183,9 +185,10 @@ export const useNotificationStore = defineStore('notification', () => {
           unreadCount.value = Math.max(0, unreadCount.value - 1)
         }
         notifications.value.splice(index, 1)
+        console.log('[Notification Store] Notification removed from local state')
       }
     } catch (error) {
-      console.error('Failed to delete notification:', error)
+      console.error('[Notification Store] Failed to delete notification:', error)
       throw error
     }
   }
