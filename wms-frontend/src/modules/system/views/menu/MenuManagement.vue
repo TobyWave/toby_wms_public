@@ -1479,6 +1479,12 @@
 
           <!-- 简单模式：只需填写参数占位符 -->
           <template v-if="procedureConfigMode === 'simple'">
+            <el-form-item label="生成参数">
+              <el-button type="primary" size="small" @click="generateAndSetProcedureParams">
+                <el-icon><MagicStick /></el-icon>
+                根据字段配置生成参数
+              </el-button>
+            </el-form-item>
             <el-form-item label="参数占位符">
               <el-input
                 v-model="simpleProcedureParams"
@@ -5531,6 +5537,33 @@ const openDetailButtonConfigDialog = (tableIndex: number, buttonIndex: number) =
   } else if (configType === 'page') {
     buttonConfigType.value = 'page'
     editableButtonSql.value = button.pageConfig?.sqlText || ''
+  } else if (configType === 'procedure') {
+    buttonConfigType.value = 'procedure'
+    // 初始化存储过程配置
+    if (button.procedureParams && button.procedureParams !== '[]') {
+      try {
+        const params = JSON.parse(button.procedureParams)
+        // 检查是否为简单模式格式（只有 name, type, dataType, value 字段）
+        const isSimpleMode = params.every((p: any) =>
+          p.name && p.type && p.dataType && p.value && p.value.startsWith('#')
+        )
+        if (isSimpleMode) {
+          procedureConfigMode.value = 'simple'
+          // 将参数转换回简单模式的占位符格式
+          simpleProcedureParams.value = params.map((p: any) => p.value).join(', ')
+        } else {
+          procedureConfigMode.value = 'advanced'
+        }
+      } catch (e) {
+        // 解析失败，默认简单模式
+        procedureConfigMode.value = 'simple'
+        simpleProcedureParams.value = ''
+      }
+    } else {
+      procedureConfigMode.value = 'simple'
+      simpleProcedureParams.value = ''
+    }
+    editableButtonSql.value = ''
   } else {
     buttonConfigType.value = 'sql'
     const existingSql = button.sqlText || (button.url && !button.url.includes('字段1') ? button.url : '')
@@ -6655,6 +6688,62 @@ const generateAndSetApiParams = () => {
   ElMessage.success('已生成API请求参数')
 }
 
+/**
+ * 生成存储过程参数（基于按钮表单字段配置或全局列配置）
+ * 与API参数生成逻辑相同，但输出格式为逗号分隔的占位符
+ */
+const generateProcedureParams = (button: any) => {
+  let formColumns: any[] = []
+
+  // 优先使用按钮专用的表单字段配置
+  if (button.formFields && button.formFields.trim() !== '') {
+    try {
+      const buttonFormFields = JSON.parse(button.formFields)
+      if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
+        // 使用按钮专用配置，过滤掉隐藏的字段
+        formColumns = buttonFormFields.filter((field: any) => {
+          const hasField = field.field && field.field.trim() !== ''
+          // 排除隐藏的字段（但保留用于WHERE条件的字段）
+          const includeField = !field.isHidden
+          return hasField && includeField
+        })
+      }
+    } catch (e) {
+      console.error('解析按钮表单字段配置失败:', e)
+      // 解析失败，回退到全局配置
+    }
+  }
+
+  // 如果没有按钮专用配置，使用全局列配置（原有逻辑）
+  if (formColumns.length === 0) {
+    // 过滤出可用于存储过程的字段
+    formColumns = columnList.value.filter(col => {
+      const hasField = col.field && col.field.trim() !== ''
+      return hasField && col.hiddenInForm !== true
+    })
+  }
+
+  // 生成参数占位符数组
+  const params: string[] = []
+  formColumns.forEach(col => {
+    const fieldName = col.field || col.columnName
+    const placeholder = `#{${fieldName}}`
+    params.push(placeholder)
+  })
+
+  // 返回逗号分隔的参数字符串
+  return params.join(', ')
+}
+
+/**
+ * 生成并设置存储过程参数
+ */
+const generateAndSetProcedureParams = () => {
+  const params = generateProcedureParams(currentButtonConfig.value)
+  simpleProcedureParams.value = params
+  ElMessage.success('已生成存储过程参数')
+}
+
 // 从SQL中提取表名
 const extractTableName = (sql: string) => {
   if (!sql) return 'table_name'
@@ -6696,10 +6785,10 @@ const openButtonConfigDialog = (button: any) => {
     hasPageConfig: !!currentButtonConfig.value.pageConfig
   })
 
-  // 自定义弹窗按钮默认使用页面配置，其他按钮类型使用保存的配置或默认为sql
-  let configType = currentButtonConfig.value.buttonConfigType || 'sql'
+  // 直接使用保存的 buttonConfigType，如果是自定义弹窗按钮强制使用页面配置
+  let configType = currentButtonConfig.value.buttonConfigType
 
-  // 如果是自定义弹窗按钮，强制使用页面配置
+  // 自定义弹窗按钮强制使用页面配置
   if (currentButtonConfig.value.typeCode === 'ButtonType_CustomDialog') {
     configType = 'page'
   }
@@ -6713,6 +6802,36 @@ const openButtonConfigDialog = (button: any) => {
   } else if (configType === 'page') {
     buttonConfigType.value = 'page'
     editableButtonSql.value = button.pageConfig?.sqlText || ''
+    editableButtonApiUrl.value = ''
+    editableButtonApiMethod.value = 'POST'
+    editableButtonApiParams.value = ''
+  } else if (configType === 'procedure') {
+    buttonConfigType.value = 'procedure'
+    // 初始化存储过程配置
+    if (button.procedureParams && button.procedureParams !== '[]') {
+      try {
+        const params = JSON.parse(button.procedureParams)
+        // 检查是否为简单模式格式（只有 name, type, dataType, value 字段）
+        const isSimpleMode = params.every((p: any) =>
+          p.name && p.type && p.dataType && p.value && p.value.startsWith('#')
+        )
+        if (isSimpleMode) {
+          procedureConfigMode.value = 'simple'
+          // 将参数转换回简单模式的占位符格式
+          simpleProcedureParams.value = params.map((p: any) => p.value).join(', ')
+        } else {
+          procedureConfigMode.value = 'advanced'
+        }
+      } catch (e) {
+        // 解析失败，默认简单模式
+        procedureConfigMode.value = 'simple'
+        simpleProcedureParams.value = ''
+      }
+    } else {
+      procedureConfigMode.value = 'simple'
+      simpleProcedureParams.value = ''
+    }
+    editableButtonSql.value = ''
     editableButtonApiUrl.value = ''
     editableButtonApiMethod.value = 'POST'
     editableButtonApiParams.value = ''
@@ -6880,10 +6999,8 @@ const saveButtonConfig = async () => {
       button.apiMethod = ''
       button.apiParams = ''
 
-      // 如果是弹窗页面的按钮，更新原按钮
-      if (currentDetailTableIndex.value === -2) {
-        updateOriginalButtonFromConfig(button)
-      }
+      // 更新原按钮配置
+      updateOriginalButtonFromConfig(button)
       ElMessage.success('SQL配置已保存')
     } else if (buttonConfigType.value === 'api') {
       // 保存API配置
@@ -6900,10 +7017,8 @@ const saveButtonConfig = async () => {
       button.pageConfig = undefined
       button.sqlText = ''
 
-      // 如果是弹窗页面的按钮，更新原按钮
-      if (currentDetailTableIndex.value === -2) {
-        updateOriginalButtonFromConfig(button)
-      }
+      // 更新原按钮配置
+      updateOriginalButtonFromConfig(button)
       ElMessage.success('API配置已保存')
     } else if (buttonConfigType.value === 'procedure') {
       // 保存存储过程配置
@@ -6943,10 +7058,8 @@ const saveButtonConfig = async () => {
       button.apiMethod = ''
       button.apiParams = ''
 
-      // 如果是弹窗页面的按钮，更新原按钮
-      if (currentDetailTableIndex.value === -2) {
-        updateOriginalButtonFromConfig(button)
-      }
+      // 更新原按钮配置
+      updateOriginalButtonFromConfig(button)
       ElMessage.success('存储过程配置已保存')
     } else {
       // 页面配置
@@ -6972,10 +7085,8 @@ const saveButtonConfig = async () => {
         button.pageConfig = undefined
       }
 
-      // 如果是弹窗页面的按钮，更新原按钮
-      if (currentDetailTableIndex.value === -2) {
-        updateOriginalButtonFromConfig(button)
-      }
+      // 更新原按钮配置
+      updateOriginalButtonFromConfig(button)
 
       console.log('[MenuManagement] 保存页面配置后，button.pageConfig:', JSON.stringify(button.pageConfig, null, 2))
       ElMessage.success('页面配置已保存')
@@ -6996,6 +7107,10 @@ const saveButtonConfig = async () => {
     button.apiUrl = button.apiUrl || ''
     button.apiMethod = button.apiMethod || ''
     button.apiParams = button.apiParams || ''
+    button.procedureName = button.procedureName || ''
+    button.procedureParams = button.procedureParams || ''
+    button.procedureReturnType = button.procedureReturnType || 'resultSet'
+    button.formFields = button.formFields || ''
 
     buttonConfigDialogVisible.value = false
   } catch (error) {
@@ -7003,15 +7118,34 @@ const saveButtonConfig = async () => {
   }
 }
 
-// 更新弹窗页面中的原按钮配置
+// 更新原始按钮配置
 const updateOriginalButtonFromConfig = (button: any) => {
   if (currentDetailTableIndex.value === -2 && currentButtonConfig.value.pageConfig?.buttonList) {
-    // 找到原按钮并更新
+    // 弹窗页面中的按钮：更新 pageConfig.buttonList 中的原按钮
     const originalButtonIndex = currentButtonConfig.value.pageConfig.buttonList.findIndex(
       (btn: any) => btn.buttonCode === button.buttonCode || btn === currentButtonConfig.value
     )
     if (originalButtonIndex >= 0) {
       Object.assign(currentButtonConfig.value.pageConfig.buttonList[originalButtonIndex], button)
+    }
+  } else if (currentDetailTableIndex.value === -1) {
+    // 主表按钮：更新 buttonList 中的原按钮
+    const originalButtonIndex = buttonList.value.findIndex(
+      (btn: any) => btn.buttonCode === button.buttonCode || btn === currentButtonConfig.value
+    )
+    if (originalButtonIndex >= 0) {
+      Object.assign(buttonList.value[originalButtonIndex], button)
+    }
+  } else if (currentDetailTableIndex.value >= 0) {
+    // 从表按钮：更新 detailTables 中的原按钮
+    const table = detailTables.value[currentDetailTableIndex.value]
+    if (table && table.buttonList) {
+      const originalButtonIndex = table.buttonList.findIndex(
+        (btn: any) => btn.buttonCode === button.buttonCode || btn === currentButtonConfig.value
+      )
+      if (originalButtonIndex >= 0) {
+        Object.assign(table.buttonList[originalButtonIndex], button)
+      }
     }
   }
 }
