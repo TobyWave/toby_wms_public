@@ -110,6 +110,16 @@ export interface ButtonConfig {
   procedureReturnType?: string
   /** 按钮表单字段配置（JSON格式） */
   formFields?: string
+  /** 是否显示表单（true=显示表单，false=直接执行） */
+  showForm?: boolean
+  /** 是否需要选择表格数据（兼容字段，可从 selectionMode 推导） */
+  requireSelection?: boolean
+  /** 选择模式：single | multiple | none */
+  selectionMode?: 'single' | 'multiple' | 'none'
+  /** 表单对话框标题（可选） */
+  formDialogTitle?: string
+  /** 表单提交按钮文本（可选） */
+  formSubmitText?: string
 }
 
 /**

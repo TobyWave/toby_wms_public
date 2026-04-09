@@ -1,0 +1,6 @@
+          <!-- 高级模式：完整参数配置 -->
+          <template v-else>
+            <el-form-item label="参数配置">
+              <ProcedureParamEditor v-model="currentButtonConfig.procedureParams" />
+            </el-form-item>
+          </template>

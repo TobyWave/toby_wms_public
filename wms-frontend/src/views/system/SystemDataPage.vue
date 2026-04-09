@@ -1218,6 +1218,22 @@
     </div>
     <!-- 结束 page-content -->
 
+    <!-- 按钮表单对话框（主表） -->
+    <ButtonFormDialog
+      v-model="buttonFormDialogVisible"
+      :config="buttonFormDialogConfig"
+      :form-data="buttonFormData"
+      @submit="handleButtonFormSubmit"
+    />
+
+    <!-- 按钮表单对话框（树表右侧） -->
+    <ButtonFormDialog
+      v-model="rightButtonFormDialogVisible"
+      :config="rightButtonFormDialogConfig"
+      :form-data="rightButtonFormData"
+      @submit="handleRightButtonFormSubmit"
+    />
+
     <!-- 主表右键菜单 -->
     <teleport to="body">
       <div
@@ -1339,6 +1355,7 @@ import { uploadGeneralFile, uploadGeneralImage } from '@/api/upload'
 import UserRoleDialog from '@/components/UserRoleDialog.vue'
 import RoleMenuDialog from '@/components/RoleMenuDialog.vue'
 import ButtonPageContent from '@/components/ButtonPageContent.vue'
+import ButtonFormDialog from '@/components/ButtonFormDialog.vue'
 
 defineOptions({
   name: 'SystemDataPage'
@@ -1463,6 +1480,18 @@ const buttonPageParentData = ref<any>(null)
 const buttonPageDialogTitle = ref('')
 const clickedButton = ref<any>(null) // 当前点击的按钮
 const isButtonPageFullscreen = ref(false) // 按钮弹窗全屏状态
+
+// 按钮表单对话框相关状态（主表）
+const buttonFormDialogVisible = ref(false)
+const buttonFormDialogConfig = ref<any>(null)
+const buttonFormData = reactive<Record<string, any>>({})
+const buttonFormSelectedRows = ref<any[]>([])
+
+// 按钮表单对话框相关状态（树表右侧）
+const rightButtonFormDialogVisible = ref(false)
+const rightButtonFormDialogConfig = ref<any>(null)
+const rightButtonFormData = reactive<Record<string, any>>({})
+const rightButtonFormSelectedRows = ref<any[]>([])
 
 // 当前菜单的多语言配置
 const menuI18nConfig = computed(() => {
@@ -2500,61 +2529,277 @@ const handleButtonClick = async (btn: any) => {
 
     case 'ButtonType_OperationButton':
       // 工具栏操作按钮：批量操作或自定义操作
-      try {
-        // 调用自定义操作接口 (优先API,其次SQL)
-        let menuId = getMenuId()
-        if (!menuId && userStore.menusList) {
-          const currentPath = route.path
-          const menu = findMenuByUrl(userStore.menusList, currentPath)
-          if (menu) {
-            menuId = String(menu.id)
-          }
-        }
-
-        if (!menuId) {
-          ElMessage.error(t('message.loadDataFailed'))
-          return
-        }
-
-        // 检查是否配置了API或SQL
-        if (!hasButtonApi(btn) && !hasButtonSql(btn) && !hasButtonStoredProcedure(btn)) {
-          ElMessage.error('未配置操作API或SQL或存储过程')
-          return
-        }
-
-        // 确定传递的数据 (工具栏按钮：多选优先，单选次之)
-        let dataToPass: any = null
-        if (selectedRows.value.length > 0) {
-          // 多选: 传递数组（批量操作）
-          dataToPass = selectedRows.value
-        } else if (currentRow.value) {
-          // 单选: 传递当前点击的行
-          dataToPass = currentRow.value
-        } else {
-          // 未选择任何行
-          ElMessage.warning('请先选择一行数据')
-          return
-        }
-
-        // 执行自定义操作
-        const result = await executeButtonAction(btn, dataToPass, menuId)
-
-        // 根据返回结果显示消息
-        if (result && typeof result === 'object' && result.message) {
-          ElMessage.success(result.message)
-        } else {
-          ElMessage.success('操作成功')
-        }
-
-        // 刷新数据
-        getPageData()
-      } catch (error: any) {
-        ElMessage.error(error.message || t('message.operationFailed'))
-      }
+      await handleOperationButtonClick(btn)
       break
 
     default:
       ElMessage.info(t('message.operationFailed'))
+  }
+}
+
+// 处理主表自定义操作按钮点击
+const handleOperationButtonClick = async (btn: any) => {
+  let menuId = getMenuId()
+  if (!menuId && userStore.menusList) {
+    const currentPath = route.path
+    const menu = findMenuByUrl(userStore.menusList, currentPath)
+    if (menu) {
+      menuId = String(menu.id)
+    }
+  }
+
+  if (!menuId) {
+    ElMessage.error(t('message.loadDataFailed'))
+    return
+  }
+
+  // 验证配置
+  if (!hasButtonApi(btn) && !hasButtonSql(btn) && !hasButtonStoredProcedure(btn)) {
+    ElMessage.error('未配置操作API或SQL或存储过程')
+    return
+  }
+
+  // 获取配置（默认值：showForm=false, selectionMode='multiple'）
+  const showForm = btn.showForm ?? false
+  const selectionMode = btn.selectionMode ?? 'multiple'
+
+  // 检查选择要求（只有当 selectionMode 不是 'none' 时才需要选择数据）
+  if (selectionMode !== 'none') {
+    if (selectedRows.value.length === 0 && !currentRow.value) {
+      ElMessage.warning('请先选择数据')
+      return
+    }
+    if (selectionMode === 'single' && selectedRows.value.length > 1) {
+      ElMessage.warning('此操作只能选择一条数据')
+      return
+    }
+  }
+
+  // 根据是否显示表单执行不同流程
+  if (showForm) {
+    // 显示表单模式
+    await openButtonFormDialog(btn, selectedRows.value.length > 0 ? selectedRows.value : [])
+  } else {
+    // 直接执行模式
+    await executeDirectOperation(btn, selectedRows.value.length > 0 ? selectedRows.value : [], menuId)
+  }
+}
+
+// 直接执行操作
+const executeDirectOperation = async (btn: any, selectedData: any[], menuId: string) => {
+  try {
+    // 如果有选中数据，传递选中数据；否则传递空对象
+    const dataToPass = selectedData.length > 0 ? selectedData : {}
+
+    const result = await executeButtonAction(btn, dataToPass, menuId)
+
+    if (result && typeof result === 'object' && result.message) {
+      ElMessage.success(result.message)
+    } else {
+      ElMessage.success('操作成功')
+    }
+
+    getPageData()
+  } catch (error: any) {
+    ElMessage.error(error.message || t('message.operationFailed'))
+  }
+}
+
+// 打开按钮表单对话框
+const openButtonFormDialog = async (
+  btn: any,
+  selectedData: any[]
+) => {
+  buttonFormDialogConfig.value = {
+    button: btn,
+    selectedData,
+    title: btn.formDialogTitle || `操作 - ${btn.buttonName || btn.buttonCode}`,
+    submitText: btn.formSubmitText || '确定'
+  }
+
+  // 解析表单字段
+  const formFields = btn.formFields ? JSON.parse(btn.formFields) : []
+
+  // 初始化表单数据
+  buttonFormData.value = {}
+  formFields.forEach((field: any) => {
+    if (field.controlTypeCode === 'ControlType_Boolean' || field.controlTypeCode === 'CheckBox') {
+      buttonFormData.value[field.field] = 0
+    } else if (field.controlTypeCode === 'ControlType_MultiSelect') {
+      buttonFormData.value[field.field] = []
+    } else {
+      buttonFormData.value[field.field] = ''
+    }
+  })
+
+  buttonFormSelectedRows.value = selectedData
+  buttonFormDialogVisible.value = true
+}
+
+// 处理按钮表单提交
+const handleButtonFormSubmit = async (formData: Record<string, any>) => {
+  const config = buttonFormDialogConfig.value
+  const { button, selectedData } = config
+
+  try {
+    // 获取 menuId
+    let menuId = getMenuId()
+    if (!menuId && userStore.menusList) {
+      const currentPath = route.path
+      const menu = findMenuByUrl(userStore.menusList, currentPath)
+      if (menu) {
+        menuId = String(menu.id)
+      }
+    }
+
+    if (!menuId) {
+      ElMessage.error(t('message.loadDataFailed'))
+      return
+    }
+
+    // 构建执行参数：合并选中数据和表单数据
+    const executeParams = buildExecuteParams(button, selectedData, formData)
+
+    // 执行操作
+    const result = await executeButtonAction(button, executeParams, menuId)
+
+    // 显示结果
+    if (result && typeof result === 'object' && result.message) {
+      ElMessage.success(result.message)
+    } else {
+      ElMessage.success('操作成功')
+    }
+
+    buttonFormDialogVisible.value = false
+    getPageData()
+  } catch (error: any) {
+    ElMessage.error(error.message || '操作失败')
+  }
+}
+
+// 构建执行参数
+const buildExecuteParams = (btn: any, selectedData: any[], formData: Record<string, any>): any => {
+  if (selectedData && selectedData.length > 0) {
+    return {
+      selectedIds: selectedData.map((row: any) => row.id),
+      selectedData: selectedData,
+      formData: formData
+    }
+  }
+  return formData
+}
+
+// 处理树表右侧表格自定义操作按钮点击
+const handleRightTableOperationButtonClick = async (btn: any) => {
+  const menuId = getMenuId()
+  if (!menuId) {
+    ElMessage.error(t('message.loadDataFailed'))
+    return
+  }
+
+  // 验证配置
+  if (!hasButtonApi(btn) && !hasButtonSql(btn) && !hasButtonStoredProcedure(btn)) {
+    ElMessage.error('未配置操作API或SQL或存储过程')
+    return
+  }
+
+  // 获取配置（默认值：showForm=false, selectionMode='multiple'）
+  const showForm = btn.showForm ?? false
+  const selectionMode = btn.selectionMode ?? 'multiple'
+
+  // 检查选择要求（只有当 selectionMode 不是 'none' 时才需要选择数据）
+  if (selectionMode !== 'none') {
+    if (rightSelectedRows.value.length === 0 && !rightCurrentRow.value) {
+      ElMessage.warning('请先选择数据')
+      return
+    }
+    if (selectionMode === 'single' && rightSelectedRows.value.length > 1) {
+      ElMessage.warning('此操作只能选择一条数据')
+      return
+    }
+  }
+
+  // 获取选中的数据
+  const selectedData = rightSelectedRows.value.length > 0 ? rightSelectedRows.value : (rightCurrentRow.value ? [rightCurrentRow.value] : [])
+
+  // 根据是否显示表单执行不同流程
+  if (showForm) {
+    await openRightButtonFormDialog(btn, selectedData)
+  } else {
+    await executeRightDirectOperation(btn, selectedData, menuId)
+  }
+}
+
+// 直接执行树表右侧操作
+const executeRightDirectOperation = async (btn: any, selectedData: any[], menuId: string) => {
+  try {
+    const dataToPass = selectedData.length > 0 ? selectedData : {}
+
+    const result = await executeButtonAction(btn, dataToPass, menuId)
+
+    if (result && typeof result === 'object' && result.message) {
+      ElMessage.success(result.message)
+    } else {
+      ElMessage.success('操作成功')
+    }
+
+    loadRightTableData()
+  } catch (error: any) {
+    ElMessage.error(error.message || t('message.operationFailed'))
+  }
+}
+
+// 打开树表右侧按钮表单对话框
+const openRightButtonFormDialog = async (btn: any, selectedData: any[]) => {
+  rightButtonFormDialogConfig.value = {
+    button: btn,
+    selectedData,
+    title: btn.formDialogTitle || `操作 - ${btn.buttonName || btn.buttonCode}`,
+    submitText: btn.formSubmitText || '确定'
+  }
+
+  const formFields = btn.formFields ? JSON.parse(btn.formFields) : []
+
+  rightButtonFormData.value = {}
+  formFields.forEach((field: any) => {
+    if (field.controlTypeCode === 'ControlType_Boolean' || field.controlTypeCode === 'CheckBox') {
+      rightButtonFormData.value[field.field] = 0
+    } else if (field.controlTypeCode === 'ControlType_MultiSelect') {
+      rightButtonFormData.value[field.field] = []
+    } else {
+      rightButtonFormData.value[field.field] = ''
+    }
+  })
+
+  rightButtonFormSelectedRows.value = selectedData
+  rightButtonFormDialogVisible.value = true
+}
+
+// 处理树表右侧按钮表单提交
+const handleRightButtonFormSubmit = async (formData: Record<string, any>) => {
+  const config = rightButtonFormDialogConfig.value
+  const { button, selectedData } = config
+
+  try {
+    const menuId = getMenuId()
+    if (!menuId) {
+      ElMessage.error(t('message.loadDataFailed'))
+      return
+    }
+
+    const executeParams = buildExecuteParams(button, selectedData, formData)
+    const result = await executeButtonAction(button, executeParams, menuId)
+
+    if (result && typeof result === 'object' && result.message) {
+      ElMessage.success(result.message)
+    } else {
+      ElMessage.success('操作成功')
+    }
+
+    rightButtonFormDialogVisible.value = false
+    loadRightTableData()
+  } catch (error: any) {
+    ElMessage.error(error.message || '操作失败')
   }
 }
 
@@ -3424,16 +3669,38 @@ const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: 
       }
     }
 
-    return await menuApi.queryDynamicData({
+    // 构建请求参数
+    // 处理带 formData 字段的数据（来自按钮表单）
+    let dataParams: any = {}
+    if (data && typeof data === 'object' && data.formData) {
+      // 表单模式：将 formData 字段展开
+      dataParams = { ...data.formData }
+      if (data.selectedIds) dataParams.selectedIds = data.selectedIds
+      if (data.selectedData) dataParams.selectedData = data.selectedData
+    } else {
+      dataParams = data || {}
+    }
+
+    const requestParams: Record<string, any> = {
       menuId: menuId || '',
       pageNum: 1,
       pageSize: 1,
       params: {
-        ...(data || {}),
+        ...dataParams,
         _action: sqlAction,
         _sql: sql
       }
-    })
+    }
+
+    // 如果是存储过程配置类型，添加存储过程相关参数
+    if (btn.buttonConfigType === 'procedure') {
+      requestParams.params._buttonConfigType = 'procedure'
+      requestParams.params._procedureName = btn.procedureName
+      requestParams.params._procedureParams = btn.procedureParams || '[]'
+      requestParams.params._procedureReturnType = btn.procedureReturnType || 'resultSet'
+    }
+
+    return await menuApi.queryDynamicData(requestParams)
   } else {
     throw new Error('按钮未配置SQL或API或存储过程')
   }
@@ -4926,40 +5193,7 @@ const handleRightButtonClick = async (btn: any) => {
       break
 
     case 'ButtonType_OperationButton':
-      try {
-        const menuId = getMenuId()
-        if (!menuId) {
-          ElMessage.error(t('message.loadDataFailed'))
-          return
-        }
-
-        if (!hasButtonApi(btn) && !hasButtonSql(btn) && !hasButtonStoredProcedure(btn)) {
-          ElMessage.error('未配置操作API或SQL或存储过程')
-          return
-        }
-
-        let dataToPass: any = null
-        if (rightSelectedRows.value.length > 0) {
-          dataToPass = rightSelectedRows.value
-        } else if (rightCurrentRow.value) {
-          dataToPass = rightCurrentRow.value
-        } else {
-          ElMessage.warning('请先选择一行数据')
-          return
-        }
-
-        const result = await executeButtonAction(btn, dataToPass, menuId)
-
-        if (result && typeof result === 'object' && result.message) {
-          ElMessage.success(result.message)
-        } else {
-          ElMessage.success('操作成功')
-        }
-
-        loadRightTableData()
-      } catch (error: any) {
-        ElMessage.error(error.message || t('message.operationFailed'))
-      }
+      await handleRightTableOperationButtonClick(btn)
       break
 
     case 'ButtonType_EditButton':

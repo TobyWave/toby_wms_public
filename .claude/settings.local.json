@@ -16,7 +16,8 @@
       "Bash(npm run:*)",
       "Bash(npx vue-tsc:*)",
       "mcp__zai-mcp-server__analyze_image",
-      "Bash(git push:*)"
+      "Bash(git push:*)",
+      "Bash(find . -name \"*.java\" -type f -exec grep -l \"dynamicQuery\" {} \\\\;)"
     ]
   }
 }

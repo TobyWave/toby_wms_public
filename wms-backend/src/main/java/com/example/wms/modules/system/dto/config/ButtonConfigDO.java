@@ -1,6 +1,7 @@
 package com.example.wms.modules.system.dto.config;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 /**
@@ -130,4 +131,44 @@ public class ButtonConfigDO {
      * 示例：[{"field":"name","columnName":"NAME","controlTypeCode":"TextBox","isHidden":false,"isReadonly":false}]
      */
     private String formFields;
+
+    // ==================== 按钮行为配置字段 ====================
+
+    /**
+     * 是否显示表单
+     * true=点击按钮显示表单，false=直接执行操作
+     * 默认值：false
+     */
+    @JsonProperty("showForm")
+    private Boolean showForm;
+
+    /**
+     * 是否需要选择表格数据
+     * true=必须选择数据，false=不强制
+     * 默认值：true
+     */
+    @JsonProperty("requireSelection")
+    private Boolean requireSelection;
+
+    /**
+     * 选择模式
+     * single=单选，multiple=多选，none=不需要选择
+     * 默认值：multiple
+     */
+    @JsonProperty("selectionMode")
+    private String selectionMode;
+
+    /**
+     * 表单对话框标题（可选）
+     * 留空则使用默认标题："操作 - {按钮名称}"
+     */
+    @JsonProperty("formDialogTitle")
+    private String formDialogTitle;
+
+    /**
+     * 表单提交按钮文本（可选）
+     * 留空则使用默认文本："确定"
+     */
+    @JsonProperty("formSubmitText")
+    private String formSubmitText;
 }

@@ -11,21 +11,42 @@
 
     <div v-for="(param, index) in params" :key="index" class="param-row">
       <div class="param-actions">
-        <el-button type="danger" size="small" text @click="removeParam(index)">删除</el-button>
+        <el-space>
+          <el-button-group size="small">
+            <el-button
+              :disabled="index === 0"
+              @click="moveUp(index)"
+              title="上移"
+            >
+              <el-icon><Top /></el-icon>
+            </el-button>
+            <el-button
+              :disabled="index === params.length - 1"
+              @click="moveDown(index)"
+              title="下移"
+            >
+              <el-icon><Bottom /></el-icon>
+            </el-button>
+          </el-button-group>
+          <el-button type="danger" size="small" @click="removeParam(index)">
+            <el-icon><Delete /></el-icon>
+            删除
+          </el-button>
+        </el-space>
         <span class="param-index">参数 {{ index + 1 }}</span>
       </div>
 
-      <el-form :model="param" label-width="100px" size="small">
-        <el-row :gutter="10">
-          <el-col :span="6">
+      <el-form :model="param" label-width="80px" size="small">
+        <el-row :gutter="12">
+          <el-col :span="5">
             <el-form-item label="参数名">
               <el-input v-model="param.name" placeholder="如: p_user_id" />
             </el-form-item>
           </el-col>
 
-          <el-col :span="6">
+          <el-col :span="4">
             <el-form-item label="参数类型">
-              <el-select v-model="param.type" placeholder="选择类型">
+              <el-select v-model="param.type" placeholder="选择类型" style="width: 100%">
                 <el-option label="IN（输入）" value="IN" />
                 <el-option label="OUT（输出）" value="OUT" />
                 <el-option label="INOUT（输入输出）" value="INOUT" />
@@ -33,9 +54,9 @@
             </el-form-item>
           </el-col>
 
-          <el-col :span="6">
+          <el-col :span="5">
             <el-form-item label="数据类型">
-              <el-select v-model="param.dataType" placeholder="选择类型">
+              <el-select v-model="param.dataType" placeholder="选择类型" style="width: 100%">
                 <el-option label="VARCHAR" value="VARCHAR" />
                 <el-option label="INT" value="INT" />
                 <el-option label="BIGINT" value="BIGINT" />
@@ -43,40 +64,39 @@
                 <el-option label="DATE" value="DATE" />
                 <el-option label="DATETIME" value="DATETIME" />
                 <el-option label="BOOLEAN" value="BOOLEAN" />
+                <el-option label="TIME" value="TIME" />
+                <el-option label="FLOAT" value="FLOAT" />
+                <el-option label="DOUBLE" value="DOUBLE" />
               </el-select>
             </el-form-item>
           </el-col>
 
-          <el-col :span="6">
+          <el-col :span="4">
             <el-form-item label="长度">
-              <el-input-number v-model="param.length" :min="1" :max="65535" placeholder="可选" />
+              <el-input-number v-model="param.length" :min="1" :max="65535" placeholder="可选" style="width: 100%" controls-position="right" />
             </el-form-item>
           </el-col>
-        </el-row>
 
-        <el-row :gutter="10">
-          <el-col :span="12">
+          <el-col :span="6">
             <el-form-item
               label="参数值"
               v-if="param.type === 'IN' || param.type === 'INOUT'"
             >
-              <el-input v-model="param.value" placeholder="如: #{id} 或直接值">
+              <el-input v-model="param.value" placeholder="如: #{id}">
                 <template #prepend>
-                  <el-select v-model="valueMode[index]" style="width: 100px">
+                  <el-select v-model="valueMode[index]" style="width: 80px">
                     <el-option label="占位符" value="placeholder" />
                     <el-option label="固定值" value="fixed" />
                   </el-select>
                 </template>
               </el-input>
               <div class="form-tip">
-                占位符格式: #{字段名}，如 #{id}, #{name}
+                占位符格式: #{字段名}
               </div>
             </el-form-item>
-          </el-col>
 
-          <el-col :span="12">
             <el-form-item
-              label="返回字段名"
+              label="返回字段"
               v-if="param.type === 'OUT' || param.type === 'INOUT'"
             >
               <el-input
@@ -107,6 +127,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import { Top, Bottom, Delete } from '@element-plus/icons-vue'
 
 /**
  * 存储过程参数配置接口
@@ -180,7 +201,38 @@ watch(
 watch(
   params,
   (newParams) => {
-    emit('update:modelValue', JSON.stringify(newParams.filter(p => p.name), null, 2))
+    // 根据参数类型动态过滤字段
+    const cleanedParams = newParams
+      .filter(p => p.name)
+      .map(p => {
+        const cleaned: any = {
+          name: p.name,
+          type: p.type || 'IN',
+          dataType: p.dataType || 'VARCHAR'
+        }
+
+        // IN 和 INOUT 类型需要 value 字段
+        if (p.type === 'IN' || p.type === 'INOUT') {
+          cleaned.value = p.value !== undefined ? p.value : ''
+        }
+
+        // OUT 和 INOUT 类型需要 outField 字段
+        if (p.type === 'OUT' || p.type === 'INOUT') {
+          cleaned.outField = p.outField !== undefined ? p.outField : ''
+        }
+
+        // 保留其他有值的字段
+        if (p.length !== undefined) {
+          cleaned.length = p.length
+        }
+        if (p.scale !== undefined) {
+          cleaned.scale = p.scale
+        }
+
+        return cleaned
+      })
+
+    emit('update:modelValue', JSON.stringify(cleanedParams, null, 2))
   },
   { deep: true }
 )
@@ -205,6 +257,26 @@ function addParam() {
 function removeParam(index: number) {
   params.value.splice(index, 1)
   delete valueMode.value[index]
+}
+
+/**
+ * 上移参数
+ */
+function moveUp(index: number) {
+  if (index === 0) return
+  const temp = params.value[index - 1]
+  params.value[index - 1] = params.value[index]
+  params.value[index] = temp
+}
+
+/**
+ * 下移参数
+ */
+function moveDown(index: number) {
+  if (index === params.value.length - 1) return
+  const temp = params.value[index + 1]
+  params.value[index + 1] = params.value[index]
+  params.value[index] = temp
 }
 </script>
 

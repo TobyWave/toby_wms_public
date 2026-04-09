@@ -76,7 +76,13 @@ public class ProcedureExecutor {
 
         // 5. 构建调用语句
         String callStatement = buildCallStatement(procedureName, paramConfigs.size());
-        log.info("执行存储过程 - 语句: {}", callStatement);
+        log.info("执行存储过程 - 语句: {}, 参数数量: {}", callStatement, paramConfigs.size());
+
+        // 打印参数配置详情
+        for (int i = 0; i < paramConfigs.size(); i++) {
+            ProcedureParamConfigDO config = paramConfigs.get(i);
+            log.info("参数[{}] - 名称: {}, 类型: {}, 数据类型: {}", i + 1, config.getName(), config.getType(), config.getDataType());
+        }
 
         // 6. 执行存储过程
         return executeCallableStatement(callStatement, paramConfigs, context, returnType, passwordFields);
@@ -215,6 +221,7 @@ public class ProcedureExecutor {
 
     /**
      * 设置IN参数值
+     * 参数索引按照paramConfigs的整体顺序计算（从1开始），每个参数占据一个索引位置
      */
     private void setInParameters(
             CallableStatement cs,
@@ -226,14 +233,21 @@ public class ProcedureExecutor {
             return;
         }
 
+        // 参数索引从1开始，按整体顺序递增（每个参数都占一个位置，包括OUT参数）
         int paramIndex = 1;
         for (ProcedureParamConfigDO config : paramConfigs) {
-            if (!"IN".equals(config.getType()) && !"INOUT".equals(config.getType())) {
-                continue;
+            String paramType = config.getType();
+            // 空类型默认为IN
+            if (paramType == null || paramType.trim().isEmpty()) {
+                paramType = "IN";
             }
 
-            Object value = getParameterValue(config, context, passwordFields);
-            setParameterValue(cs, paramIndex, value, config.getDataType());
+            if ("IN".equals(paramType) || "INOUT".equals(paramType)) {
+                Object value = getParameterValue(config, context, passwordFields);
+                log.debug("设置IN参数 - 索引: {}, 名称: {}, 值: {}", paramIndex, config.getName(), value);
+                setParameterValue(cs, paramIndex, value, config.getDataType());
+            }
+            // 无论是什么类型的参数，索引都要递增
             paramIndex++;
         }
     }
@@ -378,19 +392,35 @@ public class ProcedureExecutor {
 
     /**
      * 注册OUT参数
+     * 注意：JDBC CallableStatement使用问号占位符时，必须使用参数索引（1-based），而不是参数名
      */
     private void registerOutParameters(CallableStatement cs, List<ProcedureParamConfigDO> paramConfigs) throws SQLException {
         if (paramConfigs == null) {
             return;
         }
 
+        // 按顺序遍历所有参数，为OUT和INOUT参数注册
+        // 索引从1开始，对应参数在paramConfigs中的位置
+        int paramIndex = 1;
         for (ProcedureParamConfigDO config : paramConfigs) {
-            if (!"OUT".equals(config.getType()) && !"INOUT".equals(config.getType())) {
-                continue;
+            String paramType = config.getType();
+            // 空类型默认为IN
+            if (paramType == null || paramType.trim().isEmpty()) {
+                paramType = "IN";
             }
 
-            int sqlType = getSqlType(config.getDataType());
-            cs.registerOutParameter(config.getName(), sqlType);
+            if ("OUT".equals(paramType) || "INOUT".equals(paramType)) {
+                int sqlType = getSqlType(config.getDataType());
+                try {
+                    cs.registerOutParameter(paramIndex, sqlType);
+                    log.info("注册OUT参数 - 索引: {}, 名称: {}, 类型: {}, SQL类型: {}", paramIndex, config.getName(), paramType, sqlType);
+                } catch (SQLException e) {
+                    log.error("注册OUT参数失败 - 索引: {}, 名称: {}, 类型: {}, SQL类型: {}, 错误: {}",
+                        paramIndex, config.getName(), paramType, sqlType, e.getMessage());
+                    throw e;
+                }
+            }
+            paramIndex++;
         }
     }
 
@@ -431,6 +461,7 @@ public class ProcedureExecutor {
 
     /**
      * 提取OUT参数值
+     * 注意：JDBC CallableStatement使用问号占位符时，必须使用参数索引（1-based），而不是参数名
      */
     private Map<String, Object> extractOutParameters(CallableStatement cs, List<ProcedureParamConfigDO> paramConfigs) throws SQLException {
         Map<String, Object> result = new HashMap<>();
@@ -439,21 +470,27 @@ public class ProcedureExecutor {
             return result;
         }
 
+        // 按顺序遍历所有参数，提取OUT和INOUT参数的值
+        int paramIndex = 1;
         for (ProcedureParamConfigDO config : paramConfigs) {
-            if (!"OUT".equals(config.getType()) && !"INOUT".equals(config.getType())) {
-                continue;
+            String paramType = config.getType();
+            if (paramType == null || paramType.trim().isEmpty()) {
+                paramType = "IN";
             }
 
-            // 获取返回字段名（优先使用outField，否则使用参数名）
-            String outField = config.getOutField();
-            if (!StringUtils.hasText(outField)) {
-                outField = config.getName();
+            if ("OUT".equals(paramType) || "INOUT".equals(paramType)) {
+                // 获取返回字段名（优先使用outField，否则使用参数名）
+                String outField = config.getOutField();
+                if (!StringUtils.hasText(outField)) {
+                    outField = config.getName();
+                }
+
+                Object value = cs.getObject(paramIndex);
+                result.put(outField, value);
+
+                log.info("提取OUT参数 - 索引: {}, 名称: {}, 值: {}", paramIndex, outField, value);
             }
-
-            Object value = cs.getObject(config.getName());
-            result.put(outField, value);
-
-            log.debug("OUT参数 - {}: {}", outField, value);
+            paramIndex++;
         }
 
         return result;

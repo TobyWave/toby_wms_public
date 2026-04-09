@@ -1340,6 +1340,49 @@
           </el-radio-group>
         </el-form-item>
 
+        <!-- 自定义操作按钮的按钮行为配置 -->
+        <template v-if="currentButtonConfig?.typeCode === 'ButtonType_OperationButton'">
+          <el-divider content-position="left">按钮行为配置</el-divider>
+
+          <!-- 是否显示表单 -->
+          <el-form-item label="显示表单">
+            <el-switch
+              v-model="currentButtonConfig.showForm"
+              active-text="是"
+              inactive-text="否"
+            />
+            <div class="form-tip">
+              开启后点击按钮会显示表单，关闭则直接执行操作
+            </div>
+          </el-form-item>
+
+          <!-- 选择要求配置 -->
+          <el-form-item label="选择要求">
+            <el-radio-group v-model="currentButtonConfig.selectionMode">
+              <el-radio value="none">无需选择</el-radio>
+              <el-radio value="single">单选</el-radio>
+              <el-radio value="multiple">多选</el-radio>
+            </el-radio-group>
+            <div class="form-tip">
+              无需选择：不依赖表格数据；单选：只能选择一条数据；多选：可以选择多条数据
+            </div>
+          </el-form-item>
+
+          <!-- 表单对话框配置（仅当 showForm 为 true 时显示） -->
+          <template v-if="currentButtonConfig.showForm">
+            <el-form-item label="表单标题">
+              <el-input v-model="currentButtonConfig.formDialogTitle" placeholder="留空使用默认标题" />
+            </el-form-item>
+
+            <el-form-item label="提交按钮文本">
+              <el-input v-model="currentButtonConfig.formSubmitText" placeholder="留空使用默认文本" />
+            </el-form-item>
+          </template>
+
+          <el-divider />
+        </template>
+
+
         <!-- SQL配置 -->
         <template v-if="buttonConfigType === 'sql'">
           <el-form-item label="SQL语句">
@@ -1464,7 +1507,11 @@
           <!-- 高级模式：完整参数配置 -->
           <template v-else>
             <el-form-item label="参数配置">
-              <ProcedureParamEditor v-model="currentButtonConfig.procedureParams" />
+              <el-collapse>
+                <el-collapse-item title="参数配置（点击展开/收起）">
+                  <ProcedureParamEditor v-model="currentButtonConfig.procedureParams" />
+                </el-collapse-item>
+              </el-collapse>
             </el-form-item>
           </template>
 
@@ -9207,5 +9254,12 @@ onMounted(() => {
       }
     }
   }
+}
+
+
+.form-tip {
+  font-size: 12px;
+  color: #999;
+  margin-top: 4px;
 }
 </style>
