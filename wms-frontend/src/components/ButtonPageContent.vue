@@ -462,7 +462,7 @@
         :rules="editFormRules"
         label-width="100px"
       >
-        <template v-for="col in columns" :key="col.field">
+        <template v-for="col in formColumns" :key="col.field">
           <!-- 只使用表单属性判断显示/隐藏，不使用列表属性(isHidden) -->
           <!-- 表单属性: hiddenInForm(隐藏), showInAdd(新增显示), showInEdit(编辑显示), isReadonly(只读) -->
           <el-form-item
@@ -591,7 +591,7 @@
         :rules="detailEditFormRules"
         label-width="100px"
       >
-        <template v-for="col in getDetailTableDisplayColumns(detailTablesConfig[currentDetailTableIndex])" :key="col.field">
+        <template v-for="col in getDetailTableFormColumns(detailTablesConfig[currentDetailTableIndex])" :key="col.field">
           <el-form-item
             v-if="!col.hiddenInForm && ((detailDialogMode === 'add' && col.showInAdd) || (detailDialogMode !== 'add' && col.showInEdit))"
             :label="getDetailTableColumnLabel(col, currentDetailTableIndex)"
@@ -772,6 +772,8 @@ const dialogTitle = ref('')
 const editForm = ref<Record<string, any>>({})
 const editFormRef = ref()
 const editFormRules = ref<Record<string, any>>({})
+// 当前操作的按钮（用于获取表单字段配置）
+const currentButton = ref<any>(null)
 
 // 从表编辑对话框相关状态
 const showDetailEditDialog = ref(false)
@@ -782,6 +784,8 @@ const detailEditFormRef = ref()
 const detailEditFormRules = ref<Record<string, any>>({})
 const currentDetailTableIndex = ref(-1)
 const currentDetailTableRow = ref<any>(null)
+// 从表当前操作的按钮（用于获取表单字段配置）
+const currentDetailButton = ref<any>(null)
 
 // 自定义弹窗相关状态
 const showCustomDialog = ref(false)
@@ -827,9 +831,26 @@ const pageConfig = computed(() => props.pageConfig)
 // 页面类型
 const pageType = computed(() => props.pageConfig.pageType || 'simple')
 
-// 列配置
+// 列配置（用于表格显示）
 const columns = computed(() => {
   return props.pageConfig.columnList || []
+})
+
+// 表单字段配置（只使用按钮的 formFields）
+const formColumns = computed(() => {
+  // 必须有当前按钮且配置了表单字段
+  if (currentButton.value?.formFields && currentButton.value.formFields.trim() !== '') {
+    try {
+      const buttonFormFields = JSON.parse(currentButton.value.formFields)
+      if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
+        return buttonFormFields
+      }
+    } catch (e) {
+      console.error('[ButtonPageContent] 解析按钮表单字段配置失败:', e)
+    }
+  }
+  // 未配置表单字段时返回空数组
+  return []
 })
 
 // 可见列（过滤隐藏列）
@@ -1563,6 +1584,23 @@ const getDetailTableDisplayColumns = (detailTable: any) => {
   return (detailTable.columnList || []).filter((col: any) => !col.isHidden)
 }
 
+// 获取从表表单字段配置（只使用按钮的 formFields）
+const getDetailTableFormColumns = (detailTable: any) => {
+  // 必须有当前从表按钮且配置了表单字段
+  if (currentDetailButton.value?.formFields && currentDetailButton.value.formFields.trim() !== '') {
+    try {
+      const buttonFormFields = JSON.parse(currentDetailButton.value.formFields)
+      if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
+        return buttonFormFields
+      }
+    } catch (e) {
+      console.error('[ButtonPageContent] 解析从表按钮表单字段配置失败:', e)
+    }
+  }
+  // 未配置表单字段时返回空数组
+  return []
+}
+
 // 获取从表列标签
 const getDetailTableColumnLabel = (col: any, dtIndex: number) => {
   // 支持多语言
@@ -1653,7 +1691,7 @@ const handleDetailTableButtonClick = (detailTable: any, btn: any, dtIndex: numbe
 
   // 处理新增按钮
   if (btn.typeCode === 'ButtonType_AddButton') {
-    openDetailEditDialog(detailTable, dtIndex, 'add')
+    openDetailEditDialog(detailTable, dtIndex, 'add', undefined, btn)
     return
   }
 
@@ -1701,13 +1739,13 @@ const handleDetailTableRowButtonClick = (detailTable: any, btn: any, row: any, d
 
   // 处理查看按钮
   if (btn.typeCode === 'ButtonType_ViewButton') {
-    openDetailEditDialog(detailTable, dtIndex, 'view', row)
+    openDetailEditDialog(detailTable, dtIndex, 'view', row, btn)
     return
   }
 
   // 处理编辑按钮
   if (btn.typeCode === 'ButtonType_EditButton') {
-    openDetailEditDialog(detailTable, dtIndex, 'edit', row)
+    openDetailEditDialog(detailTable, dtIndex, 'edit', row, btn)
     return
   }
 
@@ -1732,8 +1770,9 @@ const handleDetailTableRowButtonClick = (detailTable: any, btn: any, row: any, d
  * @param dtIndex 从表索引
  * @param mode 对话框模式
  * @param row 行数据（编辑/查看模式）
+ * @param btn 按钮（用于获取表单字段配置）
  */
-const openDetailEditDialog = (detailTable: any, dtIndex: number, mode: 'add' | 'edit' | 'view', row?: any) => {
+const openDetailEditDialog = (detailTable: any, dtIndex: number, mode: 'add' | 'edit' | 'view', row?: any, btn?: any) => {
   console.log('[ButtonPageContent] 打开从表编辑对话框:', { detailTable, dtIndex, mode, row })
   console.log('[ButtonPageContent] 从表列配置:', detailTable.columnList)
   console.log('[ButtonPageContent] 当前数据源缓存:', dataSourceCache.value)
@@ -1742,6 +1781,8 @@ const openDetailEditDialog = (detailTable: any, dtIndex: number, mode: 'add' | '
   currentDetailTableIndex.value = dtIndex
   detailDialogMode.value = mode
   currentDetailTableRow.value = row || null
+  // 设置当前操作的从表按钮
+  currentDetailButton.value = btn || null
 
   // 设置对话框标题
   const tableLabel = getDetailTableLabel(detailTable, dtIndex)
@@ -1770,8 +1811,8 @@ const openDetailEditDialog = (detailTable: any, dtIndex: number, mode: 'add' | '
 const generateDetailFormRules = (detailTable: any, _dtIndex: number) => {
   const rules: Record<string, any> = {}
 
-  const displayColumns = getDetailTableDisplayColumns(detailTable)
-  displayColumns.forEach((col: any) => {
+  const formColumns = getDetailTableFormColumns(detailTable)
+  formColumns.forEach((col: any) => {
     if (!col.field) return
 
     const fieldRules: any[] = []
@@ -2057,6 +2098,62 @@ const hasButtonSql = (btn: any): boolean => {
 }
 
 /**
+ * 判断按钮是否支持批量操作（使用 IN 子句）
+ * 统一使用 IN 子句，不管是单选还是多选，简化逻辑
+ * @param btn 按钮配置
+ * @returns 是否支持批量操作
+ */
+const supportsBatchOperation = (btn: any): boolean => {
+  // 只有SQL配置的删除/软删除按钮支持批量
+  // 使用 IN 子句统一处理，单条和多条性能一样
+  if (!hasButtonSql(btn)) return false
+  if (btn.buttonConfigType === 'api') return false
+  if (btn.buttonConfigType === 'procedure') return false
+
+  // 删除和软删除按钮支持批量
+  return btn.typeCode === 'ButtonType_DeleteButton' ||
+         btn.typeCode === 'ButtonType_SoftDeleteButton'
+}
+
+/**
+ * 获取主键字段名
+ * @returns 主键字段名
+ */
+const getPrimaryKeyFieldName = (): string => {
+  if (!props.pageConfig?.columnList) return 'id'
+
+  const primaryKeyColumn = props.pageConfig.columnList.find((col: any) => col.isPrimaryKey === true)
+  return primaryKeyColumn?.field || 'id'
+}
+
+/**
+ * 执行批量操作（使用 IN 子句）
+ * @param btn 按钮配置
+ * @param rows 选中的行数据
+ * @param menuId 菜单ID
+ */
+const executeBatchOperation = async (btn: any, rows: any[], menuId: string) => {
+  const primaryKeyField = getPrimaryKeyFieldName()
+
+  // 提取所有主键值
+  const ids = rows
+    .map(row => row[primaryKeyField])
+    .filter(id => id != null)
+
+  if (ids.length === 0) {
+    throw new Error('未找到有效的主键值')
+  }
+
+  // 构建批量操作参数
+  const batchData = {
+    [primaryKeyField]: ids,
+    _batch: true // 标记为批量操作
+  }
+
+  return await executeButtonAction(btn, batchData, menuId)
+}
+
+/**
  * 确保主键字段为字符串类型（避免JavaScript大整数精度丢失）
  */
 const ensurePrimaryKeyAsString = (row: any) => {
@@ -2077,9 +2174,11 @@ const ensurePrimaryKeyAsString = (row: any) => {
 const convertRowDataForEdit = (row: any) => {
   const converted: any = {}
 
-  if (!props.pageConfig?.columnList) return row
+  // 使用表单字段配置（优先使用按钮的 formFields）
+  const formCols = formColumns.value
+  if (!formCols || formCols.length === 0) return row
 
-  props.pageConfig.columnList.forEach((col: any) => {
+  formCols.forEach((col: any) => {
     const value = row[col.field]
 
     // 主键字段：确保作为字符串处理
@@ -2157,11 +2256,15 @@ const convertDetailRowDataForEdit = (row: any, dtIndex: number) => {
 
   const converted: any = {}
   const detailTable = detailTablesConfig.value[dtIndex]
-  if (!detailTable || !detailTable.columnList) return row
+  if (!detailTable) return row
 
-  console.log('[convertDetailRowDataForEdit] 从表列配置字段:', detailTable.columnList.map((col: any) => col.field))
+  // 使用表单字段配置（优先使用按钮的 formFields）
+  const formCols = getDetailTableFormColumns(detailTable)
+  if (!formCols || formCols.length === 0) return row
 
-  detailTable.columnList.forEach((col: any) => {
+  console.log('[convertDetailRowDataForEdit] 从表表单字段:', formCols.map((col: any) => col.field))
+
+  formCols.forEach((col: any) => {
     const value = row[col.field]
 
     // 主键字段：确保作为字符串处理
@@ -2480,6 +2583,9 @@ const handleCurrentChange = (page: number) => {
 
 // 工具栏按钮点击
 const handleButtonClick = async (btn: ButtonConfig) => {
+  // 设置当前操作的按钮
+  currentButton.value = btn
+
   switch (btn.typeCode) {
     case 'ButtonType_AddButton':
       dialogMode.value = 'add'
@@ -2487,20 +2593,19 @@ const handleButtonClick = async (btn: ButtonConfig) => {
       // 清空表单
       Object.keys(editForm.value).forEach(key => delete editForm.value[key])
       resetUploadFileLists()
-      // 初始化所有字段的默认值
-      if (props.pageConfig?.columnList) {
-        props.pageConfig.columnList.forEach((col: any) => {
-          if (col.showInAdd === true) {
-            if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
-              editForm.value[col.field] = 0
-            } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
-              editForm.value[col.field] = []
-            } else {
-              editForm.value[col.field] = ''
-            }
+      // 初始化所有字段的默认值（使用按钮的表单字段配置）
+      const addFormColumns = formColumns.value
+      addFormColumns.forEach((col: any) => {
+        if (col.showInAdd === true) {
+          if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+            editForm.value[col.field] = 0
+          } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
+            editForm.value[col.field] = []
+          } else {
+            editForm.value[col.field] = ''
           }
-        })
-      }
+        }
+      })
       showEditDialog.value = true
       break
 
@@ -2539,11 +2644,62 @@ const handleButtonClick = async (btn: ButtonConfig) => {
           return
         }
 
-        for (const row of selectedRows.value) {
-          await executeButtonAction(btn, ensurePrimaryKeyAsString(row), menuId)
+        // 混合方案：根据配置类型选择执行方式
+        if (supportsBatchOperation(btn)) {
+          // SQL配置：使用批量操作（IN子句）
+          await executeBatchOperation(btn, selectedRows.value, menuId)
+        } else if (hasButtonApi(btn)) {
+          // API配置：传递整个数组，由后端API自行处理
+          await executeButtonAction(btn, selectedRows.value, menuId)
+        } else {
+          // 其他情况：保持原有循环调用
+          for (const row of selectedRows.value) {
+            await executeButtonAction(btn, ensurePrimaryKeyAsString(row), menuId)
+          }
         }
 
         ElMessage.success('删除成功')
+        refreshData()
+      } catch (error: any) {
+        if (error !== 'cancel' && error !== 'close') {
+          ElMessage.error(error.message || '操作失败')
+        }
+      }
+      break
+
+    case 'ButtonType_SoftDeleteButton':
+      if (selectedRows.value.length === 0) {
+        ElMessage.warning('请先选择要删除的数据')
+        return
+      }
+      try {
+        await ElMessageBox.confirm(`确定要软删除选中的 ${selectedRows.value.length} 条数据吗？`, '操作确认', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        })
+
+        const menuId = getCurrentMenuId()
+        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
+          ElMessage.error('未配置软删除API或SQL')
+          return
+        }
+
+        // 混合方案：根据配置类型选择执行方式
+        if (supportsBatchOperation(btn)) {
+          // SQL配置：使用批量操作（IN子句）
+          await executeBatchOperation(btn, selectedRows.value, menuId)
+        } else if (hasButtonApi(btn)) {
+          // API配置：传递整个数组，由后端API自行处理
+          await executeButtonAction(btn, selectedRows.value, menuId)
+        } else {
+          // 其他情况：保持原有循环调用
+          for (const row of selectedRows.value) {
+            await executeButtonAction(btn, ensurePrimaryKeyAsString(row), menuId)
+          }
+        }
+
+        ElMessage.success('软删除成功')
         refreshData()
       } catch (error: any) {
         if (error !== 'cancel' && error !== 'close') {
@@ -2599,6 +2755,9 @@ const handleButtonClick = async (btn: ButtonConfig) => {
 
 // 行按钮点击
 const handleRowButtonClick = async (btn: ButtonConfig, row: any) => {
+  // 设置当前操作的按钮
+  currentButton.value = btn
+
   switch (btn.typeCode) {
     case 'ButtonType_EditButton':
       dialogMode.value = 'edit'
@@ -2765,15 +2924,13 @@ const handleSaveEdit = async () => {
 
     // 转换 MultiSelect 数值为逗号分隔的字符串
     const submitData = { ...editForm.value }
-    if (props.pageConfig?.columnList) {
-      props.pageConfig.columnList.forEach((col: any) => {
-        if (col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource) {
-          if (Array.isArray(submitData[col.field])) {
-            submitData[col.field] = submitData[col.field].join(',')
-          }
+    formColumns.value.forEach((col: any) => {
+      if (col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource) {
+        if (Array.isArray(submitData[col.field])) {
+          submitData[col.field] = submitData[col.field].join(',')
         }
-      })
-    }
+      }
+    })
 
     await executeButtonAction(currentBtn, submitData, menuId)
 
@@ -2821,15 +2978,14 @@ const handleDetailSaveEdit = async () => {
 
     // 转换 MultiSelect 数值为逗号分隔的字符串
     const submitData = { ...detailEditForm.value }
-    if (detailTable.columnList) {
-      detailTable.columnList.forEach((col: any) => {
-        if (col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource) {
-          if (Array.isArray(submitData[col.field])) {
-            submitData[col.field] = submitData[col.field].join(',')
-          }
+    const formCols = getDetailTableFormColumns(detailTable)
+    formCols.forEach((col: any) => {
+      if (col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource) {
+        if (Array.isArray(submitData[col.field])) {
+          submitData[col.field] = submitData[col.field].join(',')
         }
-      })
-    }
+      }
+    })
 
     // 构建表单数据（只包含从表字段）
     const finalFormData = { ...submitData }

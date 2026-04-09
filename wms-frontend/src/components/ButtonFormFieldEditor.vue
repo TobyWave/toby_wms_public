@@ -19,17 +19,17 @@
     </div>
 
     <el-table :data="fields" border max-height="400" class="column-table">
-      <el-table-column label="字段名" width="150">
+      <el-table-column label="字段名" width="200">
         <template #default="{ row }">
           <el-input v-model="row.field" placeholder="字段名" size="small" />
         </template>
       </el-table-column>
-      <el-table-column label="列名" width="140">
+      <el-table-column label="列名" width="200">
         <template #default="{ row }">
           <el-input v-model="row.columnName" placeholder="列名" size="small" />
         </template>
       </el-table-column>
-      <el-table-column label="控件类型" width="130">
+      <el-table-column label="控件类型" width="140">
         <template #default="{ row }">
           <el-select v-model="row.controlTypeCode" placeholder="选择" size="small">
             <el-option label="文本框" value="TextBox" />
@@ -44,7 +44,7 @@
           </el-select>
         </template>
       </el-table-column>
-      <el-table-column label="数据源" width="100">
+      <el-table-column label="数据源" width="160">
         <template #default="{ row }">
           <el-button type="primary" link size="small" @click="openDataSourceDialog(row)">
             <el-icon><Operation /></el-icon>
@@ -53,7 +53,7 @@
           <el-tag v-if="hasDataSource(row)" type="success" size="small">已配置</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="验证规则" width="100">
+      <el-table-column label="验证规则" width="160">
         <template #default="{ row }">
           <el-button type="primary" link size="small" @click="openValidationDialog(row)">
             <el-icon><Operation /></el-icon>
@@ -62,13 +62,13 @@
           <el-tag v-if="hasValidationRules(row)" type="success" size="small">已配置</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="表单属性" width="150">
+      <el-table-column label="表单属性" width="160">
         <template #default="{ row }">
           <el-checkbox v-model="row.isHidden" size="small">隐藏</el-checkbox>
           <el-checkbox v-model="row.isReadonly" size="small">只读</el-checkbox>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="120" fixed="right" align="center">
+      <el-table-column label="操作" width="130" fixed="right" align="center">
         <template #default="{ $index }">
           <el-button-group class="operation-buttons">
             <el-button type="primary" link size="small" @click="moveUpField($index)" :disabled="$index === 0">
@@ -308,14 +308,14 @@
               v-model="dataSourceForm.sql"
               type="textarea"
               :rows="5"
-              placeholder="请输入SQL查询语句，如: SELECT id AS value, name AS label FROM sys_status WHERE deleted = 0"
+              placeholder="请输入SQL查询语句，如: SELECT id AS value, name AS label FROM sys_table WHERE deleted = 0"
             />
             <div class="form-tip">
               <p>说明: SQL查询需要返回两列:</p>
               <ul>
                 <li>第一列作为 value (值)</li>
                 <li>第二列作为 label (显示文本)</li>
-                <li>示例: SELECT id AS value, name AS label FROM sys_status</li>
+                <li>示例: SELECT id AS value, name AS label FROM sys_table</li>
               </ul>
             </div>
           </el-form-item>

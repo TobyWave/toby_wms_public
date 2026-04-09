@@ -1012,6 +1012,35 @@ public class MenuService {
 
                         processedSql = processedSql.replace(placeholder, "'" + value + "'");
                     }
+                } else if (valueObj instanceof List) {
+                    // 数组/列表类型 - 支持 IN 子句批量操作
+                    @SuppressWarnings("unchecked")
+                    List<Object> valueList = (List<Object>) valueObj;
+
+                    if (valueList.isEmpty()) {
+                        // 空列表：替换为无效条件（不会匹配任何记录）
+                        processedSql = processedSql.replace(placeholder, "NULL");
+                        log.debug("批量操作参数 {} 的列表为空，替换为 NULL", entry.getKey());
+                    } else {
+                        // 构建逗号分隔的值列表
+                        StringBuilder inValues = new StringBuilder();
+                        for (int i = 0; i < valueList.size(); i++) {
+                            Object item = valueList.get(i);
+                            if (i > 0) {
+                                inValues.append(",");
+                            }
+
+                            if (item instanceof String) {
+                                // 字符串需要加引号
+                                inValues.append("'").append(item.toString().replace("'", "''")).append("'");
+                            } else {
+                                // 数字类型直接转换
+                                inValues.append(item != null ? item.toString() : "NULL");
+                            }
+                        }
+                        processedSql = processedSql.replace(placeholder, inValues.toString());
+                        log.debug("批量操作参数 {} 展开: {} -> {}", entry.getKey(), placeholder, inValues);
+                    }
                 } else {
                     // 其他类型直接转换为字符串（不加引号，用于数字类型）
                     processedSql = processedSql.replace(placeholder, valueObj.toString());

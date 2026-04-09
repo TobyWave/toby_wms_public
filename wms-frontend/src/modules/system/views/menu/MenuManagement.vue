@@ -278,7 +278,7 @@
                         <div style="display: flex; align-items: center; gap: 12px;">
                           <el-input
                             v-model="menuForm.tableName"
-                            placeholder="如: sys_user"
+                            placeholder="如: sys_table"
                             clearable
                             style="width: 300px;"
                           >
@@ -288,7 +288,7 @@
                           </el-input>
                           <div style="color: #909399; font-size: 12px; flex: 1;">
                             <el-icon><InfoFilled /></el-icon>
-                            用于生成按钮的SQL语句，格式：数据库名.表名，如：sys_user
+                            用于生成按钮的SQL语句，格式：数据库名.表名，如：sys_table
                           </div>
                         </div>
                       </el-form-item>
@@ -298,7 +298,7 @@
                           v-model="menuForm.sqlText"
                           type="textarea"
                           :rows="2"
-                          placeholder="输入SQL语句，例如: SELECT * FROM sys_user WHERE deleted = 0"
+                          placeholder="输入SQL语句，例如: SELECT * FROM sys_table WHERE deleted = 0"
                         />
                         <div class="sql-actions">
                           <el-button type="primary" link @click="generateColumnsFromSql">
@@ -466,15 +466,6 @@
                       <el-tag v-if="hasDataSource(row)" type="success" size="small">已配置</el-tag>
                     </template>
                   </el-table-column>
-                  <el-table-column label="验证规则" width="130">
-                    <template #default="{ row }">
-                      <el-button type="primary" link size="small" @click="openValidationDialog(row)">
-                        <el-icon><Operation /></el-icon>
-                        配置
-                      </el-button>
-                      <el-tag v-if="hasValidationRules(row)" type="success" size="small">已配置</el-tag>
-                    </template>
-                  </el-table-column>
                   <el-table-column label="列表属性" width="280">
                     <template #default="{ row }">
                       <el-checkbox v-model="row.isPrimaryKey" size="small" @change="handlePrimaryKeyChange('master', null, row)">主键</el-checkbox>
@@ -482,14 +473,6 @@
                       <el-checkbox v-model="row.isSearchable" size="small" @change="handleSearchableChange(row)">查询</el-checkbox>
                       <el-checkbox v-model="row.isAdvancedSearch" size="small" :disabled="!row.isSearchable">高级</el-checkbox>
                       <el-checkbox v-model="row.isFuzzySearchable" size="small" :disabled="!row.isSearchable">模糊</el-checkbox>
-                    </template>
-                  </el-table-column>
-                       <el-table-column label="表单属性" width="225">
-                    <template #default="{ row }">
-                      <el-checkbox v-model="row.showInAdd" size="small">新增</el-checkbox>
-                      <el-checkbox v-model="row.showInEdit" size="small">编辑</el-checkbox>
-                      <el-checkbox v-model="row.hiddenInForm" size="small">隐藏</el-checkbox>
-                      <el-checkbox v-model="row.isReadonly" size="small">只读</el-checkbox>
                     </template>
                   </el-table-column>
                   <el-table-column label="操作" width="100" fixed="right" align="center">
@@ -533,7 +516,6 @@
                         <el-option label="新增按钮" value="ButtonType_AddButton" />
                         <el-option label="编辑按钮" value="ButtonType_EditButton" />
                         <el-option label="删除按钮" value="ButtonType_DeleteButton" />
-                        <el-option label="软删除按钮" value="ButtonType_SoftDeleteButton" />
                         <el-option label="导出按钮" value="ButtonType_ExportButton" />
                         <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
                         <el-option label="自定义弹窗按钮" value="ButtonType_CustomDialog" />
@@ -811,7 +793,7 @@
                         <div style="display: flex; align-items: center; gap: 12px;">
                           <el-input
                             v-model="detailTable.tableName"
-                            placeholder="如: order_detail"
+                            placeholder="如: sys_detail"
                             clearable
                             style="width: 300px;"
                           >
@@ -899,15 +881,6 @@
                             <el-tag v-if="row.dataSource" type="success" size="small">已配置</el-tag>
                           </template>
                         </el-table-column>
-                        <el-table-column label="验证规则" width="130">
-                          <template #default="{ row, $index }">
-                            <el-button type="primary" link size="small" @click="openDetailValidationDialog(index, $index)">
-                              <el-icon><Operation /></el-icon>
-                              配置
-                            </el-button>
-                            <el-tag v-if="hasValidationRules(row)" type="success" size="small">已配置</el-tag>
-                          </template>
-                        </el-table-column>
                         <el-table-column label="列表属性" width="280">
                           <template #default="{ row }">
                             <el-checkbox v-model="row.isPrimaryKey" size="small" @change="handleDetailPrimaryKeyChange(index, row)">主键</el-checkbox>
@@ -915,14 +888,6 @@
                             <el-checkbox v-model="row.isSearchable" size="small" @change="handleDetailSearchableChange(index, row)">查询</el-checkbox>
                             <el-checkbox v-model="row.isAdvancedSearch" size="small" :disabled="!row.isSearchable">高级</el-checkbox>
                             <el-checkbox v-model="row.isFuzzySearchable" size="small" :disabled="!row.isSearchable">模糊</el-checkbox>
-                          </template>
-                        </el-table-column>
-                        <el-table-column label="表单属性" width="225">
-                          <template #default="{ row }">
-                            <el-checkbox v-model="row.showInAdd" size="small">新增</el-checkbox>
-                            <el-checkbox v-model="row.showInEdit" size="small">编辑</el-checkbox>
-                            <el-checkbox v-model="row.hiddenInForm" size="small">隐藏</el-checkbox>
-                            <el-checkbox v-model="row.isReadonly" size="small">只读</el-checkbox>
                           </template>
                         </el-table-column>
                         <el-table-column label="操作" width="100" fixed="right" align="center">
@@ -966,7 +931,6 @@
                               <el-option label="新增按钮" value="ButtonType_AddButton" />
                               <el-option label="编辑按钮" value="ButtonType_EditButton" />
                               <el-option label="删除按钮" value="ButtonType_DeleteButton" />
-                              <el-option label="软删除按钮" value="ButtonType_SoftDeleteButton" />
                               <el-option label="导出按钮" value="ButtonType_ExportButton" />
                               <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
                               <el-option label="自定义弹窗按钮" value="ButtonType_CustomDialog" />
@@ -1294,14 +1258,14 @@
               v-model="dataSourceForm.sql"
               type="textarea"
               :rows="5"
-              placeholder="请输入SQL查询语句，如: SELECT id AS value, name AS label FROM sys_status WHERE deleted = 0"
+              placeholder="请输入SQL查询语句，如: SELECT id AS value, name AS label FROM sys_table WHERE deleted = 0"
             />
             <div class="form-tip">
               <p>说明: SQL查询需要返回两列:</p>
               <ul>
                 <li>第一列作为 value (值)</li>
                 <li>第二列作为 label (显示文本)</li>
-                <li>示例: SELECT id AS value, name AS label FROM sys_status</li>
+                <li>示例: SELECT id AS value, name AS label FROM sys_table</li>
               </ul>
             </div>
           </el-form-item>
@@ -1460,7 +1424,7 @@
           <el-form-item label="存储过程名称" required>
             <el-input
               v-model="currentButtonConfig.procedureName"
-              placeholder="例如: sp_update_user_status"
+              placeholder="例如: sp_procedureName"
               clearable
             >
               <template #prepend>
@@ -1713,7 +1677,7 @@
                     v-model="currentButtonConfig.pageConfig.sqlText"
                     type="textarea"
                     :rows="2"
-                    placeholder="输入SQL查询语句，例如: SELECT * FROM sys_user WHERE deleted = 0"
+                    placeholder="输入SQL查询语句，例如: SELECT * FROM sys_table WHERE deleted = 0"
                   />
                   <div class="sql-actions">
                     <el-button type="primary" link @click="generateColumnsFromButtonPageSql">
@@ -1917,16 +1881,6 @@
                       <el-tag v-if="row.dataSource" type="success" size="small">已配置</el-tag>
                     </template>
                   </el-table-column>
-                  <!-- 验证规则 -->
-                  <el-table-column label="验证规则" width="140">
-                    <template #default="{ row, $index }">
-                      <el-button type="primary" link size="small" @click="openButtonPageValidationDialog($index)">
-                        <el-icon><Operation /></el-icon>
-                        配置
-                      </el-button>
-                      <el-tag v-if="hasValidationRules(row)" type="success" size="small">已配置</el-tag>
-                    </template>
-                  </el-table-column>
                   <!-- 列表属性 -->
                   <el-table-column label="列表属性" width="420">
                     <template #default="{ row }">
@@ -1935,15 +1889,6 @@
                       <el-checkbox v-model="row.isSearchable" size="small">查询</el-checkbox>
                       <el-checkbox v-model="row.isAdvancedSearch" size="small" :disabled="!row.isSearchable">高级</el-checkbox>
                       <el-checkbox v-model="row.isFuzzySearchable" size="small" :disabled="!row.isSearchable">模糊</el-checkbox>
-                    </template>
-                  </el-table-column>
-                  <!-- 表单属性 -->
-                  <el-table-column label="表单属性" width="300">
-                    <template #default="{ row }">
-                      <el-checkbox v-model="row.showInAdd" size="small">新增</el-checkbox>
-                      <el-checkbox v-model="row.showInEdit" size="small">编辑</el-checkbox>
-                      <el-checkbox v-model="row.hiddenInForm" size="small">隐藏</el-checkbox>
-                      <el-checkbox v-model="row.isReadonly" size="small">只读</el-checkbox>
                     </template>
                   </el-table-column>
                   <!-- 操作 -->
@@ -1988,7 +1933,6 @@
                         <el-option label="新增按钮" value="ButtonType_AddButton" />
                         <el-option label="编辑按钮" value="ButtonType_EditButton" />
                         <el-option label="删除按钮" value="ButtonType_DeleteButton" />
-                        <el-option label="软删除按钮" value="ButtonType_SoftDeleteButton" />
                         <el-option label="导出按钮" value="ButtonType_ExportButton" />
                         <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
                         <!-- 弹窗页面配置中不允许再配置自定义弹窗按钮，防止无限嵌套 -->
@@ -2256,7 +2200,7 @@
                           v-model="currentButtonConfig.pageConfig.sqlText"
                           type="textarea"
                           :rows="2"
-                          placeholder="输入SQL查询语句，例如: SELECT * FROM sys_user WHERE deleted = 0"
+                          placeholder="输入SQL查询语句，例如: SELECT * FROM sys_table WHERE deleted = 0"
                         />
                         <div class="sql-actions">
                           <el-button type="primary" link @click="generateColumnsFromButtonPageSql">
@@ -2494,16 +2438,6 @@
                             <el-tag v-if="row.dataSource" type="success" size="small">已配置</el-tag>
                           </template>
                         </el-table-column>
-                        <!-- 验证规则 -->
-                        <el-table-column label="验证规则" width="140">
-                          <template #default="{ row, $index }">
-                            <el-button type="primary" link size="small" @click="openButtonPageValidationDialog($index)">
-                              <el-icon><Operation /></el-icon>
-                              配置
-                            </el-button>
-                            <el-tag v-if="hasValidationRules(row)" type="success" size="small">已配置</el-tag>
-                          </template>
-                        </el-table-column>
                         <!-- 列表属性 -->
                         <el-table-column label="列表属性" width="420">
                           <template #default="{ row }">
@@ -2512,15 +2446,6 @@
                             <el-checkbox v-model="row.isSearchable" size="small">查询</el-checkbox>
                             <el-checkbox v-model="row.isAdvancedSearch" size="small" :disabled="!row.isSearchable">高级</el-checkbox>
                             <el-checkbox v-model="row.isFuzzySearchable" size="small" :disabled="!row.isSearchable">模糊</el-checkbox>
-                          </template>
-                        </el-table-column>
-                        <!-- 表单属性 -->
-                        <el-table-column label="表单属性" width="300">
-                          <template #default="{ row }">
-                            <el-checkbox v-model="row.showInAdd" size="small">新增</el-checkbox>
-                            <el-checkbox v-model="row.showInEdit" size="small">编辑</el-checkbox>
-                            <el-checkbox v-model="row.hiddenInForm" size="small">隐藏</el-checkbox>
-                            <el-checkbox v-model="row.isReadonly" size="small">只读</el-checkbox>
                           </template>
                         </el-table-column>
                         <!-- 操作 -->
@@ -2565,7 +2490,6 @@
                               <el-option label="新增按钮" value="ButtonType_AddButton" />
                               <el-option label="编辑按钮" value="ButtonType_EditButton" />
                               <el-option label="删除按钮" value="ButtonType_DeleteButton" />
-                              <el-option label="软删除按钮" value="ButtonType_SoftDeleteButton" />
                               <el-option label="导出按钮" value="ButtonType_ExportButton" />
                               <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
                               <!-- 弹窗页面配置中不允许再配置自定义弹窗按钮，防止无限嵌套 -->
@@ -2963,7 +2887,7 @@
                           v-model="detailTable.sqlText"
                           type="textarea"
                           :rows="2"
-                          placeholder="输入SQL查询语句，例如: SELECT * FROM order_detail WHERE deleted = 0"
+                          placeholder="输入SQL查询语句，例如: SELECT * FROM sys_detail WHERE deleted = 0"
                         />
                         <div class="sql-actions">
                           <el-button type="primary" link @click="generateButtonPageDetailColumnsFromSql(detailIndex)">
@@ -3031,15 +2955,6 @@
                             <el-tag v-if="row.dataSource" type="success" size="small">已配置</el-tag>
                           </template>
                         </el-table-column>
-                        <el-table-column label="验证规则" width="140">
-                          <template #default="{ row, $index }">
-                            <el-button type="primary" link size="small" @click="openButtonPageDetailValidationDialog(detailIndex, $index)">
-                              <el-icon><Operation /></el-icon>
-                              配置
-                            </el-button>
-                            <el-tag v-if="hasValidationRules(row)" type="success" size="small">已配置</el-tag>
-                          </template>
-                        </el-table-column>
                         <el-table-column label="列表属性" width="400">
                           <template #default="{ row }">
                             <el-checkbox v-model="row.isPrimaryKey" size="small" @change="handleButtonPageDetailPrimaryKeyChange(detailIndex, row)">主键</el-checkbox>
@@ -3047,14 +2962,6 @@
                             <el-checkbox v-model="row.isSearchable" size="small" @change="handleButtonPageDetailSearchableChange(detailIndex, row)">查询</el-checkbox>
                             <el-checkbox v-model="row.isAdvancedSearch" size="small" :disabled="!row.isSearchable">高级</el-checkbox>
                             <el-checkbox v-model="row.isFuzzySearchable" size="small" :disabled="!row.isSearchable">模糊</el-checkbox>
-                          </template>
-                        </el-table-column>
-                        <el-table-column label="表单属性" width="320">
-                          <template #default="{ row }">
-                            <el-checkbox v-model="row.showInAdd" size="small">新增</el-checkbox>
-                            <el-checkbox v-model="row.showInEdit" size="small">编辑</el-checkbox>
-                            <el-checkbox v-model="row.hiddenInForm" size="small">隐藏</el-checkbox>
-                            <el-checkbox v-model="row.isReadonly" size="small">只读</el-checkbox>
                           </template>
                         </el-table-column>
                         <el-table-column label="操作" width="130" fixed="right" align="center">
@@ -3098,7 +3005,6 @@
                               <el-option label="新增按钮" value="ButtonType_AddButton" />
                               <el-option label="编辑按钮" value="ButtonType_EditButton" />
                               <el-option label="删除按钮" value="ButtonType_DeleteButton" />
-                              <el-option label="软删除按钮" value="ButtonType_SoftDeleteButton" />
                               <el-option label="导出按钮" value="ButtonType_ExportButton" />
                               <el-option label="自定义操作按钮" value="ButtonType_OperationButton" />
                               <!-- 弹窗页面配置中不允许再配置自定义弹窗按钮，防止无限嵌套 -->
@@ -4296,7 +4202,13 @@ const parseColumnConfig = (configJson: string | undefined) => {
       apiParams: btn.apiParams || '',
       pageConfig: btn.pageConfig || undefined,
       // 读取保存的配置类型，如果没有则默认为sql
-      buttonConfigType: btn.buttonConfigType || 'sql'
+      buttonConfigType: btn.buttonConfigType || 'sql',
+      // 存储过程配置字段
+      procedureName: btn.procedureName || '',
+      procedureParams: btn.procedureParams || '[]',
+      procedureReturnType: btn.procedureReturnType || 'resultSet',
+      // 表单字段配置
+      formFields: btn.formFields || ''
     }))
 
     // 解析从表配置
@@ -4357,7 +4269,13 @@ const parseColumnConfig = (configJson: string | undefined) => {
           apiParams: btn.apiParams || '',
           pageConfig: btn.pageConfig || undefined,
           // 读取保存的配置类型，如果没有则推断
-          buttonConfigType: btn.buttonConfigType || 'sql'
+          buttonConfigType: btn.buttonConfigType || 'sql',
+          // 存储过程配置字段
+          procedureName: btn.procedureName || '',
+          procedureParams: btn.procedureParams || '[]',
+          procedureReturnType: btn.procedureReturnType || 'resultSet',
+          // 表单字段配置
+          formFields: btn.formFields || ''
         }))
       }
 
@@ -4690,7 +4608,13 @@ const handleSaveMenu = async () => {
             apiUrl: btn.apiUrl || '',
             apiMethod: btn.apiMethod || '',
             apiParams: btn.apiParams || '',
-            buttonConfigType: btn.buttonConfigType || undefined
+            buttonConfigType: btn.buttonConfigType || undefined,
+            // 存储过程配置字段
+            procedureName: btn.procedureName || undefined,
+            procedureParams: btn.procedureParams || undefined,
+            procedureReturnType: btn.procedureReturnType || undefined,
+            // 表单字段配置
+            formFields: btn.formFields || undefined
           }
           // 确保 pageConfig 被正确复制，特别是 dataMapping、pageType、detailTables 等字段
           if (btn.pageConfig) {
@@ -4703,24 +4627,19 @@ const handleSaveMenu = async () => {
             if (btn.pageConfig.dataMapping && btn.pageConfig.dataMapping.trim()) {
               try {
                 const mappings = JSON.parse(btn.pageConfig.dataMapping)
-                console.log(`主表按钮 ${btn.buttonCode} 的 dataMapping 解析前:`, btn.pageConfig.dataMapping)
-                console.log(`主表按钮 ${btn.buttonCode} 的 dataMapping 解析后:`, mappings)
-
+                                
                 // 过滤掉 sourceField 和 targetField 都为空的映射
                 const validMappings = mappings.filter((m: any) =>
                   (m.sourceField && m.sourceField.trim()) ||
                   (m.targetField && m.targetField.trim())
                 )
 
-                console.log(`主表按钮 ${btn.buttonCode} 的 dataMapping 过滤后:`, validMappings)
-
+                
                 if (validMappings.length > 0) {
                   button.pageConfig.dataMapping = JSON.stringify(validMappings)
-                  console.log(`主表按钮 ${btn.buttonCode} 的 dataMapping 最终保存:`, button.pageConfig.dataMapping)
-                } else {
+                                  } else {
                   button.pageConfig.dataMapping = undefined
-                  console.log(`主表按钮 ${btn.buttonCode} 的 dataMapping 被完全过滤，设置为 undefined`)
-                }
+                                  }
               } catch (e) {
                 console.error('解析 dataMapping 失败:', e, btn.pageConfig.dataMapping)
                 button.pageConfig.dataMapping = undefined
@@ -4742,12 +4661,7 @@ const handleSaveMenu = async () => {
       if (detailTables.value.length > 0) {
         configToSave.detailTables = detailTables.value.map((table, index) => {
           // 调试：输出 dataMapping
-          console.log(`[保存从表 ${index}] tableLabel: ${table.tableLabel}`)
-          console.log(`  - dataMapping 类型:`, typeof table.dataMapping)
-          console.log(`  - dataMapping 长度:`, table.dataMapping?.length)
-          console.log(`  - dataMapping 内容:`, JSON.stringify(table.dataMapping))
-          console.log(`  - 完整 table 对象 keys:`, Object.keys(table))
-
+          
           const detailTable: any = {
             tableLabel: table.tableLabel,
             tableName: table.tableName,
@@ -4775,44 +4689,41 @@ const handleSaveMenu = async () => {
                 apiUrl: btn.apiUrl || '',
                 apiMethod: btn.apiMethod || '',
                 apiParams: btn.apiParams || '',
-                buttonConfigType: btn.buttonConfigType || undefined
+                buttonConfigType: btn.buttonConfigType || undefined,
+                // 存储过程配置字段
+                procedureName: btn.procedureName || undefined,
+                procedureParams: btn.procedureParams || undefined,
+                procedureReturnType: btn.procedureReturnType || undefined,
+                // 表单字段配置
+                formFields: btn.formFields || undefined
               }
               // 确保 pageConfig 被正确复制，特别是 dataMapping 字段和 detailTables
               if (btn.pageConfig) {
-                console.log(`[保存从表按钮] ${btn.buttonCode} 的 pageConfig:`, JSON.stringify(btn.pageConfig, null, 2))
-                console.log(`[保存从表按钮] ${btn.buttonCode} 的 pageConfig.pageType:`, btn.pageConfig.pageType)
-                console.log(`[保存从表按钮] ${btn.buttonCode} 的 pageConfig.detailTables:`, btn.pageConfig.detailTables)
-
+                
                 // 使用深拷贝确保 detailTables 等嵌套对象被正确复制
                 button.pageConfig = JSON.parse(JSON.stringify(btn.pageConfig))
 
                 // 删除内部使用的 _configType 标记
                 delete button.pageConfig._configType
 
-                console.log(`[保存从表按钮] ${btn.buttonCode} 深拷贝后的 pageConfig.detailTables:`, button.pageConfig.detailTables)
-
+                
                 // 处理 dataMapping：过滤无效映射
                 if (btn.pageConfig.dataMapping && btn.pageConfig.dataMapping.trim()) {
                   try {
                     const mappings = JSON.parse(btn.pageConfig.dataMapping)
-                    console.log(`从表按钮 ${btn.buttonCode} 的 dataMapping 解析前:`, btn.pageConfig.dataMapping)
-                    console.log(`从表按钮 ${btn.buttonCode} 的 dataMapping 解析后:`, mappings)
-
+                    
                     // 过滤掉 sourceField 和 targetField 都为空的映射
                     const validMappings = mappings.filter((m: any) =>
                       (m.sourceField && m.sourceField.trim()) ||
                       (m.targetField && m.targetField.trim())
                     )
 
-                    console.log(`从表按钮 ${btn.buttonCode} 的 dataMapping 过滤后:`, validMappings)
-
+                    
                     if (validMappings.length > 0) {
                       button.pageConfig.dataMapping = JSON.stringify(validMappings)
-                      console.log(`从表按钮 ${btn.buttonCode} 的 dataMapping 最终保存:`, button.pageConfig.dataMapping)
-                    } else {
+                                          } else {
                       button.pageConfig.dataMapping = undefined
-                      console.log(`从表按钮 ${btn.buttonCode} 的 dataMapping 被完全过滤，设置为 undefined`)
-                    }
+                                          }
                   } catch (e) {
                     console.error('解析 dataMapping 失败:', e, btn.pageConfig.dataMapping)
                     button.pageConfig.dataMapping = undefined
@@ -4831,23 +4742,17 @@ const handleSaveMenu = async () => {
             sortOrder: table.sortOrder
           }
 
-          console.log(`[保存从表 ${index}] 构建的 detailTable keys:`, Object.keys(detailTable))
-          console.log(`[保存从表 ${index}] detailTable.dataMapping:`, detailTable.dataMapping)
-
+          
           return detailTable
         })
 
         // 检查保存后的 detailTables
-        console.log('[保存] 所有从表配置后的 dataMapping 状态:')
-        configToSave.detailTables.forEach((dt: any, idx: number) => {
-          console.log(`  从表 ${idx} [${dt.tableLabel}]:`, dt.dataMapping ? `有 dataMapping (${dt.dataMapping.length} 项)` : '无 dataMapping')
-        })
+                configToSave.detailTables.forEach((dt: any, idx: number) => {
+                  })
 
         // 序列化测试
-        console.log('[保存] detailTables JSON 序列化测试:')
-        console.log('  完整 JSON:', JSON.stringify(configToSave, null, 2))
-        console.log('  detailTables JSON:', JSON.stringify(configToSave.detailTables, null, 2))
-      }
+                console.log('  完整 JSON:', JSON.stringify(configToSave, null, 2))
+              }
 
       // 压缩JSON存储，去掉空格和换行符节省空间
       menuForm.configJson = Object.keys(configToSave).length > 0
@@ -4855,16 +4760,13 @@ const handleSaveMenu = async () => {
         : ''
 
       // 调试：输出最终保存的 configJson
-      console.log('保存菜单配置，configJson:', menuForm.configJson)
-      console.log('解析后的 configToSave:', configToSave)
-
+            
       // 检查 detailTables 是否在 configJson 中
       try {
         const parsed = JSON.parse(menuForm.configJson)
         console.log('[保存] 解析 configJson 后的 detailTables:', parsed.detailTables)
         if (parsed.detailTables && parsed.detailTables[0]) {
-          console.log('[保存] 第一个从表的 dataMapping:', parsed.detailTables[0].dataMapping)
-        }
+                  }
       } catch (e) {
         console.error('[保存] 解析 configJson 失败:', e)
       }
@@ -4900,17 +4802,12 @@ const handleSaveMenu = async () => {
       }
 
       // 调试：记录发送给API的完整数据
-      console.log('[API调用] 发送的 menuForm 数据:', JSON.stringify(menuForm, null, 2))
-      console.log('[API调用] menuForm.configJson:', menuForm.configJson)
-      console.log('[API调用] menuForm.configJson 长度:', menuForm.configJson?.length)
-
+                  
       // 验证 configJson 中的 dataMapping
       try {
         const parsedConfig = JSON.parse(menuForm.configJson || '{}')
-        console.log('[API调用] 解析 configJson 后的 detailTables:', parsedConfig.detailTables)
-        if (parsedConfig.detailTables && parsedConfig.detailTables[0]) {
-          console.log('[API调用] 第一个从表的 dataMapping:', parsedConfig.detailTables[0].dataMapping)
-        }
+                if (parsedConfig.detailTables && parsedConfig.detailTables[0]) {
+                  }
       } catch (e) {
         console.error('[API调用] 解析 configJson 失败:', e)
       }
@@ -4949,9 +4846,7 @@ const handleSaveMenu = async () => {
       }
 
       // 调试：记录发送给API的完整数据（新增）
-      console.log('[API调用-新增] 发送的 menuForm 数据:', JSON.stringify(menuForm, null, 2))
-      console.log('[API调用-新增] menuForm.configJson:', menuForm.configJson)
-
+            
       // 构建只包含后端支持字段的请求对象
       // 注意：treeConfig 是前端表单字段，不应该发送给后端
       const createData: any = {
@@ -5091,15 +4986,10 @@ const addDetailColumn = (tableIndex: number) => {
       width: '',
       controlTypeCode: 'ControlType_String',
       dataSource: '',
-      isReadonly: false,
       isHidden: false,
       isSearchable: false,
       isAdvancedSearch: false,
-      isFuzzySearchable: false,
-      isRequired: false,
-      showInAdd: true,
-      showInEdit: true,
-      hiddenInForm: false
+      isFuzzySearchable: false
     })
   }
 }
@@ -5224,16 +5114,10 @@ const generateDetailColumns = async (tableIndex: number) => {
           columnName: newCol.columnName || systemFieldNameMap[fieldNameLower] || '', // 系统字段使用默认列名
           width: newCol.width || '',
           controlTypeCode: newCol.controlTypeCode || defaultControlType,
-          dataSource: newCol.dataSource || '',
-          isReadonly: isSystemField,
           isPrimaryKey: isPrimaryKey, // id 字段默认为主键
           isHidden: isSystemField,
           isSearchable: newCol.isSearchable || false,
-          isFuzzySearchable: newCol.isFuzzySearchable || false,
-          isRequired: false,
-          showInAdd: !isSystemField,
-          showInEdit: !isSystemField && fieldNameLower !== 'create_time' && fieldNameLower !== 'create_by',
-          validationRules: undefined
+          isFuzzySearchable: newCol.isFuzzySearchable || false
         })
       }
     })
@@ -5335,6 +5219,15 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
   const valuesStr = fieldNames.length > 0 ? fieldNames.map((f: any) => `#{${f}}`).join(',\n    ') : '#{字段1}, #{字段2}, #{字段3}'
   const setStr = fieldNames.length > 0 ? fieldNames.map((f: any) => `${f} = #{${f}}`).join(',\n    ') : '字段1 = #{字段1}, 字段2 = #{字段2}'
 
+  // 获取主键字段名
+  const primaryKeyColumn = (table.columnList || []).find((col: any) => col.isPrimaryKey === true)
+  const primaryKeyField = primaryKeyColumn?.field || 'id'
+
+  // 编辑按钮使用单条记录，使用 =
+  const whereClause = `WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+  // 删除按钮使用 IN 子句，支持批量操作，单条和多条性能一样
+  const whereStr = `WHERE ${primaryKeyField} IN (#{${primaryKeyField}});`
+
   const defaultButtons = [
     {
       id: undefined,
@@ -5361,7 +5254,7 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       sortNumber: 2,
       pageType: '',
       pageValue: '',
-      sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\nWHERE id = #{id};`,
+      sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\n${whereClause}`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -5376,7 +5269,7 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       sortNumber: 3,
       pageType: '',
       pageValue: '',
-      sqlText: `DELETE FROM ${tableName}\nWHERE id = #{id};`,
+      sqlText: `DELETE FROM ${tableName}\n${whereStr}`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -5539,6 +5432,16 @@ const openDetailButtonConfigDialog = (tableIndex: number, buttonIndex: number) =
     editableButtonSql.value = button.pageConfig?.sqlText || ''
   } else if (configType === 'procedure') {
     buttonConfigType.value = 'procedure'
+    // 确保存储过程字段存在
+    if (!currentButtonConfig.value.procedureName) {
+      currentButtonConfig.value.procedureName = ''
+    }
+    if (!currentButtonConfig.value.procedureParams) {
+      currentButtonConfig.value.procedureParams = '[]'
+    }
+    if (!currentButtonConfig.value.procedureReturnType) {
+      currentButtonConfig.value.procedureReturnType = 'resultSet'
+    }
     // 初始化存储过程配置
     if (button.procedureParams && button.procedureParams !== '[]') {
       try {
@@ -5765,16 +5668,10 @@ const generateColumnsFromSql = async () => {
           columnName: newCol.columnName || systemFieldNameMap[fieldNameLower] || '', // 系统字段使用默认列名
           width: newCol.width || '',
           controlTypeCode: newCol.controlTypeCode || defaultControlType,
-          dataSource: newCol.dataSource || '',
-          isReadonly: isSystemField, // 系统字段默认只读
           isPrimaryKey: isPrimaryKey, // id 字段默认为主键
           isHidden: isSystemField, // 系统字段默认隐藏
           isSearchable: newCol.isSearchable || false,
-          isFuzzySearchable: newCol.isFuzzySearchable || false,
-          isRequired: false,
-          showInAdd: isPrimaryKey ? true : !isSystemField, // 主键字段在新增时虽然隐藏但需要提交，其他系统字段不在新增时显示
-          showInEdit: isPrimaryKey ? true : (!isSystemField && fieldNameLower !== 'create_time' && fieldNameLower !== 'create_by'), // 主键字段在编辑时虽然隐藏但需要提交（用于WHERE条件），其他系统字段不显示
-          validationRules: undefined
+          isFuzzySearchable: newCol.isFuzzySearchable || false
         })
       }
     })
@@ -5802,15 +5699,10 @@ const addColumn = () => {
     width: '',
     controlTypeCode: 'ControlType_String',
     dataSource: '',
-    isReadonly: false,
     isHidden: false,
     isSearchable: false,
     isAdvancedSearch: false,
-    isFuzzySearchable: false,
-    isRequired: false,
-    showInAdd: true,
-    showInEdit: true,
-    hiddenInForm: false
+    isFuzzySearchable: false
   })
 }
 
@@ -6236,7 +6128,10 @@ const generateDefaultButtons = () => {
 
   // 编辑/删除/查看按钮：只需要其他可编辑字段，WHERE条件使用主键
   const setStr = fieldNames.length > 0 ? fieldNames.map((f: any) => `${f} = #{${f}}`).join(',\n    ') : '字段1 = #{字段1}, 字段2 = #{字段2}'
-  const whereStr = `WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+  // 编辑按钮使用单条记录，使用 =
+  const whereClause = `WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+  // 删除按钮使用 IN 子句，支持批量操作，单条和多条性能一样
+  const whereStr = `WHERE ${primaryKeyField} IN (#{${primaryKeyField}});`
 
   const defaultButtons = [
     {
@@ -6264,7 +6159,7 @@ const generateDefaultButtons = () => {
       sortNumber: 2,
       pageType: '',
       pageValue: '',
-      sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\n${whereStr}`,
+      sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\n${whereClause}`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -6351,7 +6246,6 @@ const getButtonTypeName = (typeCode: string | undefined) => {
     'ButtonType_AddButton': '新增按钮',
     'ButtonType_EditButton': '编辑按钮',
     'ButtonType_DeleteButton': '删除按钮',
-    'ButtonType_SoftDeleteButton': '软删除按钮',
     'ButtonType_ExportButton': '导出按钮',
     'ButtonType_OperationButton': '自定义操作',
     'ButtonType_CustomDialog': '自定义弹窗'
@@ -6403,17 +6297,11 @@ const getPageTypePlaceholder = () => {
 
 /**
  * 判断是否应该显示表单字段配置
- * 只有需要表单输入的按钮类型才显示表单字段配置
+ * 所有按钮类型都显示表单字段配置，删除和导出按钮可能需要配置参数
  */
 const shouldShowFormFieldConfig = () => {
-  const buttonType = currentButtonConfig.value?.typeCode
-  // 不需要表单输入的按钮类型
-  const noFormButtonTypes = [
-    'ButtonType_DeleteButton',    // 删除按钮 - 只需ID
-    'ButtonType_SoftDeleteButton', // 软删除按钮 - 只需ID
-    'ButtonType_ExportButton'     // 导出按钮 - 不需要表单输入
-  ]
-  return !noFormButtonTypes.includes(buttonType)
+  // 所有按钮类型都显示表单字段配置
+  return true
 }
 
 /**
@@ -6483,8 +6371,7 @@ const autoLoadFormFieldsForButton = (button: any) => {
   // Save to button's formFields
   button.formFields = JSON.stringify(formFields, null, 2)
 
-  console.log(`自动为 ${button.typeCode} 加载了 ${formFields.length} 个表单字段`)
-}
+  }
 
 // 监听按钮的 formFields 变化，自动更新 SQL
 watch(() => currentButtonConfig.value?.formFields, (newFormFields) => {
@@ -6778,12 +6665,6 @@ const openButtonConfigDialog = (button: any) => {
   currentButtonConfig.value = JSON.parse(JSON.stringify(button))
   currentDetailTableIndex.value = -1 // 标记为主表按钮
 
-  // 打印调试信息
-  console.log('打开按钮配置:', {
-    buttonConfigType: currentButtonConfig.value.buttonConfigType,
-    pageType: currentButtonConfig.value.pageType,
-    hasPageConfig: !!currentButtonConfig.value.pageConfig
-  })
 
   // 直接使用保存的 buttonConfigType，如果是自定义弹窗按钮强制使用页面配置
   let configType = currentButtonConfig.value.buttonConfigType
@@ -6807,6 +6688,16 @@ const openButtonConfigDialog = (button: any) => {
     editableButtonApiParams.value = ''
   } else if (configType === 'procedure') {
     buttonConfigType.value = 'procedure'
+    // 确保存储过程字段存在
+    if (!currentButtonConfig.value.procedureName) {
+      currentButtonConfig.value.procedureName = ''
+    }
+    if (!currentButtonConfig.value.procedureParams) {
+      currentButtonConfig.value.procedureParams = '[]'
+    }
+    if (!currentButtonConfig.value.procedureReturnType) {
+      currentButtonConfig.value.procedureReturnType = 'resultSet'
+    }
     // 初始化存储过程配置
     if (button.procedureParams && button.procedureParams !== '[]') {
       try {
@@ -7022,12 +6913,21 @@ const saveButtonConfig = async () => {
       ElMessage.success('API配置已保存')
     } else if (buttonConfigType.value === 'procedure') {
       // 保存存储过程配置
-      if (!button.procedureName || !button.procedureName.trim()) {
+      // 直接从 currentButtonConfig 读取值，因为 button 就是 currentButtonConfig.value
+      console.log('[MenuManagement] 保存存储过程配置前，currentButtonConfig.value:', JSON.stringify(currentButtonConfig.value, null, 2))
+      console.log('[MenuManagement] procedureName值:', currentButtonConfig.value.procedureName)
+      console.log('[MenuManagement] procedureParams值:', currentButtonConfig.value.procedureParams)
+      console.log('[MenuManagement] procedureReturnType值:', currentButtonConfig.value.procedureReturnType)
+
+      const procedureName = currentButtonConfig.value.procedureName?.trim() || ''
+      if (!procedureName) {
         ElMessage.error('请输入存储过程名称')
         return
       }
-      button.procedureName = button.procedureName.trim()
-      button.procedureReturnType = button.procedureReturnType || 'resultSet'
+
+      // 显式设置值到 button 对象
+      button.procedureName = procedureName
+      button.procedureReturnType = currentButtonConfig.value.procedureReturnType || 'resultSet'
 
       // 根据配置模式保存参数
       if (procedureConfigMode.value === 'simple') {
@@ -7044,10 +6944,10 @@ const saveButtonConfig = async () => {
         button.procedureParams = JSON.stringify(params)
       } else {
         // 高级模式：直接使用 procedureParams
-        if (!button.procedureParams) {
-          button.procedureParams = '[]'
-        }
+        button.procedureParams = currentButtonConfig.value.procedureParams || '[]'
       }
+
+      console.log('[MenuManagement] 保存存储过程配置后，button:', JSON.stringify(button, null, 2))
 
       // 存储过程配置时，清空页面和SQL、API相关参数
       button.pageType = ''
@@ -7107,9 +7007,16 @@ const saveButtonConfig = async () => {
     button.apiUrl = button.apiUrl || ''
     button.apiMethod = button.apiMethod || ''
     button.apiParams = button.apiParams || ''
-    button.procedureName = button.procedureName || ''
-    button.procedureParams = button.procedureParams || ''
-    button.procedureReturnType = button.procedureReturnType || 'resultSet'
+    // 存储过程相关字段 - 只有在 procedure 配置类型时才保存
+    if (button.buttonConfigType === 'procedure') {
+      button.procedureName = button.procedureName || ''
+      button.procedureParams = button.procedureParams || '[]'
+      button.procedureReturnType = button.procedureReturnType || 'resultSet'
+    } else {
+      delete button.procedureName
+      delete button.procedureParams
+      delete button.procedureReturnType
+    }
     button.formFields = button.formFields || ''
 
     buttonConfigDialogVisible.value = false
@@ -7292,14 +7199,11 @@ const addButtonPageColumn = () => {
     columnName: '',
     controlTypeCode: 'ControlType_String',
     width: '',
-    isReadonly: false,
+    dataSource: '',
     isPrimaryKey: false,
     isHidden: false,
     isSearchable: false,
-    isFuzzySearchable: false,
-    isRequired: false,
-    showInAdd: true,
-    showInEdit: true
+    isFuzzySearchable: false
   })
 }
 
@@ -7440,15 +7344,10 @@ const generateColumnsFromButtonPageSql = async () => {
           width: newCol.width || '',
           controlTypeCode: newCol.controlTypeCode || defaultControlType,
           dataSource: newCol.dataSource || '',
-          isReadonly: isSystemField,
           isPrimaryKey: isPrimaryKey,
           isHidden: isSystemField,
           isSearchable: newCol.isSearchable || false,
-          isFuzzySearchable: newCol.isFuzzySearchable || false,
-          isRequired: false,
-          showInAdd: !isSystemField,
-          showInEdit: !isSystemField && fieldNameLower !== 'create_time' && fieldNameLower !== 'create_by',
-          validationRules: undefined
+          isFuzzySearchable: newCol.isFuzzySearchable || false
         })
       }
     })
@@ -7699,7 +7598,10 @@ const generateButtonPageDefaultButtons = () => {
 
   // 编辑/删除/查看按钮：只需要其他可编辑字段，WHERE条件使用主键
   const setStr = fieldNames.length > 0 ? fieldNames.map((f: any) => `${f} = #{${f}}`).join(',\n    ') : '字段1 = #{字段1}, 字段2 = #{字段2}'
-  const whereStr = `WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+  // 编辑按钮使用单条记录，使用 =
+  const whereClause = `WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+  // 删除按钮使用 IN 子句，支持批量操作，单条和多条性能一样
+  const whereStr = `WHERE ${primaryKeyField} IN (#{${primaryKeyField}});`
 
   // 检查是否已经有默认按钮
   const buttonList = pageConfig.buttonList
@@ -7740,7 +7642,7 @@ const generateButtonPageDefaultButtons = () => {
       sortNumber: maxSortNumber + 2,
       pageType: '',
       pageValue: '',
-      sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\n${whereStr}`,
+      sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\n${whereClause}`,
       apiUrl: '',
       apiMethod: '',
       apiParams: ''
@@ -7819,7 +7721,7 @@ const generateButtonPageDefaultButtons = () => {
     })
   }
 
-  ElMessage.success(`已生成默认按钮（共5个：新增、编辑、删除、导出、自定义操作）`)
+  ElMessage.success(`已生成默认按钮（共4个：新增、编辑、删除、导出、自定义操作）`)
 }
 
 // ==================== 弹窗页面从表管理方法 ====================
@@ -8038,15 +7940,10 @@ const generateButtonPageDetailColumnsFromSql = async (detailIndex: number) => {
         width: newCol.width || '',
         controlTypeCode: newCol.controlTypeCode || defaultControlType,
         dataSource: newCol.dataSource || '',
-        isReadonly: isSystemField,
         isPrimaryKey: isPrimaryKey,
         isHidden: isSystemField,
         isSearchable: newCol.isSearchable || false,
-        isFuzzySearchable: newCol.isFuzzySearchable || false,
-        isRequired: false,
-        showInAdd: !isSystemField,
-        showInEdit: !isSystemField && fieldNameLower !== 'create_time' && fieldNameLower !== 'create_by',
-        validationRules: undefined
+        isFuzzySearchable: newCol.isFuzzySearchable || false
       })
     })
 
@@ -8214,8 +8111,10 @@ const generateButtonPageDetailDefaultButtons = (detailIndex: number) => {
   const valuesStr = fieldNames.length > 0 ? fieldNames.map((f: any) => `#{${f}}`).join(',\n    ') : '#{字段1}, #{字段2}, #{字段3}'
   const setStr = fieldNames.length > 0 ? fieldNames.map((f: any) => `${f} = #{${f}}`).join(',\n    ') : '字段1 = #{字段1}, 字段2 = #{字段2}'
 
-  // WHERE 子句使用主键字段
+  // 编辑按钮使用单条记录，使用 =
   const whereClause = `WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+  // 删除按钮使用 IN 子句，支持批量操作，单条和多条性能一样
+  const whereStr = `WHERE ${primaryKeyField} IN (#{${primaryKeyField}});`
 
   const defaultButtons = [
     {
@@ -8243,7 +8142,7 @@ const generateButtonPageDetailDefaultButtons = (detailIndex: number) => {
       typeCode: 'ButtonType_DeleteButton',
       menuPositionCode: 'MenuPosition_Row',
       sortNumber: 3,
-      sqlText: `DELETE FROM ${tableName}\n${whereClause}`
+      sqlText: `DELETE FROM ${tableName}\n${whereStr}`
     },
     {
       buttonCode: `btn_page_detail_${detailIndex}_export`,
@@ -8439,16 +8338,6 @@ WHERE ${primaryKeyField} = #{${primaryKeyField}};`
 -- ⚠️ 错误：未在从表列配置中勾选主键字段！`
       }
       return `DELETE FROM ${tableName}
-WHERE ${primaryKeyField} = #{${primaryKeyField}};`
-
-    case 'ButtonType_SoftDeleteButton':
-      // 软删除SQL
-      if (!primaryKeyColumn) {
-        return `-- ❌ 软删除${detailTable.tableLabel}
--- ⚠️ 错误：未在从表列配置中勾选主键字段！`
-      }
-      return `UPDATE ${tableName}
-SET deleted = 1
 WHERE ${primaryKeyField} = #{${primaryKeyField}};`
 
     case 'ButtonType_ExportButton':
