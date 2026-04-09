@@ -2098,6 +2098,13 @@ const hasButtonSql = (btn: any): boolean => {
 }
 
 /**
+ * 判断按钮是否配置了存储过程
+ */
+const hasButtonStoredProcedure = (btn: any): boolean => {
+  return !!(btn.procedureName && btn.procedureName.trim())
+}
+
+/**
  * 判断按钮是否支持批量操作（使用 IN 子句）
  * 统一使用 IN 子句，不管是单选还是多选，简化逻辑
  * @param btn 按钮配置
@@ -2476,7 +2483,65 @@ const buildButtonSqlParams = (formData: any) => {
 }
 
 /**
- * 执行按钮操作 (优先API,其次SQL)
+ * 构建存储过程调用SQL语句
+ * @param btn 按钮配置
+ * @param data 数据
+ * @returns CALL SQL语句
+ */
+const buildProcedureCallSql = (btn: any, data: any | any[] | null): string => {
+  if (!btn.procedureName) {
+    throw new Error('未配置存储过程名称')
+  }
+
+  // 处理存储过程参数
+  let procedureParams: any[] = []
+  if (btn.procedureParams) {
+    try {
+      procedureParams = typeof btn.procedureParams === 'string'
+        ? JSON.parse(btn.procedureParams)
+        : btn.procedureParams
+    } catch (error) {
+      console.error('[ButtonPageContent] 解析存储过程参数失败:', error)
+      procedureParams = []
+    }
+  }
+
+  // 构建参数值列表
+  const paramValues: any[] = []
+  for (const param of procedureParams) {
+    if (param.valueType === 'field' && param.sourceField) {
+      let value: any
+      if (Array.isArray(data) && data.length > 0) {
+        // 批量操作：使用第一个选中行的字段值
+        value = data[0][param.sourceField]
+      } else if (data && typeof data === 'object') {
+        value = data[param.sourceField]
+      }
+      // 字符串类型需要加引号
+      if (typeof value === 'string') {
+        paramValues.push(`'${value.replace(/'/g, "''")}'`)
+      } else if (value === null || value === undefined) {
+        paramValues.push('NULL')
+      } else {
+        paramValues.push(value)
+      }
+    } else if (param.valueType === 'constant') {
+      const constValue = param.constantValue
+      if (typeof constValue === 'string') {
+        paramValues.push(`'${constValue.replace(/'/g, "''")}'`)
+      } else if (constValue === null || constValue === undefined) {
+        paramValues.push('NULL')
+      } else {
+        paramValues.push(constValue)
+      }
+    }
+  }
+
+  return `CALL ${btn.procedureName}(${paramValues.join(', ')})`
+}
+
+/**
+ * 执行按钮操作 (优先API,其次SQL/存储过程)
  * @param btn 按钮配置
  * @param data 表单数据
  * @param menuId 菜单ID
@@ -2485,8 +2550,12 @@ const buildButtonSqlParams = (formData: any) => {
 const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: string, action?: string | any) => {
   if (hasButtonApi(btn)) {
     return await executeButtonApi(btn, data)
-  } else if (hasButtonSql(btn)) {
-    const sql = btn.sqlText || btn.url
+  } else if (hasButtonSql(btn) || hasButtonStoredProcedure(btn)) {
+    // 如果是存储过程配置，构建CALL语句
+    let sql = btn.sqlText || btn.url
+    if (hasButtonStoredProcedure(btn)) {
+      sql = buildProcedureCallSql(btn, data)
+    }
 
     // 如果 action 是对象（从表参数），先提取出来，使用默认 'custom' 来推导 sqlAction
     let detailParams: any = null
@@ -2530,7 +2599,7 @@ const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: 
 
     return await menuApi.queryDynamicData(requestParams as any)
   } else {
-    throw new Error('按钮未配置SQL或API')
+    throw new Error('按钮未配置SQL或API或存储过程')
   }
 }
 
@@ -2639,8 +2708,8 @@ const handleButtonClick = async (btn: ButtonConfig) => {
         })
 
         const menuId = getCurrentMenuId()
-        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
-          ElMessage.error('未配置删除API或SQL')
+        if (!hasButtonApi(btn) && !hasButtonSql(btn) && !hasButtonStoredProcedure(btn)) {
+          ElMessage.error('未配置删除API或SQL或存储过程')
           return
         }
 
@@ -2680,8 +2749,8 @@ const handleButtonClick = async (btn: ButtonConfig) => {
         })
 
         const menuId = getCurrentMenuId()
-        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
-          ElMessage.error('未配置软删除API或SQL')
+        if (!hasButtonApi(btn) && !hasButtonSql(btn) && !hasButtonStoredProcedure(btn)) {
+          ElMessage.error('未配置软删除API或SQL或存储过程')
           return
         }
 
@@ -2711,8 +2780,8 @@ const handleButtonClick = async (btn: ButtonConfig) => {
     case 'ButtonType_OperationButton':
       try {
         const menuId = getCurrentMenuId()
-        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
-          ElMessage.error('未配置操作API或SQL')
+        if (!hasButtonApi(btn) && !hasButtonSql(btn) && !hasButtonStoredProcedure(btn)) {
+          ElMessage.error('未配置操作API或SQL或存储过程')
           return
         }
 
@@ -2786,8 +2855,8 @@ const handleRowButtonClick = async (btn: ButtonConfig, row: any) => {
         })
 
         const menuId = getCurrentMenuId()
-        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
-          ElMessage.error('未配置删除API或SQL')
+        if (!hasButtonApi(btn) && !hasButtonSql(btn) && !hasButtonStoredProcedure(btn)) {
+          ElMessage.error('未配置删除API或SQL或存储过程')
           return
         }
 
@@ -2805,8 +2874,8 @@ const handleRowButtonClick = async (btn: ButtonConfig, row: any) => {
     case 'ButtonType_OperationButton':
       try {
         const menuId = getCurrentMenuId()
-        if (!hasButtonApi(btn) && !hasButtonSql(btn)) {
-          ElMessage.error('未配置操作API或SQL')
+        if (!hasButtonApi(btn) && !hasButtonSql(btn) && !hasButtonStoredProcedure(btn)) {
+          ElMessage.error('未配置操作API或SQL或存储过程')
           return
         }
 
