@@ -135,6 +135,15 @@ public class ButtonConfigDO {
     // ==================== 按钮行为配置字段 ====================
 
     /**
+     * 按钮颜色类型
+     * 用于自定义操作按钮和自定义弹窗按钮的颜色配置
+     * 可选值：primary（蓝色）、success（绿色）、warning（橙色）、danger（红色）、info（灰色）
+     * 为空时使用默认颜色
+     */
+    @JsonProperty("colorType")
+    private String colorType;
+
+    /**
      * 是否显示表单
      * true=点击按钮显示表单，false=直接执行操作
      * 默认值：false

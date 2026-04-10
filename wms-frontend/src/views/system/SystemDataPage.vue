@@ -144,7 +144,7 @@
           <el-button
             v-for="btn in buttonBarButtons"
             :key="btn.id || btn.buttonCode"
-            :type="getButtonType(btn.typeCode)"
+            :type="getButtonType(btn.typeCode, btn.colorType)"
             :icon="btn.icon"
             @click="handleButtonClick(btn)"
           >
@@ -271,27 +271,15 @@
           <template #default="{ row }">
             <!-- 布尔值类型显示为是/否 -->
             <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
-              <el-tag :type="row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? 'success' : 'info'">
-                {{ row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? t('common.yes') : t('common.no') }}
-              </el-tag>
+              {{ row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? t('common.yes') : t('common.no') }}
             </span>
             <!-- 下拉框类型且配置了数据源，使用字典映射显示 -->
             <span v-else-if="(col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource">
-              <el-tag :type="getDictionaryTagType(col.field, row[col.field])">
-                {{ getDictionaryLabel(col.field, row[col.field]) }}
-              </el-tag>
+              {{ getDictionaryLabel(col.field, row[col.field]) }}
             </span>
-            <!-- 多选下拉框类型，显示为逗号分隔的标签列表 -->
+            <!-- 多选下拉框类型，显示为逗号分隔的文本 -->
             <span v-else-if="col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource">
-              <el-tag
-                v-for="(val, idx) in (row[col.field] ? String(row[col.field]).split(',') : [])"
-                :key="idx"
-                :type="getDictionaryTagType(col.field, val.trim())"
-                style="margin-right: 4px; margin-bottom: 4px;"
-              >
-                {{ getDictionaryLabel(col.field, val.trim()) }}
-              </el-tag>
-              <span v-if="!row[col.field]" class="table-cell-text">{{ row[col.field] }}</span>
+              {{ row[col.field] ? String(row[col.field]).split(',').map((val: string) => getDictionaryLabel(col.field, val.trim())).join(', ') : row[col.field] }}
             </span>
             <!-- 文件上传类型，显示下载链接 -->
             <div v-else-if="col.controlTypeCode === 'ControlType_FileUpload' && row[col.field]" class="file-link">
@@ -325,8 +313,8 @@
             <el-button
               v-for="btn in rowButtons"
               :key="btn.id"
-              :type="getButtonType(btn.typeCode)"
-              link
+              :type="getButtonType(btn.typeCode, btn.colorType)"
+              :link="!btn.colorType"
               size="small"
               @click="handleRowButtonClick(btn, row)"
               class="operation-button"
@@ -375,7 +363,7 @@
           <el-button
             v-for="btn in getDetailTableButtonBarButtons(detailTable)"
             :key="btn.buttonCode"
-            :type="getButtonType(btn.typeCode)"
+            :type="getButtonType(btn.typeCode, btn.colorType)"
             :icon="btn.icon"
             size="small"
             @click="handleDetailTableButtonClick(detailTable, btn, Number(dtIndex))"
@@ -406,9 +394,7 @@
           >
             <template #default="{ row }">
               <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
-                <el-tag :type="row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? 'success' : 'info'">
-                  {{ row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? t('common.yes') : t('common.no') }}
-                </el-tag>
+                {{ row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? t('common.yes') : t('common.no') }}
               </span>
               <span v-else>{{ row[col.field] }}</span>
             </template>
@@ -418,8 +404,8 @@
               <el-button
                 v-for="btn in getDetailTableRowButtons(detailTable)"
                 :key="btn.buttonCode"
-                :type="getButtonType(btn.typeCode)"
-                link
+                :type="getButtonType(btn.typeCode, btn.colorType)"
+                :link="!btn.colorType"
                 size="small"
                 @click="handleDetailTableRowButtonClick(detailTable, btn, row, Number(dtIndex))"
               >
@@ -580,7 +566,7 @@
             <el-button
               v-for="btn in rightButtonBarButtons"
               :key="btn.id || btn.buttonCode"
-              :type="getButtonType(btn.typeCode)"
+              :type="getButtonType(btn.typeCode, btn.colorType)"
               :icon="btn.icon"
               @click="handleRightButtonClick(btn)"
             >
@@ -612,27 +598,15 @@
               <template #default="{ row }">
                 <!-- 布尔值类型显示为是/否 -->
                 <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
-                  <el-tag :type="row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? 'success' : 'info'">
-                    {{ row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? t('common.yes') : t('common.no') }}
-                  </el-tag>
+                  {{ row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? t('common.yes') : t('common.no') }}
                 </span>
                 <!-- 下拉框类型且配置了数据源，使用字典映射显示 -->
                 <span v-else-if="(col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource">
-                  <el-tag :type="getDictionaryTagType(col.field, row[col.field])">
-                    {{ getDictionaryLabel(col.field, row[col.field]) }}
-                  </el-tag>
+                  {{ getDictionaryLabel(col.field, row[col.field]) }}
                 </span>
-                <!-- 多选下拉框类型，显示为逗号分隔的标签列表 -->
+                <!-- 多选下拉框类型，显示为逗号分隔的文本 -->
                 <span v-else-if="col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource">
-                  <el-tag
-                    v-for="(val, idx) in (row[col.field] ? String(row[col.field]).split(',') : [])"
-                    :key="idx"
-                    :type="getDictionaryTagType(col.field, val.trim())"
-                    style="margin-right: 4px; margin-bottom: 4px;"
-                  >
-                    {{ getDictionaryLabel(col.field, val.trim()) }}
-                  </el-tag>
-                  <span v-if="!row[col.field]" class="table-cell-text">{{ row[col.field] }}</span>
+                  {{ row[col.field] ? String(row[col.field]).split(',').map((val: string) => getDictionaryLabel(col.field, val.trim())).join(', ') : row[col.field] }}
                 </span>
                 <!-- 文本类型，使用show-overflow-tooltip -->
                 <span v-else class="table-cell-text">{{ row[col.field] }}</span>
@@ -643,8 +617,8 @@
                 <el-button
                   v-for="btn in rightRowButtons"
                   :key="btn.id"
-                  :type="getButtonType(btn.typeCode)"
-                  link
+                  :type="getButtonType(btn.typeCode, btn.colorType)"
+                  :link="!btn.colorType"
                   size="small"
                   @click="handleRightRowButtonClick(btn, row)"
                   class="operation-button"
@@ -851,27 +825,15 @@
         >
           <!-- 布尔值显示 -->
           <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
-            <el-tag :type="viewFormData[col.field] === 1 || viewFormData[col.field] === '1' || viewFormData[col.field] === true ? 'success' : 'info'">
-              {{ viewFormData[col.field] === 1 || viewFormData[col.field] === '1' || viewFormData[col.field] === true ? t('common.yes') : t('common.no') }}
-            </el-tag>
+            {{ viewFormData[col.field] === 1 || viewFormData[col.field] === '1' || viewFormData[col.field] === true ? t('common.yes') : t('common.no') }}
           </span>
           <!-- 下拉框类型且配置了数据源，使用字典映射显示 -->
           <span v-else-if="(col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource">
-            <el-tag :type="getDictionaryTagType(col.field, viewFormData[col.field])">
-              {{ getDictionaryLabel(col.field, viewFormData[col.field]) }}
-            </el-tag>
+            {{ getDictionaryLabel(col.field, viewFormData[col.field]) }}
           </span>
-          <!-- 多选下拉框类型，显示为逗号分隔的标签列表 -->
+          <!-- 多选下拉框类型，显示为逗号分隔的文本 -->
           <span v-else-if="col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource">
-            <el-tag
-              v-for="(val, idx) in (viewFormData[col.field] ? String(viewFormData[col.field]).split(',') : [])"
-              :key="idx"
-              :type="getDictionaryTagType(col.field, val.trim())"
-              style="margin-right: 4px; margin-bottom: 4px;"
-            >
-              {{ getDictionaryLabel(col.field, val.trim()) }}
-            </el-tag>
-            <span v-if="!viewFormData[col.field]">{{ viewFormData[col.field] }}</span>
+            {{ viewFormData[col.field] ? String(viewFormData[col.field]).split(',').map((val: string) => getDictionaryLabel(col.field, val.trim())).join(', ') : viewFormData[col.field] }}
           </span>
           <!-- 文件上传类型，显示下载链接 -->
           <div v-else-if="col.controlTypeCode === 'ControlType_FileUpload' && viewFormData[col.field]">
@@ -923,15 +885,11 @@
         >
           <!-- 布尔值显示 -->
           <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
-            <el-tag :type="detailViewFormData[col.field] === 1 || detailViewFormData[col.field] === '1' || detailViewFormData[col.field] === true ? 'success' : 'info'">
-              {{ detailViewFormData[col.field] === 1 || detailViewFormData[col.field] === '1' || detailViewFormData[col.field] === true ? t('common.yes') : t('common.no') }}
-            </el-tag>
+            {{ detailViewFormData[col.field] === 1 || detailViewFormData[col.field] === '1' || detailViewFormData[col.field] === true ? t('common.yes') : t('common.no') }}
           </span>
           <!-- 下拉框类型且配置了数据源，使用字典映射显示 -->
           <span v-else-if="(col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource">
-            <el-tag :type="getDictionaryTagType(col.field, detailViewFormData[col.field])">
-              {{ getDictionaryLabel(col.field, detailViewFormData[col.field]) }}
-            </el-tag>
+            {{ getDictionaryLabel(col.field, detailViewFormData[col.field]) }}
           </span>
           <!-- 默认文本显示 -->
           <span v-else>{{ detailViewFormData[col.field] !== null && detailViewFormData[col.field] !== undefined ? detailViewFormData[col.field] : '-' }}</span>
@@ -3408,7 +3366,9 @@ const handleSaveEdit = async () => {
 }
 
 // 获取按钮类型
-const getButtonType = (typeCode: string) => {
+const getButtonType = (typeCode: string, colorType?: string) => {
+  // 如果有自定义颜色，优先使用
+  if (colorType) return colorType
   const typeMap: Record<string, string> = {
     'ButtonType_AddButton': 'primary',
     'ButtonType_EditButton': 'primary',
@@ -3416,30 +3376,6 @@ const getButtonType = (typeCode: string) => {
     'ButtonType_ExportButton': 'success'
   }
   return typeMap[typeCode] || 'default'
-}
-
-// 获取字典标签的 tag 类型（根据值判断显示不同颜色）
-const getDictionaryTagType = (field: string, value: any) => {
-  const items = getDictionaryData(field)
-  // 尝试宽松匹配（处理字符串和数字类型不一致的问题）
-  const item = items.find((i: any) =>
-    i.id === value ||
-    String(i.id) === String(value) ||
-    i.id == value
-  )
-
-  // 如果字典项有特殊标识（如启用/禁用），可以根据值判断
-  if (item) {
-    // 对于类似 1/0、true/false 的值，使用 success/info
-    if (value === 1 || value === '1' || value === true || value === 'true') {
-      return 'success'
-    }
-    if (value === 0 || value === '0' || value === false || value === 'false') {
-      return 'info'
-    }
-  }
-
-  return 'default'
 }
 
 // ==================== 按钮API调用相关函数 ====================
@@ -5647,6 +5583,53 @@ onUnmounted(() => {
     margin: 0 2px;
     font-size: 12px;
     white-space: nowrap;
+  }
+
+  // 自定义按钮颜色样式
+  :deep(.el-button--custom-purple) {
+    --el-button-bg-color: #9c27b0;
+    --el-button-border-color: #9c27b0;
+    --el-button-text-color: #ffffff;
+    &:hover, &:focus {
+      --el-button-bg-color: #8e24aa;
+      --el-button-border-color: #8e24aa;
+    }
+  }
+  :deep(.el-button--custom-cyan) {
+    --el-button-bg-color: #00bcd4;
+    --el-button-border-color: #00bcd4;
+    --el-button-text-color: #ffffff;
+    &:hover, &:focus {
+      --el-button-bg-color: #00acc1;
+      --el-button-border-color: #00acc1;
+    }
+  }
+  :deep(.el-button--custom-pink) {
+    --el-button-bg-color: #e91e63;
+    --el-button-border-color: #e91e63;
+    --el-button-text-color: #ffffff;
+    &:hover, &:focus {
+      --el-button-bg-color: #d81b60;
+      --el-button-border-color: #d81b60;
+    }
+  }
+  :deep(.el-button--custom-yellow) {
+    --el-button-bg-color: #ffc107;
+    --el-button-border-color: #ffc107;
+    --el-button-text-color: #000000;
+    &:hover, &:focus {
+      --el-button-bg-color: #ffb300;
+      --el-button-border-color: #ffb300;
+    }
+  }
+  :deep(.el-button--custom-deepblue) {
+    --el-button-bg-color: #1a237e;
+    --el-button-border-color: #1a237e;
+    --el-button-text-color: #ffffff;
+    &:hover, &:focus {
+      --el-button-bg-color: #151c6b;
+      --el-button-border-color: #151c6b;
+    }
   }
 
   // 表格单元格文本溢出省略样式

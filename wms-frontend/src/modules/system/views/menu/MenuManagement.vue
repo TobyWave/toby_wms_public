@@ -570,6 +570,28 @@
                       </el-select>
                     </template>
                   </el-table-column>
+                  <el-table-column label="颜色" width="110">
+                    <template #default="{ row }">
+                      <el-select
+                        v-model="row.colorType"
+                        placeholder="默认"
+                        size="small"
+                        clearable
+                      >
+                        <el-option label="默认" value="" />
+                        <el-option label="蓝色" value="primary" />
+                        <el-option label="绿色" value="success" />
+                        <el-option label="橙色" value="warning" />
+                        <el-option label="红色" value="danger" />
+                        <el-option label="灰色" value="info" />
+                        <el-option label="紫色" value="custom-purple" />
+                        <el-option label="青色" value="custom-cyan" />
+                        <el-option label="粉色" value="custom-pink" />
+                        <el-option label="黄色" value="custom-yellow" />
+                        <el-option label="深蓝" value="custom-deepblue" />
+                      </el-select>
+                    </template>
+                  </el-table-column>
                   <el-table-column label="SQL/API配置" width="135">
                     <template #default="{ row }">
                       <el-button type="primary" link size="small" @click="openButtonConfigDialog(row)">
@@ -982,6 +1004,28 @@
                               <el-option label="按钮栏" value="MenuPosition_ButtonBar" />
                               <el-option label="行操作" value="MenuPosition_Row" />
                               <el-option label="右键操作" value="MenuPosition_ContextMenu" />
+                            </el-select>
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="颜色" width="110">
+                          <template #default="{ row }">
+                            <el-select
+                              v-model="row.colorType"
+                              placeholder="默认"
+                              size="small"
+                              clearable
+                            >
+                              <el-option label="默认" value="" />
+                              <el-option label="蓝色" value="primary" />
+                              <el-option label="绿色" value="success" />
+                              <el-option label="橙色" value="warning" />
+                              <el-option label="红色" value="danger" />
+                              <el-option label="灰色" value="info" />
+                              <el-option label="紫色" value="custom-purple" />
+                              <el-option label="青色" value="custom-cyan" />
+                              <el-option label="粉色" value="custom-pink" />
+                              <el-option label="黄色" value="custom-yellow" />
+                              <el-option label="深蓝" value="custom-deepblue" />
                             </el-select>
                           </template>
                         </el-table-column>
@@ -2038,6 +2082,29 @@
                       </el-select>
                     </template>
                   </el-table-column>
+                  <!-- 颜色 -->
+                  <el-table-column label="颜色" width="110">
+                    <template #default="{ row }">
+                      <el-select
+                        v-model="row.colorType"
+                        placeholder="默认"
+                        size="small"
+                        clearable
+                      >
+                        <el-option label="默认" value="" />
+                        <el-option label="蓝色" value="primary" />
+                        <el-option label="绿色" value="success" />
+                        <el-option label="橙色" value="warning" />
+                        <el-option label="红色" value="danger" />
+                        <el-option label="灰色" value="info" />
+                        <el-option label="紫色" value="custom-purple" />
+                        <el-option label="青色" value="custom-cyan" />
+                        <el-option label="粉色" value="custom-pink" />
+                        <el-option label="黄色" value="custom-yellow" />
+                        <el-option label="深蓝" value="custom-deepblue" />
+                      </el-select>
+                    </template>
+                  </el-table-column>
                   <!-- SQL/API配置 -->
                   <el-table-column label="SQL/API配置" width="140">
                     <template #default="{ row }">
@@ -2595,6 +2662,25 @@
                             </el-select>
                           </template>
                         </el-table-column>
+                        <!-- 颜色 -->
+                        <el-table-column label="颜色" width="110">
+                          <template #default="{ row }">
+                            <el-select
+                              v-if="row.typeCode === 'ButtonType_OperationButton'"
+                              v-model="row.colorType"
+                              placeholder="默认"
+                              size="small"
+                              clearable
+                            >
+                              <el-option label="默认" value="" />
+                              <el-option label="蓝色" value="primary" />
+                              <el-option label="绿色" value="success" />
+                              <el-option label="橙色" value="warning" />
+                              <el-option label="红色" value="danger" />
+                              <el-option label="灰色" value="info" />
+                            </el-select>
+                          </template>
+                        </el-table-column>
                         <!-- SQL/API配置 -->
                         <el-table-column label="SQL/API配置" width="140">
                           <template #default="{ row, $index }">
@@ -3103,6 +3189,24 @@
                               <el-option label="按钮栏" value="MenuPosition_ButtonBar" />
                               <el-option label="行操作" value="MenuPosition_Row" />
                               <el-option label="右键操作" value="MenuPosition_ContextMenu" />
+                            </el-select>
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="颜色" width="110">
+                          <template #default="{ row }">
+                            <el-select
+                              v-if="row.typeCode === 'ButtonType_OperationButton'"
+                              v-model="row.colorType"
+                              placeholder="默认"
+                              size="small"
+                              clearable
+                            >
+                              <el-option label="默认" value="" />
+                              <el-option label="蓝色" value="primary" />
+                              <el-option label="绿色" value="success" />
+                              <el-option label="橙色" value="warning" />
+                              <el-option label="红色" value="danger" />
+                              <el-option label="灰色" value="info" />
                             </el-select>
                           </template>
                         </el-table-column>
@@ -4260,7 +4364,9 @@ const parseColumnConfig = (configJson: string | undefined) => {
       showForm: btn.showForm !== undefined ? btn.showForm : false,
       selectionMode: btn.selectionMode !== undefined ? btn.selectionMode : 'none',
       formDialogTitle: btn.formDialogTitle || '',
-      formSubmitText: btn.formSubmitText || ''
+      formSubmitText: btn.formSubmitText || '',
+      // 按钮颜色
+      colorType: btn.colorType || ''
     }))
 
     // 解析从表配置
@@ -4332,7 +4438,9 @@ const parseColumnConfig = (configJson: string | undefined) => {
           showForm: btn.showForm !== undefined ? btn.showForm : false,
           selectionMode: btn.selectionMode !== undefined ? btn.selectionMode : 'none',
           formDialogTitle: btn.formDialogTitle || '',
-          formSubmitText: btn.formSubmitText || ''
+          formSubmitText: btn.formSubmitText || '',
+          // 按钮颜色
+          colorType: btn.colorType || ''
         }))
       }
 
@@ -4669,15 +4777,17 @@ const handleSaveMenu = async () => {
             buttonConfigType: btn.buttonConfigType || 'sql',
             // 存储过程配置字段
             procedureName: btn.procedureName || undefined,
-            procedureParams: btn.procedureParams || undefined,
+            procedureParams: btn.procedureParams ? JSON.stringify(JSON.parse(btn.procedureParams)) : undefined,
             procedureReturnType: btn.procedureReturnType || undefined,
             // 表单字段配置
-            formFields: btn.formFields || undefined,
+            formFields: btn.formFields ? JSON.stringify(JSON.parse(btn.formFields)) : undefined,
             // 自定义操作按钮配置字段
             showForm: btn.showForm !== undefined ? btn.showForm : undefined,
             selectionMode: btn.selectionMode !== undefined ? btn.selectionMode : undefined,
             formDialogTitle: btn.formDialogTitle || undefined,
-            formSubmitText: btn.formSubmitText || undefined
+            formSubmitText: btn.formSubmitText || undefined,
+            // 按钮颜色
+            colorType: btn.colorType || ''
           }
           // 确保 pageConfig 被正确复制，特别是 dataMapping、pageType、detailTables 等字段
           if (btn.pageConfig) {
@@ -4756,15 +4866,17 @@ const handleSaveMenu = async () => {
                 buttonConfigType: btn.buttonConfigType || 'sql',
                 // 存储过程配置字段
                 procedureName: btn.procedureName || undefined,
-                procedureParams: btn.procedureParams || undefined,
+                procedureParams: btn.procedureParams ? JSON.stringify(JSON.parse(btn.procedureParams)) : undefined,
                 procedureReturnType: btn.procedureReturnType || undefined,
                 // 表单字段配置
-                formFields: btn.formFields || undefined,
+                formFields: btn.formFields ? JSON.stringify(JSON.parse(btn.formFields)) : undefined,
                 // 自定义操作按钮配置字段
                 showForm: btn.showForm !== undefined ? btn.showForm : undefined,
                 selectionMode: btn.selectionMode !== undefined ? btn.selectionMode : undefined,
                 formDialogTitle: btn.formDialogTitle || undefined,
-                formSubmitText: btn.formSubmitText || undefined
+                formSubmitText: btn.formSubmitText || undefined,
+                // 按钮颜色
+                colorType: btn.colorType || ''
               }
               // 确保 pageConfig 被正确复制，特别是 dataMapping 字段和 detailTables
               if (btn.pageConfig) {
@@ -5227,7 +5339,8 @@ const addDetailButton = (tableIndex: number) => {
       showForm: false,
       selectionMode: 'none',
       formDialogTitle: '',
-      formSubmitText: ''
+      formSubmitText: '',
+      colorType: ''
     })
   }
 }
@@ -5316,7 +5429,8 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       sqlText: `INSERT INTO ${tableName} (\n    ${fieldsStr}\n)\nVALUES (\n    ${valuesStr}\n);`,
       apiUrl: '',
       apiMethod: '',
-      apiParams: ''
+      apiParams: '',
+      colorType: 'primary'
     },
     {
       id: undefined,
@@ -5331,7 +5445,8 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\n${whereClause}`,
       apiUrl: '',
       apiMethod: '',
-      apiParams: ''
+      apiParams: '',
+      colorType: 'primary'
     },
     {
       id: undefined,
@@ -5346,7 +5461,8 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       sqlText: `DELETE FROM ${tableName}\n${whereStr}`,
       apiUrl: '',
       apiMethod: '',
-      apiParams: ''
+      apiParams: '',
+      colorType: 'danger'
     },
     {
       id: undefined,
@@ -5361,7 +5477,8 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
       sqlText: `SELECT * FROM ${tableName};`,
       apiUrl: '',
       apiMethod: '',
-      apiParams: ''
+      apiParams: '',
+      colorType: 'success'
     },
     {
       id: undefined,
@@ -6145,7 +6262,8 @@ const addButton = () => {
     showForm: false,
     selectionMode: 'none',
     formDialogTitle: '',
-    formSubmitText: ''
+    formSubmitText: '',
+    colorType: ''
   })
 }
 
@@ -6226,7 +6344,8 @@ const generateDefaultButtons = () => {
       sqlText: `INSERT INTO ${tableName} (\n    ${addFieldsStr}\n)\nVALUES (\n    ${addValuesStr}\n);`,
       apiUrl: '',
       apiMethod: '',
-      apiParams: ''
+      apiParams: '',
+      colorType: 'primary'
     },
     {
       id: undefined,
@@ -6241,7 +6360,8 @@ const generateDefaultButtons = () => {
       sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\n${whereClause}`,
       apiUrl: '',
       apiMethod: '',
-      apiParams: ''
+      apiParams: '',
+      colorType: 'primary'
     },
     {
       id: undefined,
@@ -6256,7 +6376,8 @@ const generateDefaultButtons = () => {
       sqlText: `DELETE FROM ${tableName}\n${whereStr}`,
       apiUrl: '',
       apiMethod: '',
-      apiParams: ''
+      apiParams: '',
+      colorType: 'danger'
     },
     {
       id: undefined,
@@ -6271,7 +6392,8 @@ const generateDefaultButtons = () => {
       sqlText: `SELECT * FROM ${tableName};`,
       apiUrl: '',
       apiMethod: '',
-      apiParams: ''
+      apiParams: '',
+      colorType: 'success'
     },
     {
       id: undefined,
@@ -7316,7 +7438,8 @@ const addButtonPageButton = () => {
     showForm: false,
     selectionMode: 'none',
     formDialogTitle: '',
-    formSubmitText: ''
+    formSubmitText: '',
+    colorType: ''
   })
 }
 
@@ -7704,7 +7827,8 @@ const generateButtonPageDefaultButtons = () => {
       sqlText: `INSERT INTO ${tableName} (\n    ${addFieldsStr}\n)\nVALUES (\n    ${addValuesStr}\n);`,
       apiUrl: '',
       apiMethod: '',
-      apiParams: ''
+      apiParams: '',
+      colorType: 'primary'
     })
   }
 
@@ -7722,7 +7846,8 @@ const generateButtonPageDefaultButtons = () => {
       sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\n${whereClause}`,
       apiUrl: '',
       apiMethod: '',
-      apiParams: ''
+      apiParams: '',
+      colorType: 'primary'
     })
   }
 
@@ -7740,7 +7865,8 @@ const generateButtonPageDefaultButtons = () => {
       sqlText: `DELETE FROM ${tableName}\n${whereStr}`,
       apiUrl: '',
       apiMethod: '',
-      apiParams: ''
+      apiParams: '',
+      colorType: 'danger'
     })
   }
 
@@ -7758,7 +7884,8 @@ const generateButtonPageDefaultButtons = () => {
       sqlText: `SELECT * FROM ${tableName};`,
       apiUrl: '',
       apiMethod: '',
-      apiParams: ''
+      apiParams: '',
+      colorType: 'success'
     })
   }
 
@@ -8117,7 +8244,8 @@ const addButtonPageDetailButton = (detailIndex: number) => {
       showForm: false,
       selectionMode: 'none',
       formDialogTitle: '',
-      formSubmitText: ''
+      formSubmitText: '',
+      colorType: ''
     })
   }
 }
@@ -8213,7 +8341,8 @@ const generateButtonPageDetailDefaultButtons = (detailIndex: number) => {
       typeCode: 'ButtonType_AddButton',
       menuPositionCode: 'MenuPosition_ButtonBar',
       sortNumber: 1,
-      sqlText: `INSERT INTO ${tableName} (\n    ${primaryKeyField}, ${fieldsStr}\n)\nVALUES (\n    #{${primaryKeyField}}, ${valuesStr}\n);`
+      sqlText: `INSERT INTO ${tableName} (\n    ${primaryKeyField}, ${fieldsStr}\n)\nVALUES (\n    #{${primaryKeyField}}, ${valuesStr}\n);`,
+      colorType: 'primary'
     },
     {
       buttonCode: `btn_page_detail_${detailIndex}_edit`,
@@ -8222,7 +8351,8 @@ const generateButtonPageDetailDefaultButtons = (detailIndex: number) => {
       typeCode: 'ButtonType_EditButton',
       menuPositionCode: 'MenuPosition_Row',
       sortNumber: 2,
-      sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\n${whereClause}`
+      sqlText: `UPDATE ${tableName}\nSET\n    ${setStr}\n${whereClause}`,
+      colorType: 'primary'
     },
     {
       buttonCode: `btn_page_detail_${detailIndex}_delete`,
@@ -8231,7 +8361,8 @@ const generateButtonPageDetailDefaultButtons = (detailIndex: number) => {
       typeCode: 'ButtonType_DeleteButton',
       menuPositionCode: 'MenuPosition_Row',
       sortNumber: 3,
-      sqlText: `DELETE FROM ${tableName}\n${whereStr}`
+      sqlText: `DELETE FROM ${tableName}\n${whereStr}`,
+      colorType: 'danger'
     },
     {
       buttonCode: `btn_page_detail_${detailIndex}_export`,
@@ -8240,7 +8371,8 @@ const generateButtonPageDetailDefaultButtons = (detailIndex: number) => {
       typeCode: 'ButtonType_ExportButton',
       menuPositionCode: 'MenuPosition_ButtonBar',
       sortNumber: 4,
-      sqlText: `SELECT * FROM ${tableName};`
+      sqlText: `SELECT * FROM ${tableName};`,
+      colorType: 'success'
     },
     {
       buttonCode: `btn_page_detail_${detailIndex}_custom`,
