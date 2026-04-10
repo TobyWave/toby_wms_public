@@ -26,7 +26,9 @@ export class WebSocketClient {
     return new Promise((resolve, reject) => {
       try {
         const token = config.token || localStorage.getItem('token') || ''
-        const wsUrl = config.url || `${import.meta.env.VITE_API_URL || 'http://localhost:8080'}/ws/notifications`
+        // 从环境变量获取 WebSocket URL，优先使用 VITE_WS_API，否则从 VITE_API_URL 推导
+        const apiUrl = import.meta.env.VITE_API_URL || ''
+        const wsUrl = config.url || import.meta.env.VITE_WS_API || `${apiUrl}/ws/notifications`
 
         console.log('[WebSocket] Connecting to:', wsUrl)
 
