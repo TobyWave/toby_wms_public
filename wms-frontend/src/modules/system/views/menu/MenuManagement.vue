@@ -4255,7 +4255,12 @@ const parseColumnConfig = (configJson: string | undefined) => {
       procedureParams: btn.procedureParams || '[]',
       procedureReturnType: btn.procedureReturnType || 'resultSet',
       // 表单字段配置
-      formFields: btn.formFields || ''
+      formFields: btn.formFields || '',
+      // 自定义操作按钮配置字段
+      showForm: btn.showForm !== undefined ? btn.showForm : false,
+      selectionMode: btn.selectionMode !== undefined ? btn.selectionMode : 'none',
+      formDialogTitle: btn.formDialogTitle || '',
+      formSubmitText: btn.formSubmitText || ''
     }))
 
     // 解析从表配置
@@ -4322,7 +4327,12 @@ const parseColumnConfig = (configJson: string | undefined) => {
           procedureParams: btn.procedureParams || '[]',
           procedureReturnType: btn.procedureReturnType || 'resultSet',
           // 表单字段配置
-          formFields: btn.formFields || ''
+          formFields: btn.formFields || '',
+          // 自定义操作按钮配置字段
+          showForm: btn.showForm !== undefined ? btn.showForm : false,
+          selectionMode: btn.selectionMode !== undefined ? btn.selectionMode : 'none',
+          formDialogTitle: btn.formDialogTitle || '',
+          formSubmitText: btn.formSubmitText || ''
         }))
       }
 
@@ -4641,6 +4651,7 @@ const handleSaveMenu = async () => {
       if (buttonList.value.length > 0) {
         // 深拷贝按钮配置，确保 pageConfig.dataMapping 被正确序列化
         configToSave.buttonList = buttonList.value.map(btn => {
+          // 调试日志：输出按钮配置
           const button: any = {
             id: btn.id || undefined,
             buttonCode: btn.buttonCode || '',
@@ -4655,13 +4666,18 @@ const handleSaveMenu = async () => {
             apiUrl: btn.apiUrl || '',
             apiMethod: btn.apiMethod || '',
             apiParams: btn.apiParams || '',
-            buttonConfigType: btn.buttonConfigType || undefined,
+            buttonConfigType: btn.buttonConfigType || 'sql',
             // 存储过程配置字段
             procedureName: btn.procedureName || undefined,
             procedureParams: btn.procedureParams || undefined,
             procedureReturnType: btn.procedureReturnType || undefined,
             // 表单字段配置
-            formFields: btn.formFields || undefined
+            formFields: btn.formFields || undefined,
+            // 自定义操作按钮配置字段
+            showForm: btn.showForm !== undefined ? btn.showForm : undefined,
+            selectionMode: btn.selectionMode !== undefined ? btn.selectionMode : undefined,
+            formDialogTitle: btn.formDialogTitle || undefined,
+            formSubmitText: btn.formSubmitText || undefined
           }
           // 确保 pageConfig 被正确复制，特别是 dataMapping、pageType、detailTables 等字段
           if (btn.pageConfig) {
@@ -4722,6 +4738,7 @@ const handleSaveMenu = async () => {
               : undefined,
             // 深拷贝按钮配置，确保 pageConfig.dataMapping 被正确序列化
             buttonList: (table.buttonList || []).map((btn: any) => {
+              // 调试日志：输出从表按钮配置
               const button: any = {
                 id: btn.id || undefined,
                 buttonCode: btn.buttonCode || '',
@@ -4736,13 +4753,18 @@ const handleSaveMenu = async () => {
                 apiUrl: btn.apiUrl || '',
                 apiMethod: btn.apiMethod || '',
                 apiParams: btn.apiParams || '',
-                buttonConfigType: btn.buttonConfigType || undefined,
+                buttonConfigType: btn.buttonConfigType || 'sql',
                 // 存储过程配置字段
                 procedureName: btn.procedureName || undefined,
                 procedureParams: btn.procedureParams || undefined,
                 procedureReturnType: btn.procedureReturnType || undefined,
                 // 表单字段配置
-                formFields: btn.formFields || undefined
+                formFields: btn.formFields || undefined,
+                // 自定义操作按钮配置字段
+                showForm: btn.showForm !== undefined ? btn.showForm : undefined,
+                selectionMode: btn.selectionMode !== undefined ? btn.selectionMode : undefined,
+                formDialogTitle: btn.formDialogTitle || undefined,
+                formSubmitText: btn.formSubmitText || undefined
               }
               // 确保 pageConfig 被正确复制，特别是 dataMapping 字段和 detailTables
               if (btn.pageConfig) {
@@ -5200,7 +5222,12 @@ const addDetailButton = (tableIndex: number) => {
       sqlText: '',
       apiUrl: '',
       apiMethod: '',
-      apiParams: ''
+      apiParams: '',
+      // 自定义操作按钮配置字段
+      showForm: false,
+      selectionMode: 'none',
+      formDialogTitle: '',
+      formSubmitText: ''
     })
   }
 }
@@ -6113,7 +6140,12 @@ const addButton = () => {
     sqlText: '',
     apiUrl: '',
     apiMethod: '',
-    apiParams: ''
+    apiParams: '',
+    // 自定义操作按钮配置字段
+    showForm: false,
+    selectionMode: 'none',
+    formDialogTitle: '',
+    formSubmitText: ''
   })
 }
 
@@ -6961,10 +6993,6 @@ const saveButtonConfig = async () => {
     } else if (buttonConfigType.value === 'procedure') {
       // 保存存储过程配置
       // 直接从 currentButtonConfig 读取值，因为 button 就是 currentButtonConfig.value
-      console.log('[MenuManagement] 保存存储过程配置前，currentButtonConfig.value:', JSON.stringify(currentButtonConfig.value, null, 2))
-      console.log('[MenuManagement] procedureName值:', currentButtonConfig.value.procedureName)
-      console.log('[MenuManagement] procedureParams值:', currentButtonConfig.value.procedureParams)
-      console.log('[MenuManagement] procedureReturnType值:', currentButtonConfig.value.procedureReturnType)
 
       const procedureName = currentButtonConfig.value.procedureName?.trim() || ''
       if (!procedureName) {
@@ -6994,7 +7022,6 @@ const saveButtonConfig = async () => {
         button.procedureParams = currentButtonConfig.value.procedureParams || '[]'
       }
 
-      console.log('[MenuManagement] 保存存储过程配置后，button:', JSON.stringify(button, null, 2))
 
       // 存储过程配置时，清空页面和SQL、API相关参数
       button.pageType = ''
@@ -7010,9 +7037,6 @@ const saveButtonConfig = async () => {
       ElMessage.success('存储过程配置已保存')
     } else {
       // 页面配置
-      console.log('[MenuManagement] 保存页面配置前，button.pageConfig:', JSON.stringify(button.pageConfig, null, 2))
-      console.log('[MenuManagement] 保存页面配置前，button.pageConfig.pageType:', button.pageConfig?.pageType)
-      console.log('[MenuManagement] 保存页面配置前，button.pageConfig.detailTables:', button.pageConfig?.detailTables)
 
       // 页面配置时，清空SQL和API相关参数
       button.sqlText = ''
@@ -7035,7 +7059,6 @@ const saveButtonConfig = async () => {
       // 更新原按钮配置
       updateOriginalButtonFromConfig(button)
 
-      console.log('[MenuManagement] 保存页面配置后，button.pageConfig:', JSON.stringify(button.pageConfig, null, 2))
       ElMessage.success('页面配置已保存')
     }
 
@@ -7074,6 +7097,7 @@ const saveButtonConfig = async () => {
 
 // 更新原始按钮配置
 const updateOriginalButtonFromConfig = (button: any) => {
+
   if (currentDetailTableIndex.value === -2 && currentButtonConfig.value.pageConfig?.buttonList) {
     // 弹窗页面中的按钮：更新 pageConfig.buttonList 中的原按钮
     const originalButtonIndex = currentButtonConfig.value.pageConfig.buttonList.findIndex(
@@ -7089,6 +7113,7 @@ const updateOriginalButtonFromConfig = (button: any) => {
     )
     if (originalButtonIndex >= 0) {
       Object.assign(buttonList.value[originalButtonIndex], button)
+    } else {
     }
   } else if (currentDetailTableIndex.value >= 0) {
     // 从表按钮：更新 detailTables 中的原按钮
@@ -7286,7 +7311,12 @@ const addButtonPageButton = () => {
     sqlText: '',
     apiUrl: '',
     apiMethod: '',
-    apiParams: ''
+    apiParams: '',
+    // 自定义操作按钮配置字段
+    showForm: false,
+    selectionMode: 'none',
+    formDialogTitle: '',
+    formSubmitText: ''
   })
 }
 
@@ -8075,7 +8105,19 @@ const addButtonPageDetailButton = (detailIndex: number) => {
       buttonName: '',
       icon: 'Edit',
       typeCode: 'ButtonType_OperationButton',
-      sortNumber: detailTable.buttonList.length + 1
+      sortNumber: detailTable.buttonList.length + 1,
+      menuPositionCode: 'MenuPosition_ButtonBar',
+      pageType: '',
+      pageValue: '',
+      sqlText: '',
+      apiUrl: '',
+      apiMethod: '',
+      apiParams: '',
+      // 自定义操作按钮配置字段
+      showForm: false,
+      selectionMode: 'none',
+      formDialogTitle: '',
+      formSubmitText: ''
     })
   }
 }

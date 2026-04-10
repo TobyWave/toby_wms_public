@@ -2563,6 +2563,7 @@ const handleOperationButtonClick = async (btn: any) => {
   const showForm = btn.showForm ?? false
   const selectionMode = btn.selectionMode ?? 'multiple'
 
+
   // 检查选择要求（只有当 selectionMode 不是 'none' 时才需要选择数据）
   if (selectionMode !== 'none') {
     if (selectedRows.value.length === 0 && !currentRow.value) {
@@ -4503,13 +4504,45 @@ const handleDetailTableButtonClick = async (detailTable: any, btn: any, dtIndex:
           return
         }
 
-        const result = await executeButtonAction(btn, currentMasterRow.value || {}, menuId)
-        if (result && typeof result === 'object' && result.message) {
-          ElMessage.success(result.message)
-        } else {
-          ElMessage.success('操作成功')
+        // 获取自定义操作按钮配置
+        const showForm = btn.showForm ?? false
+        const selectionMode = btn.selectionMode ?? 'multiple'
+
+
+        // 获取从表的选中数据
+        const detailTableKey = `detail_${dtIndex}`
+        const detailSelectedRows = detailSelectedRowsMap.value[detailTableKey] || []
+        const detailCurrentRow = detailCurrentRowsMap.value[detailTableKey]
+
+        // 检查选择要求
+        let selectedData = []
+        if (selectionMode !== 'none') {
+          if (detailSelectedRows.length === 0 && !detailCurrentRow) {
+            ElMessage.warning('请先选择数据')
+            return
+          }
+          if (selectionMode === 'single' && detailSelectedRows.length > 1) {
+            ElMessage.warning('此操作只能选择一条数据')
+            return
+          }
+          selectedData = detailSelectedRows.length > 0 ? detailSelectedRows : [detailCurrentRow]
         }
-        await loadDetailTableData(currentMasterRow.value.id)
+
+        // 根据是否显示表单执行不同流程
+        if (showForm) {
+          // 显示表单模式 - 需要实现从表按钮的表单对话框
+          ElMessage.info('从表按钮的表单模式待实现')
+          // TODO: 实现从表按钮的表单对话框
+        } else {
+          // 直接执行模式
+          const result = await executeButtonAction(btn, selectedData.length > 0 ? selectedData : (currentMasterRow.value || {}), menuId)
+          if (result && typeof result === 'object' && result.message) {
+            ElMessage.success(result.message)
+          } else {
+            ElMessage.success('操作成功')
+          }
+          await loadDetailTableData(currentMasterRow.value.id)
+        }
       } catch (error: any) {
         if (error !== 'cancel' && error !== 'close') {
           ElMessage.error(error.message || t('message.operationFailed'))
