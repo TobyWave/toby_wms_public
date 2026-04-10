@@ -324,7 +324,7 @@ import {
 } from '@element-plus/icons-vue'
 import { useNotificationStore } from '@/store/modules/notification'
 import { storeToRefs } from 'pinia'
-import type { Notification, NotificationType, NotificationLinkType, NotificationLinkTarget } from '@/types/notification'
+import type { NotificationType, NotificationLinkType, NotificationLinkTarget } from '@/types/notification'
 import * as notificationApi from '@/modules/notification/api/notification'
 import { menuApi } from '@/modules/system/api/menu'
 import type { Menu } from '@/modules/system/api/menu'
@@ -510,9 +510,9 @@ const searchUsers = async (query: string) => {
 
     // 合并结果并按 ID 去重
     const allUsers = [
-      ...(usernameResult.status === 'fulfilled' ? usernameResult.value.records || [] : []),
-      ...(nicknameResult.status === 'fulfilled' ? nicknameResult.value.records || [] : []),
-      ...(phoneResult.status === 'fulfilled' ? phoneResult.value.records || [] : [])
+      ...(usernameResult.status === 'fulfilled' ? ((usernameResult.value as any).data?.records || (usernameResult.value as any).records || []) : []),
+      ...(nicknameResult.status === 'fulfilled' ? ((nicknameResult.value as any).data?.records || (nicknameResult.value as any).records || []) : []),
+      ...(phoneResult.status === 'fulfilled' ? ((phoneResult.value as any).data?.records || (phoneResult.value as any).records || []) : [])
     ]
 
     // 按 ID 去重，保留第一次出现的（优先级：用户名 > 昵称 > 手机号）
@@ -521,9 +521,9 @@ const searchUsers = async (query: string) => {
     )
 
     console.log('[SearchUsers] Query:', query)
-    console.log('[SearchUsers] Username result:', usernameResult.status === 'fulfilled' ? usernameResult.value.records?.length : 0)
-    console.log('[SearchUsers] Nickname result:', nicknameResult.status === 'fulfilled' ? nicknameResult.value.records?.length : 0)
-    console.log('[SearchUsers] Phone result:', phoneResult.status === 'fulfilled' ? phoneResult.value.records?.length : 0)
+    console.log('[SearchUsers] Username result:', usernameResult.status === 'fulfilled' ? ((usernameResult.value as any).data?.records?.length || (usernameResult.value as any).records?.length || 0) : 0)
+    console.log('[SearchUsers] Nickname result:', nicknameResult.status === 'fulfilled' ? ((nicknameResult.value as any).data?.records?.length || (nicknameResult.value as any).records?.length || 0) : 0)
+    console.log('[SearchUsers] Phone result:', phoneResult.status === 'fulfilled' ? ((phoneResult.value as any).data?.records?.length || (phoneResult.value as any).records?.length || 0) : 0)
     console.log('[SearchUsers] Total unique users:', uniqueUsers.length)
 
     userOptions.value = uniqueUsers
@@ -543,10 +543,10 @@ const handleRoleSelectOpen = async (visible: boolean) => {
       const response = await roleApi.getRoleList({
         pageNum: 1,
         pageSize: 100
-      })
+      }) as any
       console.log('[RoleSelect] Response:', response)
       // request.ts拦截器已经返回了data部分，所以response就是 {records: [...]}
-      roleOptions.value = response.records || []
+      roleOptions.value = response.data?.records || response.records || []
       console.log('[RoleSelect] Role options set:', roleOptions.value)
     } catch (error) {
       console.error('Load roles error:', error)

@@ -89,12 +89,12 @@ const loadData = async () => {
   loading.value = true
   try {
     // 1. 加载所有角色
-    const result = await roleApi.getRoleList({ pageSize: 1000 })
-    availableRoles.value = result?.records || []
+    const result = await roleApi.getRoleList({ pageSize: 1000 }) as any
+    availableRoles.value = result?.data?.records || result?.records || []
 
     // 2. 加载用户的角色ID列表
     const roleIds = await userApi.getUserRoleIds(props.userId)
-    selectedRoleIds.value = roleIds || []
+    selectedRoleIds.value = roleIds?.data || roleIds || []
   } catch (error: any) {
     ElMessage.error(error.message || '加载数据失败')
   } finally {

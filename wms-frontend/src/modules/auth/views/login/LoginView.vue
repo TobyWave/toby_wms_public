@@ -146,5 +146,5 @@ onMounted(() => {
 </script>
 
 <style scoped lang="scss">
-@import '@/assets/styles/auth/login-dark.scss';
+@use '@/assets/styles/auth/login-dark.scss' as *;
 </style>

@@ -229,8 +229,8 @@ const loadDataSource = async (sql: string) => {
   if (dataSourceCache.value[sql]) return
 
   try {
-    const items = await menuApi.queryDataSource(sql)
-    dataSourceCache.value[sql] = items
+    const response = await menuApi.queryDataSource(sql)
+    dataSourceCache.value[sql] = response.data || response
   } catch (error) {
     console.error('加载数据源失败:', error)
   }

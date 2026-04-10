@@ -1,5 +1,5 @@
-@import '@/assets/styles/variables.scss';
-@import '@/assets/styles/auth/animations.scss';
+@use '@/assets/styles/variables.scss' as *;
+@use '@/assets/styles/auth/animations.scss' as *;
 
 // ========== 主容器 ==========
 .login-container {

@@ -4832,7 +4832,7 @@ const handleSaveMenu = async () => {
 
       // 保存从表配置
       if (detailTables.value.length > 0) {
-        configToSave.detailTables = detailTables.value.map((table, index) => {
+        configToSave.detailTables = detailTables.value.map((table, _index) => {
           // 调试：输出 dataMapping
           
           const detailTable: any = {
@@ -4928,7 +4928,7 @@ const handleSaveMenu = async () => {
         })
 
         // 检查保存后的 detailTables
-                configToSave.detailTables.forEach((dt: any, idx: number) => {
+                configToSave.detailTables.forEach((_dt: any, _idx: number) => {
                   })
 
         // 序列化测试
@@ -5566,41 +5566,6 @@ const openDetailDataSourceDialog = async (tableIndex: number, columnIndex: numbe
   dataSourceDialogVisible.value = true
 }
 
-// 从表验证规则配置对话框
-const openDetailValidationDialog = (tableIndex: number, columnIndex: number) => {
-  const table = detailTables.value[tableIndex]
-  if (!table) return
-
-  const column = table.columnList[columnIndex]
-  if (!column) return
-
-  currentColumn.value = column
-  currentColumnField.value = column.field || '未命名字段'
-
-  // 从当前列的 validationRules 中读取已有配置
-  const rules = column.validationRules || {}
-
-  // 重置表单
-  Object.assign(validationForm, {
-    required: rules.required || false,
-    requiredMessage: rules.requiredMessage || '',
-    maxLength: rules.maxLength !== undefined ? rules.maxLength : null,
-    maxLengthMessage: rules.maxLengthMessage || '',
-    minLength: rules.minLength !== undefined ? rules.minLength : null,
-    minLengthMessage: rules.minLengthMessage || '',
-    exactLength: rules.exactLength !== undefined ? rules.exactLength : null,
-    exactLengthMessage: rules.exactLengthMessage || '',
-    maxValue: rules.maxValue !== undefined ? rules.maxValue : null,
-    maxValueMessage: rules.maxValueMessage || '',
-    minValue: rules.minValue !== undefined ? rules.minValue : null,
-    minValueMessage: rules.minValueMessage || '',
-    pattern: rules.pattern || '',
-    patternMessage: rules.patternMessage || ''
-  })
-
-  validationDialogVisible.value = true
-}
-
 // 从表按钮配置对话框
 const openDetailButtonConfigDialog = (tableIndex: number, buttonIndex: number) => {
   const table = detailTables.value[tableIndex]
@@ -5974,51 +5939,6 @@ const validationForm = reactive({
   pattern: '',
   patternMessage: ''
 })
-
-// 打开验证规则配置对话框
-const openValidationDialog = (row: any) => {
-  currentColumn.value = row
-  currentColumnField.value = row.field || '未命名字段'
-
-  // 从当前列的 validationRules 中读取已有配置
-  const rules = row.validationRules || {}
-
-  // 重置表单
-  Object.assign(validationForm, {
-    required: rules.required || false,
-    requiredMessage: rules.requiredMessage || '',
-    maxLength: rules.maxLength !== undefined ? rules.maxLength : null,
-    maxLengthMessage: rules.maxLengthMessage || '',
-    minLength: rules.minLength !== undefined ? rules.minLength : null,
-    minLengthMessage: rules.minLengthMessage || '',
-    exactLength: rules.exactLength !== undefined ? rules.exactLength : null,
-    exactLengthMessage: rules.exactLengthMessage || '',
-    maxValue: rules.maxValue !== undefined ? rules.maxValue : null,
-    maxValueMessage: rules.maxValueMessage || '',
-    minValue: rules.minValue !== undefined ? rules.minValue : null,
-    minValueMessage: rules.minValueMessage || '',
-    pattern: rules.pattern || '',
-    patternMessage: rules.patternMessage || ''
-  })
-
-  validationDialogVisible.value = true
-}
-
-// 检查是否有验证规则
-const hasValidationRules = (row: any) => {
-  const rules = row.validationRules
-  if (!rules) return false
-
-  return !!(
-    rules.required ||
-    rules.maxLength !== undefined ||
-    rules.minLength !== undefined ||
-    rules.exactLength !== undefined ||
-    rules.maxValue !== undefined ||
-    rules.minValue !== undefined ||
-    rules.pattern
-  )
-}
 
 // 应用预设正则表达式
 const applyPattern = (_type: string, pattern: string, message: string) => {
@@ -7656,46 +7576,6 @@ const openButtonPageDataSourceDialog = async (columnIndex: number) => {
   dataSourceDialogVisible.value = true
 }
 
-// 打开弹窗页面验证规则配置对话框
-const openButtonPageValidationDialog = (columnIndex: number) => {
-  if (!currentButtonConfig.value.pageConfig?.columnList) {
-    ElMessage.warning('未找到列配置')
-    return
-  }
-
-  const column = currentButtonConfig.value.pageConfig.columnList[columnIndex]
-  if (!column) {
-    ElMessage.warning('未找到对应的列')
-    return
-  }
-
-  currentColumn.value = column
-  currentColumnField.value = column.field || '未命名字段'
-
-  // 从当前列的 validationRules 中读取已有配置
-  const rules = column.validationRules || {}
-
-  // 重置表单
-  Object.assign(validationForm, {
-    required: rules.required || false,
-    requiredMessage: rules.requiredMessage || '',
-    maxLength: rules.maxLength !== undefined ? rules.maxLength : null,
-    maxLengthMessage: rules.maxLengthMessage || '',
-    minLength: rules.minLength !== undefined ? rules.minLength : null,
-    minLengthMessage: rules.minLengthMessage || '',
-    exactLength: rules.exactLength !== undefined ? rules.exactLength : null,
-    exactLengthMessage: rules.exactLengthMessage || '',
-    maxValue: rules.maxValue !== undefined ? rules.maxValue : null,
-    maxValueMessage: rules.maxValueMessage || '',
-    minValue: rules.minValue !== undefined ? rules.minValue : null,
-    minValueMessage: rules.minValueMessage || '',
-    pattern: rules.pattern || '',
-    patternMessage: rules.patternMessage || ''
-  })
-
-  validationDialogVisible.value = true
-}
-
 // 打开弹窗页面表格设置对话框
 const openButtonPageTableSettings = () => {
   if (!currentButtonConfig.value.pageConfig) {
@@ -8610,41 +8490,6 @@ const openButtonPageDetailDataSourceDialog = async (detailIndex: number, columnI
   }
 
   dataSourceDialogVisible.value = true
-}
-
-// 打开弹窗页面从表验证规则配置对话框
-const openButtonPageDetailValidationDialog = (detailIndex: number, columnIndex: number) => {
-  const detailTable = currentButtonConfig.value.pageConfig?.detailTables?.[detailIndex]
-  if (!detailTable) return
-
-  const column = detailTable.columnList?.[columnIndex]
-  if (!column) return
-
-  currentColumn.value = column
-  currentColumnField.value = column.field || '未命名字段'
-
-  // 从当前列的 validationRules 中读取已有配置
-  const rules = column.validationRules || {}
-
-  // 重置表单
-  Object.assign(validationForm, {
-    required: rules.required || false,
-    requiredMessage: rules.requiredMessage || '',
-    maxLength: rules.maxLength !== undefined ? rules.maxLength : null,
-    maxLengthMessage: rules.maxLengthMessage || '',
-    minLength: rules.minLength !== undefined ? rules.minLength : null,
-    minLengthMessage: rules.minLengthMessage || '',
-    exactLength: rules.exactLength !== undefined ? rules.exactLength : null,
-    exactLengthMessage: rules.exactLengthMessage || '',
-    maxValue: rules.maxValue !== undefined ? rules.maxValue : null,
-    maxValueMessage: rules.maxValueMessage || '',
-    minValue: rules.minValue !== undefined ? rules.minValue : null,
-    minValueMessage: rules.minValueMessage || '',
-    pattern: rules.pattern || '',
-    patternMessage: rules.patternMessage || ''
-  })
-
-  validationDialogVisible.value = true
 }
 
 // 打开弹窗页面从表表格设置对话框

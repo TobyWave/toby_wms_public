@@ -491,8 +491,8 @@ async function openDataSourceDialog(field: ButtonFormFieldConfig) {
 async function loadDictItems(dictId: string) {
   try {
     const { dictApi } = await import('@/modules/system/api/dict')
-    const items = await dictApi.getDictItemsById(dictId)
-    dictItems.value = items || []
+    const response = await dictApi.getDictItemsByTypeId(dictId)
+    dictItems.value = response?.data || response || []
   } catch (error) {
     console.error('加载字典项失败:', error)
     dictItems.value = []
@@ -563,7 +563,7 @@ function openValidationDialog(field: ButtonFormFieldConfig) {
   currentColumnField.value = field.field || '未命名字段'
 
   // 从当前字段的 validationRules 中读取已有配置
-  const rules = typeof field.validationRules === 'object' ? field.validationRules : {}
+  const rules = (typeof field.validationRules === 'object' ? field.validationRules : {}) as Record<string, any>
 
   // 重置表单
   Object.assign(validationForm, {
@@ -589,7 +589,7 @@ function openValidationDialog(field: ButtonFormFieldConfig) {
 /**
  * Apply pattern (快速选择正则表达式)
  */
-function applyPattern(type: string, pattern: string, message: string) {
+function applyPattern(_type: string, pattern: string, message: string) {
   validationForm.pattern = pattern
   validationForm.patternMessage = message
 }

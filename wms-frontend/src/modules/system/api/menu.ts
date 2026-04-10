@@ -34,6 +34,7 @@ export interface Menu {
  */
 export interface ColumnConfig {
   field: string
+  columnName?: string
   width?: string
   isReadonly?: boolean
   isPrimaryKey?: boolean

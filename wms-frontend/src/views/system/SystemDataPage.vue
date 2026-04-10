@@ -1303,7 +1303,7 @@
 import { ref, reactive, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox, ElLoading, type FormInstance, type FormRules } from 'element-plus'
-import { menuApi, type Menu } from '@/modules/system/api/menu'
+import { menuApi, type Menu, type DynamicQueryParams } from '@/modules/system/api/menu'
 import { dictApi, type DictItem } from '@/modules/system/api/dict'
 import { useUserStore } from '@/store/modules/user'
 import { useLocaleStore } from '@/store/modules/locale'
@@ -2637,7 +2637,7 @@ const handleButtonFormSubmit = async (formData: Record<string, any>) => {
 }
 
 // 构建执行参数
-const buildExecuteParams = (btn: any, selectedData: any[], formData: Record<string, any>): any => {
+const buildExecuteParams = (_btn: any, selectedData: any[], formData: Record<string, any>): any => {
   if (selectedData && selectedData.length > 0) {
     return {
       selectedIds: selectedData.map((row: any) => row.id),
@@ -3618,7 +3618,7 @@ const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: 
       dataParams = data || {}
     }
 
-    const requestParams: Record<string, any> = {
+    const requestParams = {
       menuId: menuId || '',
       pageNum: 1,
       pageSize: 1,
@@ -3627,10 +3627,11 @@ const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: 
         _action: sqlAction,
         _sql: sql
       }
-    }
+    } as DynamicQueryParams
 
     // 如果是存储过程配置类型，添加存储过程相关参数
     if (btn.buttonConfigType === 'procedure') {
+      if (!requestParams.params) requestParams.params = {}
       requestParams.params._buttonConfigType = 'procedure'
       requestParams.params._procedureName = btn.procedureName
       requestParams.params._procedureParams = btn.procedureParams || '[]'
@@ -4446,9 +4447,8 @@ const handleDetailTableButtonClick = async (detailTable: any, btn: any, dtIndex:
 
 
         // 获取从表的选中数据
-        const detailTableKey = `detail_${dtIndex}`
-        const detailSelectedRows = detailSelectedRowsMap.value[detailTableKey] || []
-        const detailCurrentRow = detailCurrentRowsMap.value[detailTableKey]
+        const detailSelectedRows = detailTableSelectedRows.value[dtIndex] || []
+        const detailCurrentRow = null // 从表当前行暂未实现
 
         // 检查选择要求
         let selectedData = []
@@ -5389,7 +5389,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
-@import '@/assets/styles/variables.scss';
+@use '@/assets/styles/variables.scss' as *;
 
 .system-data-page {
 

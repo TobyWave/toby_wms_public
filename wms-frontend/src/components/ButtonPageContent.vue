@@ -948,25 +948,6 @@ const getDictionaryData = (field: string) => {
   return []
 }
 
-// 获取字典标签
-const getDictionaryLabel = (field: string, value: any) => {
-  const items = getDictionaryData(field)
-
-  // 如果值为 null、undefined 或空字符串,显示为空
-  if (value === null || value === undefined || value === '') {
-    return ''
-  }
-
-  // 如果字典数据未加载,返回原始值
-  if (!items || items.length === 0) {
-    return value
-  }
-
-  // 查找匹配的项
-  const item = items.find((item: any) => String(item.value) === String(value))
-  return item ? (item.text || item.label) : value
-}
-
 // 获取从表字典数据
 const getDetailTableDictionaryData = (field: string, dtIndex: number) => {
   const detailTable = detailTablesConfig.value[dtIndex]
@@ -1602,7 +1583,7 @@ const getDetailTableDisplayColumns = (detailTable: any) => {
 }
 
 // 获取从表表单字段配置（只使用按钮的 formFields）
-const getDetailTableFormColumns = (detailTable: any) => {
+const getDetailTableFormColumns = (_detailTable: any) => {
   // 必须有当前从表按钮且配置了表单字段
   if (currentDetailButton.value?.formFields && currentDetailButton.value.formFields.trim() !== '') {
     try {
@@ -1750,7 +1731,7 @@ const handleDetailTableButtonClick = (detailTable: any, btn: any, dtIndex: numbe
 }
 
 // 处理从表自定义操作按钮点击
-const handleDetailTableOperationButtonClick = async (detailTable: any, btn: any, dtIndex: number) => {
+const handleDetailTableOperationButtonClick = async (_detailTable: any, btn: any, dtIndex: number) => {
   const menuId = getCurrentMenuId()
 
   // 验证配置
@@ -2968,7 +2949,7 @@ const handleButtonFormSubmit = async (formData: Record<string, any>) => {
  * 构建执行参数（合并选中数据和表单数据）
  */
 const buildExecuteParams = (
-  btn: ButtonConfig,
+  _btn: ButtonConfig,
   selectedData: any[],
   formData: Record<string, any>
 ): any => {
@@ -3417,7 +3398,7 @@ defineExpose({
 </script>
 
 <style lang="scss" scoped>
-@import '@/assets/styles/variables.scss';
+@use '@/assets/styles/variables.scss' as *;
 
 .button-page-content {
   min-height: 200px;
