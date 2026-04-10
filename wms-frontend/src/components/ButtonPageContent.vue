@@ -788,7 +788,6 @@ const dialogMode = ref<'add' | 'edit' | 'view'>('add')
 const dialogTitle = ref('')
 const editForm = ref<Record<string, any>>({})
 const editFormRef = ref()
-const editFormRules = ref<Record<string, any>>({})
 // 当前操作的按钮（用于获取表单字段配置）
 const currentButton = ref<any>(null)
 
@@ -868,6 +867,90 @@ const formColumns = computed(() => {
   }
   // 未配置表单字段时返回空数组
   return []
+})
+
+// 构建编辑表单验证规则
+const editFormRules = computed(() => {
+  const rules: Record<string, any> = {}
+  formColumns.value.forEach((col: any) => {
+    if (col.validationRules && typeof col.validationRules === 'object') {
+      const fieldRules: any[] = []
+      const vRules = col.validationRules
+
+      // 必填验证
+      if (vRules.required) {
+        fieldRules.push({
+          required: true,
+          message: vRules.requiredMessage || `${col.columnName || col.field}不能为空`,
+          trigger: 'blur'
+        })
+      }
+
+      // 字符串长度验证
+      if (vRules.maxLength !== undefined) {
+        fieldRules.push({
+          max: vRules.maxLength,
+          message: vRules.maxLengthMessage || `${col.columnName || col.field}长度不能超过${vRules.maxLength}个字符`,
+          trigger: 'blur'
+        })
+      }
+
+      if (vRules.minLength !== undefined) {
+        fieldRules.push({
+          min: vRules.minLength,
+          message: vRules.minLengthMessage || `${col.columnName || col.field}长度不能少于${vRules.minLength}个字符`,
+          trigger: 'blur'
+        })
+      }
+
+      if (vRules.exactLength !== undefined) {
+        fieldRules.push({
+          len: vRules.exactLength,
+          message: vRules.exactLengthMessage || `${col.columnName || col.field}长度必须为${vRules.exactLength}个字符`,
+          trigger: 'blur'
+        })
+      }
+
+      // 数值范围验证
+      if (vRules.maxValue !== undefined || vRules.minValue !== undefined) {
+        const validator = (_rule: any, value: any, callback: any) => {
+          if (value === '' || value === null || value === undefined) {
+            callback()
+            return
+          }
+          const numValue = Number(value)
+          if (isNaN(numValue)) {
+            callback(new Error(vRules.minValueMessage || vRules.maxValueMessage || '请输入有效的数字'))
+            return
+          }
+          if (vRules.minValue !== undefined && numValue < vRules.minValue) {
+            callback(new Error(vRules.minValueMessage || `${col.columnName || col.field}不能小于${vRules.minValue}`))
+            return
+          }
+          if (vRules.maxValue !== undefined && numValue > vRules.maxValue) {
+            callback(new Error(vRules.maxValueMessage || `${col.columnName || col.field}不能大于${vRules.maxValue}`))
+            return
+          }
+          callback()
+        }
+        fieldRules.push({ validator, trigger: 'blur' })
+      }
+
+      // 正则表达式验证
+      if (vRules.pattern) {
+        fieldRules.push({
+          pattern: new RegExp(vRules.pattern),
+          message: vRules.patternMessage || `${col.columnName || col.field}格式不正确`,
+          trigger: 'blur'
+        })
+      }
+
+      if (fieldRules.length > 0) {
+        rules[col.field] = fieldRules
+      }
+    }
+  })
+  return rules
 })
 
 // 可见列（过滤隐藏列）
