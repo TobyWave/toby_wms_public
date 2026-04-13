@@ -168,3 +168,58 @@ export class WebSocketClient {
 
 // 创建默认实例
 export const wsClient = new WebSocketClient()
+
+/**
+ * Dashboard WebSocket 工具
+ * 用于首页大屏实时数据推送
+ */
+export interface DashboardWebSocketOptions {
+  onOverviewUpdate?: (data: any) => void
+  onInventoryUpdate?: (data: any) => void
+  onInboundUpdate?: (data: any) => void
+  onOutboundUpdate?: (data: any) => void
+}
+
+export class DashboardWebSocket {
+  private unsubscribeFns: Array<() => void> = []
+
+  /**
+   * 订阅 Dashboard 数据更新
+   */
+  subscribeDashboardData(options: DashboardWebSocketOptions): void {
+    // 订阅概览数据
+    if (options.onOverviewUpdate) {
+      const unsubscribe = wsClient.subscribe('/topic/dashboard/overview', options.onOverviewUpdate)
+      this.unsubscribeFns.push(unsubscribe)
+    }
+
+    // 订阅库存数据
+    if (options.onInventoryUpdate) {
+      const unsubscribe = wsClient.subscribe('/topic/dashboard/inventory', options.onInventoryUpdate)
+      this.unsubscribeFns.push(unsubscribe)
+    }
+
+    // 订阅入库数据
+    if (options.onInboundUpdate) {
+      const unsubscribe = wsClient.subscribe('/topic/dashboard/inbound', options.onInboundUpdate)
+      this.unsubscribeFns.push(unsubscribe)
+    }
+
+    // 订阅出库数据
+    if (options.onOutboundUpdate) {
+      const unsubscribe = wsClient.subscribe('/topic/dashboard/outbound', options.onOutboundUpdate)
+      this.unsubscribeFns.push(unsubscribe)
+    }
+  }
+
+  /**
+   * 取消所有订阅
+   */
+  unsubscribeAll(): void {
+    this.unsubscribeFns.forEach(unsubscribe => unsubscribe())
+    this.unsubscribeFns = []
+  }
+}
+
+// 创建 Dashboard WebSocket 实例
+export const dashboardWs = new DashboardWebSocket()

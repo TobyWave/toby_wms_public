@@ -74,6 +74,17 @@ const routes: RouteRecordRaw[] = [
           requiresAuth: true
         }
       },
+      // 首页配置管理页面
+      {
+        path: 'system/homepage-config',
+        name: 'HomePageConfig',
+        component: () => import('@/views/system/HomePageConfig.vue'),
+        meta: {
+          title: '首页配置',
+          icon: 'Monitor',
+          requiresAuth: true
+        }
+      },
       // 通知管理页面（固定路由，不使用数据库配置）
       {
         path: 'notifications',
