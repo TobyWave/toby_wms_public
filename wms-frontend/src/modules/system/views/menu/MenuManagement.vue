@@ -1379,9 +1379,12 @@
         <el-form-item v-if="currentButtonConfig?.typeCode !== 'ButtonType_CustomDialog'" label="配置方式">
           <el-radio-group v-model="buttonConfigType">
             <el-radio value="sql">SQL语句</el-radio>
-            <el-radio value="api">API接口</el-radio>
-            <el-radio value="procedure">存储过程</el-radio>
+            <el-radio v-if="currentButtonConfig?.typeCode !== 'ButtonType_DeleteButton'" value="api">API接口</el-radio>
+            <el-radio v-if="currentButtonConfig?.typeCode !== 'ButtonType_DeleteButton'" value="procedure">存储过程</el-radio>
           </el-radio-group>
+          <div v-if="currentButtonConfig?.typeCode === 'ButtonType_DeleteButton'" class="form-tip">
+            删除按钮仅支持SQL配置，复杂删除逻辑请使用自定义操作按钮
+          </div>
         </el-form-item>
 
         <!-- 自定义操作按钮的按钮行为配置 -->
@@ -1446,7 +1449,7 @@
           >
             <ButtonFormFieldEditor
               v-model="currentButtonConfig.formFields"
-              :column-list="columnList"
+              :column-list="getButtonColumnList()"
               :button-type-code="currentButtonConfig?.typeCode"
             />
           </el-form-item>
@@ -1500,7 +1503,7 @@
           >
             <ButtonFormFieldEditor
               v-model="currentButtonConfig.formFields"
-              :column-list="columnList"
+              :column-list="getButtonColumnList()"
               :button-type-code="currentButtonConfig?.typeCode"
             />
           </el-form-item>
@@ -1595,7 +1598,7 @@
           >
             <ButtonFormFieldEditor
               v-model="currentButtonConfig.formFields"
-              :column-list="columnList"
+              :column-list="getButtonColumnList()"
               :button-type-code="currentButtonConfig?.typeCode"
             />
           </el-form-item>
@@ -3322,14 +3325,47 @@
           </el-button>
         </div>
       </template>
-      <el-alert
-        title="提示"
-        type="info"
-        :closable="false"
-        style="margin-bottom: 16px;"
-      >
-        配置弹窗页面按钮的执行方式：SQL语句直接执行数据库操作，API调用后端接口处理复杂业务逻辑
-      </el-alert>
+      <!-- 自定义操作按钮的按钮行为配置 -->
+      <template v-if="nestedButtonConfig?.typeCode === 'ButtonType_OperationButton'">
+        <el-divider content-position="left">按钮行为配置</el-divider>
+
+        <!-- 是否显示表单 -->
+        <el-form-item label="显示表单">
+          <el-switch
+            v-model="nestedButtonConfig.showForm"
+            active-text="是"
+            inactive-text="否"
+          />
+          <div class="form-tip">
+            开启后点击按钮会显示表单，关闭则直接执行操作
+          </div>
+        </el-form-item>
+
+        <!-- 选择要求配置 -->
+        <el-form-item label="选择要求">
+          <el-radio-group v-model="nestedButtonConfig.selectionMode">
+            <el-radio value="none">无需选择</el-radio>
+            <el-radio value="single">单选</el-radio>
+            <el-radio value="multiple">多选</el-radio>
+          </el-radio-group>
+          <div class="form-tip">
+            无需选择：不依赖表格数据；单选：只能选择一条数据；多选：可以选择多条数据
+          </div>
+        </el-form-item>
+
+        <!-- 表单对话框配置（仅当 showForm 为 true 时显示） -->
+        <template v-if="nestedButtonConfig.showForm">
+          <el-form-item label="表单标题">
+            <el-input v-model="nestedButtonConfig.formDialogTitle" placeholder="留空使用默认标题" />
+          </el-form-item>
+
+          <el-form-item label="提交按钮文本">
+            <el-input v-model="nestedButtonConfig.formSubmitText" placeholder="留空使用默认文本" />
+          </el-form-item>
+        </template>
+
+        <el-divider />
+      </template>
 
       <el-form label-width="120px">
         <el-form-item label="按钮类型">
@@ -3341,9 +3377,12 @@
         <el-form-item label="配置方式">
           <el-radio-group v-model="nestedButtonConfigType">
             <el-radio value="sql">SQL语句</el-radio>
-            <el-radio value="api">API接口</el-radio>
-            <!-- 弹窗页面按钮配置中不允许再配置弹窗页面，防止无限嵌套 -->
+            <el-radio v-if="nestedButtonConfig?.typeCode !== 'ButtonType_DeleteButton'" value="api">API接口</el-radio>
+            <el-radio v-if="nestedButtonConfig?.typeCode !== 'ButtonType_DeleteButton'" value="procedure">存储过程</el-radio>
           </el-radio-group>
+          <div v-if="nestedButtonConfig?.typeCode === 'ButtonType_DeleteButton'" class="form-tip">
+            删除按钮仅支持SQL配置，复杂删除逻辑请使用自定义操作按钮
+          </div>
         </el-form-item>
 
         <!-- SQL配置 -->
@@ -3355,6 +3394,18 @@
               :rows="10"
               placeholder="请输入SQL语句"
               style="font-family: 'Courier New', monospace;"
+            />
+          </el-form-item>
+
+          <!-- 表单字段配置：只在需要表单输入的按钮类型中显示 -->
+          <el-form-item
+            v-if="shouldShowNestedButtonFormFieldConfig()"
+            label="表单字段"
+          >
+            <ButtonFormFieldEditor
+              v-model="nestedButtonConfig.formFields"
+              :column-list="getNestedButtonColumnList()"
+              :button-type-code="nestedButtonConfig?.typeCode"
             />
           </el-form-item>
         </template>
@@ -3389,17 +3440,121 @@
               style="font-family: 'Courier New', monospace;"
             />
           </el-form-item>
+          <el-form-item label="生成参数">
+            <el-button
+              type="primary"
+              size="small"
+              @click="generateAndSetNestedButtonApiParams"
+            >
+              <el-icon><MagicStick /></el-icon>
+              根据字段配置生成参数
+            </el-button>
+          </el-form-item>
+
+          <!-- 表单字段配置：只在需要表单输入的按钮类型中显示 -->
+          <el-form-item
+            v-if="shouldShowNestedButtonFormFieldConfig()"
+            label="表单字段"
+          >
+            <ButtonFormFieldEditor
+              v-model="nestedButtonConfig.formFields"
+              :column-list="getNestedButtonColumnList()"
+              :button-type-code="nestedButtonConfig?.typeCode"
+            />
+          </el-form-item>
         </template>
 
-        <!-- 页面配置 -->
-        <template v-else-if="nestedButtonConfigType === 'page'">
-          <el-form-item label="页面SQL">
+        <!-- 存储过程配置 -->
+        <template v-else-if="nestedButtonConfigType === 'procedure'">
+          <el-form-item label="存储过程名称" required>
             <el-input
-              v-model="editableNestedButtonSql"
+              v-model="nestedButtonConfig.procedureName"
+              placeholder="例如: sp_procedureName"
+              clearable
+            >
+              <template #prepend>
+                <el-icon><DataLine /></el-icon>
+              </template>
+            </el-input>
+            <div class="form-tip">支持MySQL存储过程，使用CALL语法调用</div>
+          </el-form-item>
+
+          <el-form-item label="配置模式">
+            <el-radio-group v-model="nestedProcedureConfigMode">
+              <el-radio value="simple">简单模式</el-radio>
+              <el-radio value="advanced">高级模式</el-radio>
+            </el-radio-group>
+          </el-form-item>
+
+          <!-- 简单模式：只需填写参数占位符 -->
+          <template v-if="nestedProcedureConfigMode === 'simple'">
+            <el-form-item label="生成参数">
+              <el-button type="primary" size="small" @click="generateAndSetNestedButtonProcedureParams">
+                <el-icon><MagicStick /></el-icon>
+                根据字段配置生成参数
+              </el-button>
+            </el-form-item>
+            <el-form-item label="参数占位符">
+              <el-input
+                v-model="nestedSimpleProcedureParams"
+                type="textarea"
+                :rows="2"
+                placeholder="例如: #{id}, #{name}, #{status}"
+                style="font-family: 'Courier New', monospace;"
+              />
+              <div class="form-tip">使用 #{字段名} 格式，系统自动处理为IN参数</div>
+            </el-form-item>
+          </template>
+
+          <!-- 高级模式：完整参数配置 -->
+          <template v-else>
+            <el-form-item label="参数配置">
+              <el-collapse>
+                <el-collapse-item title="参数配置（点击展开/收起）">
+                  <ProcedureParamEditor v-model="nestedButtonConfig.procedureParams" />
+                </el-collapse-item>
+              </el-collapse>
+            </el-form-item>
+          </template>
+
+          <el-form-item label="返回类型">
+            <el-select
+              v-model="nestedButtonConfig.procedureReturnType"
+              placeholder="请选择返回类型"
+              style="width: 100%;"
+            >
+              <el-option label="结果集（ResultSet）" value="resultSet">
+                <div>返回SELECT查询结果集</div>
+              </el-option>
+              <el-option label="OUT参数" value="outParams">
+                <div>返回OUT/INOUT参数的值</div>
+              </el-option>
+              <el-option label="两者都返回" value="both">
+                <div>同时返回结果集和OUT参数</div>
+              </el-option>
+            </el-select>
+          </el-form-item>
+
+          <!-- 存储过程调用预览 -->
+          <el-form-item label="调用预览">
+            <el-input
+              :model-value="generateNestedButtonProcedureCallPreview()"
               type="textarea"
-              :rows="10"
-              placeholder="请输入页面SQL语句"
+              :rows="3"
+              readonly
               style="font-family: 'Courier New', monospace;"
+            />
+          </el-form-item>
+
+          <!-- 表单字段配置：只在需要表单输入的按钮类型中显示 -->
+          <el-form-item
+            v-if="shouldShowNestedButtonFormFieldConfig()"
+            label="表单字段"
+          >
+            <ButtonFormFieldEditor
+              v-model="nestedButtonConfig.formFields"
+              :column-list="getNestedButtonColumnList()"
+              :button-type-code="nestedButtonConfig?.typeCode"
             />
           </el-form-item>
         </template>
@@ -3682,7 +3837,9 @@ const simpleProcedureParams = ref('')
 // 弹窗页面的按钮配置对话框（嵌套对话框，独立状态）
 const nestedButtonConfigDialogVisible = ref(false)
 const nestedButtonConfigFullscreen = ref(true) // 默认全屏
-const nestedButtonConfigType = ref<'sql' | 'api' | 'page'>('sql')
+const nestedButtonConfigType = ref<'sql' | 'api' | 'procedure'>('sql')
+const nestedProcedureConfigMode = ref<'simple' | 'advanced'>('simple')
+const nestedSimpleProcedureParams = ref('')
 const nestedButtonConfig = ref<any>(null) // 弹窗页面中正在配置的按钮
 const nestedButtonIndex = ref<number>(-1) // 弹窗页面按钮在列表中的索引
 const nestedButtonDetailTableIndex = ref<number>(-1) // 标记嵌套对话框是否配置从表按钮，-1表示主表按钮
@@ -6417,6 +6574,33 @@ const getPageTypePlaceholder = () => {
 }
 
 /**
+ * 获取当前按钮对应的列配置
+ * 根据按钮所在的位置（主表/从表/弹窗页面）返回相应的列配置
+ */
+const getButtonColumnList = () => {
+  // currentDetailTableIndex.value:
+  // -2: 弹窗页面中的按钮（pageConfig.buttonList）
+  // -1: 主表按钮
+  // >=0: 从表按钮（detailTables[index]）
+
+  if (currentDetailTableIndex.value === -2) {
+    // 弹窗页面按钮：使用弹窗页面的列配置
+    return currentButtonConfig.value?.pageConfig?.columnList || []
+  } else if (currentDetailTableIndex.value === -1) {
+    // 主表按钮：使用主表列配置
+    return columnList.value || []
+  } else {
+    // 从表按钮：使用从表列配置
+    const detailIndex = currentDetailTableIndex.value
+    if (detailTablesConfig.value && detailTablesConfig.value[detailIndex]) {
+      return detailTablesConfig.value[detailIndex].columnList || []
+    }
+  }
+
+  return []
+}
+
+/**
  * 判断是否应该显示表单字段配置
  * 所有按钮类型都显示表单字段配置，删除和导出按钮可能需要配置参数
  */
@@ -6426,33 +6610,595 @@ const shouldShowFormFieldConfig = () => {
 }
 
 /**
- * 自动为按钮加载表单字段配置（从列配置复制）
+ * 判断弹窗页面按钮是否需要显示表单字段配置
+ * 弹窗页面按钮需要表单字段配置的情况：
+ * 1. 新增按钮 (ButtonType_AddButton)
+ * 2. 编辑按钮 (ButtonType_EditButton)
+ * 3. 自定义操作按钮 (ButtonType_OperationButton)
  */
-const autoLoadFormFieldsForButton = (button: any) => {
-  if (!columnList.value || columnList.value.length === 0) {
+const shouldShowNestedButtonFormFieldConfig = () => {
+  if (!nestedButtonConfig.value) {
+    return false
+  }
+
+  const typeCode = nestedButtonConfig.value.typeCode
+
+  // 需要表单输入的按钮类型
+  return [
+    'ButtonType_AddButton',
+    'ButtonType_EditButton',
+    'ButtonType_OperationButton'
+  ].includes(typeCode)
+}
+
+/**
+ * 获取弹窗页面按钮对应的列配置
+ * 根据嵌套按钮所在的位置（主表/从表）返回相应的列配置
+ */
+const getNestedButtonColumnList = () => {
+  // nestedButtonDetailTableIndex.value:
+  // -2: 弹窗页面中的主表按钮（pageConfig.buttonList）
+  // -1: (未使用)
+  // >=0: 弹窗页面中的从表按钮（pageConfig.detailTables[index]）
+
+  if (nestedButtonDetailTableIndex.value === -2) {
+    // 弹窗页面主表按钮：使用弹窗页面的列配置
+    return currentButtonConfig.value?.pageConfig?.columnList || []
+  } else if (nestedButtonDetailTableIndex.value >= 0) {
+    // 弹窗页面从表按钮：使用弹窗页面内对应从表的列配置
+    const detailIndex = nestedButtonDetailTableIndex.value
+    const pageDetailTables = currentButtonConfig.value?.pageConfig?.detailTables
+    if (pageDetailTables && pageDetailTables[detailIndex]) {
+      return pageDetailTables[detailIndex].columnList || []
+    }
+  }
+
+  return []
+}
+
+/**
+ * 根据SQL生成弹窗页面按钮的表单字段配置（智能合并模式）
+ * 新增字段、删除不存在的字段、保留已有配置
+ */
+const generateNestedButtonFormFieldsFromSql = async () => {
+  if (!editableNestedButtonSql.value) {
+    ElMessage.warning('请先输入SQL查询语句')
     return
   }
 
-  // Find primary key to exclude
-  const primaryKeyColumn = columnList.value.find(col => col.isPrimaryKey === true)
-  const primaryKeyField = primaryKeyColumn?.field || 'id'
+  // 检查SQL语句是否以分号结尾（包括中文分号和英文分号）
+  const trimmedSql = editableNestedButtonSql.value.trim()
+  if (trimmedSql.endsWith(';') || trimmedSql.endsWith('；')) {
+    ElMessage.warning('SQL语句不能以分号(; 或 ；)结尾，请删除末尾的分号后再生成配置')
+    return
+  }
 
-  // Filter based on button type
-  const filteredColumns = columnList.value.filter(col => {
-    const hasField = col.field && col.field.trim() !== ''
-    const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+  try {
+    const res = await menuApi.generateColumnsFromSql(editableNestedButtonSql.value)
 
-    // Filter by button type
-    if (button.typeCode === 'ButtonType_AddButton') {
-      return hasField && notPrimaryKey && col.showInAdd === true
-    } else if (button.typeCode === 'ButtonType_EditButton') {
-      return hasField && notPrimaryKey && col.showInEdit === true
+    if (!res || !Array.isArray(res) || res.length === 0) {
+      ElMessage.warning('SQL未返回字段信息，请检查SQL语句')
+      return
     }
 
-    return hasField && notPrimaryKey
+    // 解析现有的表单字段配置
+    let existingFormFields: any[] = []
+    if (nestedButtonConfig.value?.formFields) {
+      try {
+        existingFormFields = JSON.parse(nestedButtonConfig.value.formFields)
+      } catch (e) {
+        console.error('解析表单字段配置失败:', e)
+      }
+    }
+
+    // 创建现有表单字段的映射（按字段名索引）
+    const existingFieldMap = new Map<string, any>()
+    existingFormFields.forEach(field => {
+      if (field.field) {
+        existingFieldMap.set(field.field, field)
+      }
+    })
+
+    // 智能合并：新增字段、删除不存在的字段、保留已有配置
+    const mergedFields: any[] = []
+    const newFields = new Set<string>()
+
+    // 第一遍：按SQL顺序处理，保留已有配置
+    res.forEach((newCol: any) => {
+      const fieldName = newCol.field
+      newFields.add(fieldName)
+
+      // 查找是否已存在该字段的配置
+      const existingField = existingFieldMap.get(fieldName)
+
+      if (existingField) {
+        // 字段已存在，保留原有配置
+        mergedFields.push({
+          ...existingField
+        })
+      } else {
+        // 新字段，使用默认配置
+        mergedFields.push({
+          field: fieldName,
+          columnName: newCol.columnName || fieldName?.toUpperCase(),
+          controlTypeCode: getDefaultControlTypeForField(newCol),
+          dataSource: '',
+          isHidden: false,
+          isReadonly: false
+        })
+      }
+    })
+
+    // 更新表单字段配置
+    nestedButtonConfig.value.formFields = JSON.stringify(mergedFields, null, 2)
+
+    const addedCount = mergedFields.length - existingFormFields.length
+    const removedCount = existingFormFields.length - (mergedFields.length - addedCount)
+
+    let message = `已生成表单字段配置，共 ${mergedFields.length} 个字段`
+    if (addedCount > 0) {
+      message += `，新增 ${addedCount} 个字段`
+    }
+    if (removedCount > 0) {
+      message += `，删除 ${removedCount} 个字段`
+    }
+
+    ElMessage.success(message)
+  } catch (error) {
+    console.error('根据SQL生成表单字段失败:', error)
+    ElMessage.error('生成表单字段配置失败，请检查SQL语句')
+  }
+}
+
+/**
+ * 根据字段类型获取默认控件类型
+ */
+const getDefaultControlTypeForField = (column: any) => {
+  const fieldType = (column.fieldType || column.type || '').toUpperCase()
+  const fieldName = (column.field || '').toLowerCase()
+
+  // 根据字段名称推断控件类型
+  if (fieldName.includes('password') || fieldName.includes('passwd') || fieldName.includes('pwd')) {
+    return 'PasswordBox'
+  }
+  if (fieldName.includes('email')) {
+    return 'TextBox'
+  }
+  if (fieldName.includes('phone') || fieldName.includes('mobile') || fieldName.includes('tel')) {
+    return 'TextBox'
+  }
+  if (fieldName.includes('date') && !fieldName.includes('time')) {
+    return 'DatePicker'
+  }
+  if (fieldName.includes('time') && fieldName.includes('date')) {
+    return 'DateTimePicker'
+  }
+  if (fieldName.includes('image') || fieldName.includes('img') || fieldName.includes('photo')) {
+    return 'TextBox'
+  }
+  if (fieldName.includes('file') || fieldName.includes('attach')) {
+    return 'TextBox'
+  }
+
+  // 根据数据库字段类型推断控件类型
+  if (fieldType.includes('INT') || fieldType.includes('DECIMAL') || fieldType.includes('NUMERIC') || fieldType.includes('FLOAT') || fieldType.includes('DOUBLE')) {
+    return 'NumberBox'
+  }
+  if (fieldType.includes('DATE') && fieldType.includes('TIME')) {
+    return 'DateTimePicker'
+  }
+  if (fieldType.includes('DATE')) {
+    return 'DatePicker'
+  }
+  if (fieldType.includes('TEXT') || fieldType.includes('CLOB')) {
+    return 'TextArea'
+  }
+  if (fieldType.includes('BOOL') || fieldType.includes('BIT')) {
+    return 'CheckBox'
+  }
+
+  // 默认使用文本框
+  return 'TextBox'
+}
+
+/**
+ * 生成弹窗页面按钮的API参数
+ */
+const generateAndSetNestedButtonApiParams = () => {
+  const params = generateNestedButtonApiParams(nestedButtonConfig.value)
+  editableNestedButtonApiParams.value = params
+  ElMessage.success('已生成API请求参数')
+}
+
+/**
+ * 生成弹窗页面按钮的API参数（基于按钮表单字段配置或对应列配置）
+ */
+const generateNestedButtonApiParams = (button: any) => {
+  // 获取对应的列配置
+  const columnList = getNestedButtonColumnList()
+
+  // 从列配置中查找主键字段
+  const primaryKeyColumn = columnList.find((col: any) => col.isPrimaryKey === true)
+  const primaryKeyField = primaryKeyColumn?.field || 'id'
+
+  let formColumns: any[] = []
+
+  // 优先使用按钮专用的表单字段配置
+  if (button.formFields && button.formFields.trim() !== '') {
+    try {
+      const buttonFormFields = JSON.parse(button.formFields)
+      if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
+        // 使用按钮专用配置，过滤掉隐藏的字段
+        formColumns = buttonFormFields.filter((field: any) => {
+          const hasField = field.field && field.field.trim() !== ''
+          const notPrimaryKey = hasField && field.field.toLowerCase() !== primaryKeyField.toLowerCase()
+          // 排除隐藏的字段
+          return hasField && notPrimaryKey && !field.isHidden
+        })
+      }
+    } catch (e) {
+      console.error('解析按钮表单字段配置失败:', e)
+    }
+  }
+
+  // 如果没有按钮专用配置，使用对应列配置
+  if (formColumns.length === 0) {
+    formColumns = columnList.filter((col: any) => {
+      const hasField = col.field && col.field.trim() !== ''
+      const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+      return hasField && notPrimaryKey && col.hiddenInForm !== true
+    })
+  }
+
+  // 构建参数对象
+  const params: Record<string, string> = {}
+  formColumns.forEach(col => {
+    const fieldName = col.field || col.columnName
+    params[fieldName] = `#{${fieldName}}`
   })
 
+  // 返回格式化的JSON字符串
+  return JSON.stringify(params, null, 2)
+}
+
+/**
+ * 生成弹窗页面按钮的存储过程参数（基于按钮表单字段配置或对应列配置）
+ * 与API参数生成逻辑相同，但输出格式为逗号分隔的占位符
+ */
+const generateNestedButtonProcedureParams = (button: any) => {
+  // 获取对应的列配置
+  const columnList = getNestedButtonColumnList()
+
+  let formColumns: any[] = []
+
+  // 优先使用按钮专用的表单字段配置
+  if (button.formFields && button.formFields.trim() !== '') {
+    try {
+      const buttonFormFields = JSON.parse(button.formFields)
+      if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
+        // 使用按钮专用配置，过滤掉隐藏的字段
+        formColumns = buttonFormFields.filter((field: any) => {
+          const hasField = field.field && field.field.trim() !== ''
+          // 排除隐藏的字段（但保留用于WHERE条件的字段）
+          const includeField = !field.isHidden
+          return hasField && includeField
+        })
+      }
+    } catch (e) {
+      console.error('解析按钮表单字段配置失败:', e)
+      // 解析失败，回退到全局配置
+    }
+  }
+
+  // 如果没有按钮专用配置，使用对应列配置（原有逻辑）
+  if (formColumns.length === 0) {
+    // 过滤出可用于存储过程的字段
+    formColumns = columnList.filter((col: any) => {
+      const hasField = col.field && col.field.trim() !== ''
+      return hasField && col.hiddenInForm !== true
+    })
+  }
+
+  // 生成参数占位符数组
+  const params: string[] = []
+  formColumns.forEach(col => {
+    const fieldName = col.field || col.columnName
+    const placeholder = `#{${fieldName}}`
+    params.push(placeholder)
+  })
+
+  // 返回逗号分隔的参数字符串
+  return params.join(', ')
+}
+
+/**
+ * 生成并设置弹窗页面按钮的存储过程参数
+ */
+const generateAndSetNestedButtonProcedureParams = () => {
+  const params = generateNestedButtonProcedureParams(nestedButtonConfig.value)
+  nestedSimpleProcedureParams.value = params
+  ElMessage.success('已生成存储过程参数')
+}
+
+/**
+ * 生成弹窗页面按钮的存储过程调用预览
+ */
+const generateNestedButtonProcedureCallPreview = () => {
+  if (!nestedButtonConfig.value?.procedureName) {
+    return '请先输入存储过程名称'
+  }
+
+  let preview = `CALL ${nestedButtonConfig.value.procedureName}(`
+
+  if (nestedProcedureConfigMode.value === 'simple') {
+    // 简单模式：显示参数占位符
+    if (nestedSimpleProcedureParams.value) {
+      const params = nestedSimpleProcedureParams.value.split(',').map(p => p.trim()).filter(p => p)
+      preview += params.join(', ')
+    }
+  } else {
+    // 高级模式：解析参数配置
+    try {
+      if (nestedButtonConfig.value?.procedureParams) {
+        const paramConfigs = JSON.parse(nestedButtonConfig.value.procedureParams)
+        const paramStr = paramConfigs.map((p: any) => {
+          const direction = p.type === 'OUT' ? 'OUT' : p.type === 'INOUT' ? 'INOUT' : 'IN'
+          return `${direction} ${p.name} ${p.dataType || 'VARCHAR'}`
+        }).join(', ')
+        preview += paramStr
+      }
+    } catch {
+      preview += '?'
+    }
+  }
+
+  preview += ');'
+  return preview
+}
+
+/**
+ * 生成弹窗页面按钮的SQL语句（基于按钮表单字段配置或对应列配置）
+ */
+const generateNestedButtonSql = (button: any) => {
+  // 获取对应的列配置
+  const columnList = getNestedButtonColumnList()
+
+  // 从列配置中查找主键字段
+  const primaryKeyColumn = columnList.find((col: any) => col.isPrimaryKey === true)
+  const primaryKeyField = primaryKeyColumn?.field || 'id'
+
+  // 优先使用配置的表名，否则从SQL中提取
+  let tableName = ''
+  if (nestedButtonDetailTableIndex.value === -2) {
+    // 弹窗页面按钮：使用弹窗页面的表名
+    tableName = currentButtonConfig.value?.pageConfig?.tableName || ''
+  } else if (nestedButtonDetailTableIndex.value === -1) {
+    // 主表按钮：使用主表的表名
+    tableName = menuForm.tableName || ''
+  } else {
+    // 从表按钮：使用从表的表名
+    const detailIndex = nestedButtonDetailTableIndex.value
+    if (detailTablesConfig.value && detailTablesConfig.value[detailIndex]) {
+      tableName = detailTablesConfig.value[detailIndex].tableName || ''
+    }
+  }
+
+  // 如果没有配置表名，尝试从现有SQL中提取
+  if (!tableName && button.sqlText) {
+    const match = button.sqlText.match(/(?:INSERT INTO|UPDATE|DELETE FROM)\s+([^\s(]+)/i)
+    if (match) {
+      tableName = match[1]
+    }
+  }
+
+  if (!tableName) {
+    tableName = 'table_name'
+  }
+
+  // 根据按钮类型获取需要包含的字段
+  let formColumns: any[] = []
+
+  // 优先使用按钮专用的表单字段配置
+  if (button.formFields && button.formFields.trim() !== '') {
+    try {
+      const buttonFormFields = JSON.parse(button.formFields)
+      if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
+        // 使用按钮专用配置，过滤掉隐藏的字段
+        formColumns = buttonFormFields.filter((field: any) => {
+          const hasField = field.field && field.field.trim() !== ''
+          const notPrimaryKey = hasField && field.field.toLowerCase() !== primaryKeyField.toLowerCase()
+          // 排除隐藏的字段（但保留用于WHERE条件的字段）
+          const includeField = !field.isHidden
+          return hasField && notPrimaryKey && includeField
+        })
+      }
+    } catch (e) {
+      console.error('解析按钮表单字段配置失败:', e)
+      // 解析失败，回退到全局配置
+    }
+  }
+
+  // 如果没有按钮专用配置，使用对应列配置（原有逻辑）
+  if (formColumns.length === 0) {
+    switch (button.typeCode) {
+      case 'ButtonType_AddButton':
+        // 新增: 只包含 showInAdd = true 的字段（包括只读字段）
+        formColumns = columnList.filter((col: any) => {
+          const hasField = col.field && col.field.trim() !== ''
+          const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+          const showInAdd = col.showInAdd === true // 必须明确勾选
+          return hasField && notPrimaryKey && showInAdd
+        })
+        break
+
+      case 'ButtonType_EditButton':
+        // 编辑: 只包含 showInEdit = true 的字段(包括只读)
+        formColumns = columnList.filter((col: any) => {
+          const hasField = col.field && col.field.trim() !== ''
+          const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+          const showInEdit = col.showInEdit === true // 必须明确勾选
+          return hasField && notPrimaryKey && showInEdit
+        })
+        break
+
+      default:
+        // 其他操作包含所有非主键字段
+        formColumns = columnList.filter((col: any) =>
+          col.field &&
+          col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+        )
+    }
+  }
+
+  const columnNames = formColumns.map((col: any) => col.field)
+
+  switch (button.typeCode) {
+    case 'ButtonType_AddButton':
+      // 新增SQL
+      if (!primaryKeyColumn) {
+        // 没有配置主键，提示错误
+        return `-- 请先配置主键`
+      }
+
+      if (columnNames.length === 0) {
+        // 如果没有配置字段，返回默认SQL模板
+        return `INSERT INTO ${tableName} (${primaryKeyField}, 字段1, 字段2, 字段3)
+VALUES (#{${primaryKeyField}}, #{字段1}, #{字段2}, #{字段3});`
+      }
+      return `INSERT INTO ${tableName} (${primaryKeyField}, ${columnNames.join(', ')})
+VALUES (#{${primaryKeyField}}, ${columnNames.map(col => `#{${col}}`).join(', ')});`
+
+    case 'ButtonType_EditButton':
+      // 编辑SQL
+      if (!primaryKeyColumn) {
+        // 没有配置主键，提示错误
+        return `-- 请先配置主键`
+      }
+
+      if (columnNames.length === 0) {
+        // 如果没有配置字段，返回默认SQL模板
+        return `UPDATE ${tableName}
+SET 字段1 = #{字段1}, 字段2 = #{字段2}
+WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+      }
+      return `UPDATE ${tableName}
+SET ${columnNames.map(col => `${col} = #{${col}}`).join(',\n    ')}
+WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+
+    case 'ButtonType_DeleteButton':
+      // 删除SQL（支持批量删除，使用IN条件）
+      if (!primaryKeyColumn) {
+        return `-- 请先配置主键`
+      }
+      return `DELETE FROM ${tableName}
+WHERE ${primaryKeyField} IN (\${ids});`
+
+    case 'ButtonType_ExportButton':
+      // 导出SQL（使用查询语句）
+      if (columnNames.length === 0) {
+        return `SELECT * FROM ${tableName}`
+      }
+      return `SELECT ${primaryKeyField}, ${columnNames.join(', ')} FROM ${tableName}`
+
+    default:
+      // 默认返回查询语句
+      if (columnNames.length === 0) {
+        return `SELECT * FROM ${tableName}`
+      }
+      return `SELECT ${primaryKeyField}, ${columnNames.join(', ')} FROM ${tableName}`
+  }
+}
+
+/**
+ * 获取当前编辑的按钮的原始配置
+ * 用于判断是否为首次配置
+ */
+const getCurrentOriginalButton = () => {
+  if (!currentButtonConfig.value?.buttonCode) return null
+
+  // 判断是主表按钮还是从表按钮
+  if (currentDetailTableIndex.value === -1) {
+    // 主表按钮
+    const buttons = buttonList.value || []
+    return buttons.find((btn: any) => btn.buttonCode === currentButtonConfig.value.buttonCode)
+  } else if (currentDetailTableIndex.value >= 0) {
+    // 从表按钮
+    const table = detailTables.value[currentDetailTableIndex.value]
+    if (table?.buttonList) {
+      return table.buttonList.find((btn: any) => btn.buttonCode === currentButtonConfig.value.buttonCode)
+    }
+  } else if (currentDetailTableIndex.value === -2 && currentButtonConfig.value.pageConfig?.buttonList) {
+    // 弹窗页面按钮
+    return currentButtonConfig.value.pageConfig.buttonList.find(
+      (btn: any) => btn.buttonCode === currentButtonConfig.value.buttonCode
+    )
+  }
+
+  return null
+}
+
+/**
+ * 自动为按钮加载表单字段配置（从列配置复制）
+ * 只对新增和编辑按钮自动加载
+ * 根据按钮所在位置（主表/从表/弹窗页面）使用正确的列配置
+ */
+const autoLoadFormFieldsForButton = (button: any) => {
+  // 获取当前按钮对应的列配置
+  let sourceColumnList: any[] = []
+  let sourceTableName = ''
+
+  // 判断按钮所在位置
+  if (currentDetailTableIndex.value === -2) {
+    // 弹窗页面主表按钮
+    sourceColumnList = currentButtonConfig.value?.pageConfig?.columnList || []
+    sourceTableName = '弹窗页面主表'
+  } else if (currentDetailTableIndex.value === -1) {
+    // 主表按钮
+    sourceColumnList = columnList.value || []
+    sourceTableName = '主表'
+  } else if (currentDetailTableIndex.value >= 0) {
+    // 从表按钮
+    const detailIndex = currentDetailTableIndex.value
+    if (detailTablesConfig.value && detailTablesConfig.value[detailIndex]) {
+      sourceColumnList = detailTablesConfig.value[detailIndex].columnList || []
+      sourceTableName = `从表[${detailIndex}]`
+    }
+  }
+
+  if (!sourceColumnList || sourceColumnList.length === 0) {
+    console.warn(`${sourceTableName}没有可用的列配置，跳过自动加载`)
+    return
+  }
+
+  const typeCode = button.typeCode
+
+  // 只对新增和编辑按钮自动加载表单字段
+  if (typeCode !== 'ButtonType_AddButton' && typeCode !== 'ButtonType_EditButton') {
+    return
+  }
+
+  let filteredColumns: any[] = []
+
+  // 根据按钮类型过滤列
+  if (typeCode === 'ButtonType_AddButton') {
+    // 新增按钮：只显示 showInAdd = true 的字段，排除主键
+    filteredColumns = sourceColumnList.filter((col: any) =>
+      col.field &&
+      col.field.trim() !== '' &&
+      !col.isPrimaryKey &&
+      col.showInAdd === true
+    )
+  } else if (typeCode === 'ButtonType_EditButton') {
+    // 编辑按钮：只显示 showInEdit = true 的字段
+    filteredColumns = sourceColumnList.filter((col: any) =>
+      col.field &&
+      col.field.trim() !== '' &&
+      col.showInEdit === true
+    )
+  }
+
   if (filteredColumns.length === 0) {
+    console.warn(`${sourceTableName}没有找到符合条件的列配置`)
     return
   }
 
@@ -6483,8 +7229,8 @@ const autoLoadFormFieldsForButton = (button: any) => {
     field: col.field,
     columnName: col.columnName || col.field?.toUpperCase(),
     controlTypeCode: controlTypeMap[col.controlTypeCode || ''] || 'TextBox',
-    dataSource: col.dataSource,
-    validationRules: col.rules,
+    dataSource: col.dataSource || '',
+    validationRules: col.rules || [],
     isHidden: col.hiddenInForm || false,
     isReadonly: col.isReadonly || false
   }))
@@ -6493,6 +7239,119 @@ const autoLoadFormFieldsForButton = (button: any) => {
   button.formFields = JSON.stringify(formFields, null, 2)
 
   }
+
+/**
+ * 自动为弹窗页面按钮加载表单字段配置（从列配置复制）
+ * 专门用于嵌套对话框（弹窗页面按钮配置）
+ */
+const autoLoadNestedButtonFormFields = (button: any) => {
+  // 获取弹窗页面按钮对应的列配置
+  let sourceColumnList: any[] = []
+  let sourceTableName = ''
+
+  // 根据 nestedButtonDetailTableIndex 判断按钮所在位置
+  if (nestedButtonDetailTableIndex.value === -2) {
+    // 弹窗页面主表按钮
+    sourceColumnList = currentButtonConfig.value?.pageConfig?.columnList || []
+    sourceTableName = '弹窗页面主表'
+  } else if (nestedButtonDetailTableIndex.value >= 0) {
+    // 弹窗页面从表按钮
+    const detailIndex = nestedButtonDetailTableIndex.value
+    const pageDetailTables = currentButtonConfig.value?.pageConfig?.detailTables
+    if (pageDetailTables && pageDetailTables[detailIndex]) {
+      sourceColumnList = pageDetailTables[detailIndex].columnList || []
+      sourceTableName = `弹窗页面从表[${detailIndex}]`
+    }
+  }
+
+  if (!sourceColumnList || sourceColumnList.length === 0) {
+    console.warn(`${sourceTableName}没有可用的列配置，跳过自动加载`)
+    return
+  }
+
+  const typeCode = button.typeCode
+
+  // 只对新增和编辑按钮自动加载表单字段
+  if (typeCode !== 'ButtonType_AddButton' && typeCode !== 'ButtonType_EditButton') {
+    return
+  }
+
+  let filteredColumns: any[] = []
+
+  // 根据按钮类型过滤列
+  if (typeCode === 'ButtonType_AddButton') {
+    // 新增按钮：只显示 showInAdd = true 的字段，排除主键
+    filteredColumns = sourceColumnList.filter((col: any) =>
+      col.field &&
+      col.field.trim() !== '' &&
+      !col.isPrimaryKey &&
+      col.showInAdd === true
+    )
+  } else if (typeCode === 'ButtonType_EditButton') {
+    // 编辑按钮：只显示 showInEdit = true 的字段
+    filteredColumns = sourceColumnList.filter((col: any) =>
+      col.field &&
+      col.field.trim() !== '' &&
+      col.showInEdit === true
+    )
+  }
+
+  if (filteredColumns.length === 0) {
+    console.warn(`${sourceTableName}没有找到符合条件的列配置`)
+    return
+  }
+
+  // 控件类型映射
+  const controlTypeMap: Record<string, string> = {
+    'ControlType_String': 'TextBox',
+    'ControlType_Number': 'NumberBox',
+    'ControlType_Boolean': 'CheckBox',
+    'ControlType_Date': 'DatePicker',
+    'ControlType_DateTime': 'DateTimePicker',
+    'ControlType_Select': 'DropDownList',
+    'ControlType_MultiSelect': 'DropDownList',
+    'ControlType_FileUpload': 'TextBox',
+    'ControlType_ImageUpload': 'TextBox',
+    'TextBox': 'TextBox',
+    'PasswordBox': 'PasswordBox',
+    'NumberBox': 'NumberBox',
+    'DatePicker': 'DatePicker',
+    'DateTimePicker': 'DateTimePicker',
+    'DropDownList': 'DropDownList',
+    'TextArea': 'TextArea',
+    'CheckBox': 'CheckBox',
+    'RadioButton': 'RadioButton'
+  }
+
+  // Convert to ButtonFormFieldConfig format
+  const formFields = filteredColumns.map(col => ({
+    field: col.field,
+    columnName: col.columnName || col.field?.toUpperCase(),
+    controlTypeCode: controlTypeMap[col.controlTypeCode || ''] || 'TextBox',
+    dataSource: col.dataSource || '',
+    validationRules: col.rules || [],
+    isHidden: col.hiddenInForm || false,
+    isReadonly: col.isReadonly || false
+  }))
+
+  // Save to button's formFields
+  button.formFields = JSON.stringify(formFields, null, 2)
+
+  }
+
+// 监听按钮类型变化，删除按钮自动切换到SQL配置
+watch(() => currentButtonConfig.value?.typeCode, (newTypeCode) => {
+  if (newTypeCode === 'ButtonType_DeleteButton' && buttonConfigType.value !== 'sql') {
+    buttonConfigType.value = 'sql'
+  }
+})
+
+// 监听弹窗页面按钮类型变化，删除按钮自动切换到SQL配置
+watch(() => nestedButtonConfig.value?.typeCode, (newTypeCode) => {
+  if (newTypeCode === 'ButtonType_DeleteButton' && nestedButtonConfigType.value !== 'sql') {
+    nestedButtonConfigType.value = 'sql'
+  }
+})
 
 // 监听按钮的 formFields 变化，自动更新 SQL
 watch(() => currentButtonConfig.value?.formFields, (newFormFields) => {
@@ -6503,16 +7362,56 @@ watch(() => currentButtonConfig.value?.formFields, (newFormFields) => {
   }
 }, { deep: true })
 
+// 监听弹窗页面按钮的 formFields 变化，自动更新 SQL
+watch(() => nestedButtonConfig.value?.formFields, (newFormFields) => {
+  if (newFormFields !== undefined && nestedButtonConfigType.value === 'sql') {
+    // 表单字段发生变化，重新生成 SQL
+    const newSql = generateNestedButtonSql(nestedButtonConfig.value)
+    editableNestedButtonSql.value = newSql
+  }
+}, { deep: true })
+
 // 生成按钮SQL语句
 const generateButtonSql = (button: any) => {
-  // 优先使用配置的表名，否则从SQL中提取
-  let tableName = menuForm.tableName
-  if (!tableName) {
-    tableName = extractTableName(menuForm.sqlText)
+  // 根据按钮所在位置获取正确的表名
+  let tableName = ''
+
+  if (currentDetailTableIndex.value === -2) {
+    // 弹窗页面按钮：使用弹窗页面的表名
+    tableName = currentButtonConfig.value?.pageConfig?.tableName || ''
+    if (!tableName) {
+      tableName = extractTableName(currentButtonConfig.value?.pageConfig?.sqlText || '')
+    }
+  } else if (currentDetailTableIndex.value === -1) {
+    // 主表按钮：使用主表表名
+    tableName = menuForm.tableName || ''
+    if (!tableName) {
+      tableName = extractTableName(menuForm.sqlText || '')
+    }
+  } else if (currentDetailTableIndex.value >= 0) {
+    // 从表按钮：使用从表表名
+    const detailIndex = currentDetailTableIndex.value
+    if (detailTables.value && detailTables.value[detailIndex]) {
+      tableName = detailTables.value[detailIndex].tableName || ''
+      if (!tableName) {
+        tableName = extractTableName(detailTables.value[detailIndex].sqlText || '')
+      }
+    }
   }
 
+  // 如果仍然没有表名，使用主表表名作为后备
+  if (!tableName) {
+    tableName = menuForm.tableName || ''
+    if (!tableName) {
+      tableName = extractTableName(menuForm.sqlText || '')
+    }
+  }
+
+  // 获取当前按钮对应的列配置
+  const currentColumnList = getButtonColumnList()
+
   // 从列配置中查找主键字段
-  const primaryKeyColumn = columnList.value.find(col => col.isPrimaryKey === true)
+  const primaryKeyColumn = currentColumnList.find((col: any) => col.isPrimaryKey === true)
   const primaryKeyField = primaryKeyColumn?.field || 'id' // 默认为 id
 
   // 根据按钮类型获取需要包含的字段
@@ -6543,7 +7442,7 @@ const generateButtonSql = (button: any) => {
     switch (button.typeCode) {
       case 'ButtonType_AddButton':
         // 新增: 只包含 showInAdd = true 的字段（包括只读字段）
-        formColumns = columnList.value.filter(col => {
+        formColumns = currentColumnList.filter((col: any) => {
           const hasField = col.field && col.field.trim() !== ''
           const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
           const showInAdd = col.showInAdd === true // 必须明确勾选
@@ -6553,7 +7452,7 @@ const generateButtonSql = (button: any) => {
 
       case 'ButtonType_EditButton':
         // 编辑: 只包含 showInEdit = true 的字段(包括只读)
-        formColumns = columnList.value.filter(col => {
+        formColumns = currentColumnList.filter((col: any) => {
           const hasField = col.field && col.field.trim() !== ''
           const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
           const showInEdit = col.showInEdit === true // 必须明确勾选
@@ -6563,7 +7462,7 @@ const generateButtonSql = (button: any) => {
 
       default:
         // 其他操作包含所有非主键字段
-        formColumns = columnList.value.filter(col =>
+        formColumns = currentColumnList.filter((col: any) =>
           col.field &&
           col.field.toLowerCase() !== primaryKeyField.toLowerCase()
         )
@@ -6606,16 +7505,19 @@ SET ${columnNames.map(col => `${col} = #{${col}}`).join(',\n    ')}
 WHERE ${primaryKeyField} = #{${primaryKeyField}};`
 
     case 'ButtonType_DeleteButton':
-      // 删除SQL
+      // 删除SQL（支持批量删除，使用IN条件）
       if (!primaryKeyColumn) {
         return `-- 请先配置主键`
       }
       return `DELETE FROM ${tableName}
-WHERE ${primaryKeyField} = #{${primaryKeyField}};`
+WHERE ${primaryKeyField} IN (\${ids});`
 
     case 'ButtonType_ExportButton':
       // 导出SQL
-      return `-- 导出${menuForm.pageName}数据
+      const exportPageName = currentDetailTableIndex.value >= 0
+        ? (detailTables.value[currentDetailTableIndex.value]?.tableLabel || menuForm.pageName)
+        : menuForm.pageName
+      return `-- 导出${exportPageName}数据
 SELECT *
 FROM ${tableName}
 WHERE deleted = 0
@@ -6633,8 +7535,11 @@ ORDER BY ${primaryKeyField} DESC;`
  * @returns API请求参数JSON字符串
  */
 const generateApiParams = (button: any) => {
+  // 获取当前按钮对应的列配置
+  const currentColumnList = getButtonColumnList()
+
   // 从列配置中查找主键字段
-  const primaryKeyColumn = columnList.value.find(col => col.isPrimaryKey === true)
+  const primaryKeyColumn = currentColumnList.find((col: any) => col.isPrimaryKey === true)
   const primaryKeyField = primaryKeyColumn?.field || 'id'
 
   let formColumns: any[] = []
@@ -6659,7 +7564,7 @@ const generateApiParams = (button: any) => {
 
   // 如果没有按钮专用配置，使用全局列配置
   if (formColumns.length === 0) {
-    formColumns = columnList.value.filter(col => {
+    formColumns = currentColumnList.filter((col: any) => {
       const hasField = col.field && col.field.trim() !== ''
       const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
 
@@ -6985,8 +7890,21 @@ const saveButtonConfig = async () => {
   }
 
   const button = currentButtonConfig.value
+  const typeCode = button.typeCode
 
   try {
+    // 新增/编辑按钮首次保存时自动配置 formFields（删除和导出按钮不自动配置）
+    if (['ButtonType_AddButton', 'ButtonType_EditButton'].includes(typeCode)) {
+      const originalButton = getCurrentOriginalButton()
+      const isFirstTimeConfig = !originalButton?.formFields || originalButton.formFields.trim() === ''
+      const isCurrentEmpty = !button.formFields || button.formFields.trim() === ''
+
+      if (isFirstTimeConfig && isCurrentEmpty) {
+        // 首次配置且当前为空，自动从列配置加载
+        autoLoadFormFieldsForButton(button)
+      }
+    }
+
     // 保存配置类型
     button.buttonConfigType = buttonConfigType.value
 
@@ -7173,6 +8091,32 @@ const updateOriginalButtonFromConfig = (button: any) => {
 
 // ==================== 嵌套对话框（弹窗页面按钮配置）函数 ====================
 
+/**
+ * 获取弹窗页面当前编辑的按钮的原始配置
+ * 用于判断是否为首次配置
+ */
+const getCurrentNestedOriginalButton = () => {
+  if (!nestedButtonConfig.value?.buttonCode) return null
+
+  const button = nestedButtonConfig.value
+  let buttonList: any[]
+
+  // 判断是主表按钮还是从表按钮
+  if (nestedButtonDetailTableIndex.value >= 0) {
+    // 从表按钮
+    if (!currentButtonConfig.value.pageConfig?.detailTables) return null
+    const detailTable = currentButtonConfig.value.pageConfig.detailTables[nestedButtonDetailTableIndex.value]
+    if (!detailTable?.buttonList) return null
+    buttonList = detailTable.buttonList
+  } else {
+    // 主表按钮
+    if (!currentButtonConfig.value.pageConfig?.buttonList) return null
+    buttonList = currentButtonConfig.value.pageConfig.buttonList
+  }
+
+  return buttonList.find((btn: any) => btn.buttonCode === button.buttonCode)
+}
+
 // 清空嵌套对话框按钮配置
 const clearNestedButtonConfig = () => {
   if (!nestedButtonConfig.value) return
@@ -7245,6 +8189,20 @@ const saveNestedButtonConfig = async () => {
   }
 
   try {
+    const typeCode = button.typeCode
+
+    // 新增/编辑按钮首次保存时自动配置 formFields（删除和导出按钮不自动配置）
+    if (['ButtonType_AddButton', 'ButtonType_EditButton'].includes(typeCode)) {
+      const originalButton = getCurrentNestedOriginalButton()
+      const isFirstTimeConfig = !originalButton?.formFields || originalButton.formFields.trim() === ''
+      const isCurrentEmpty = !button.formFields || button.formFields.trim() === ''
+
+      if (isFirstTimeConfig && isCurrentEmpty) {
+        // 首次配置且当前为空，自动从列配置加载
+        autoLoadNestedButtonFormFields(button)
+      }
+    }
+
     // 保存配置类型
     button.buttonConfigType = nestedButtonConfigType.value
 
@@ -7610,6 +8568,7 @@ const openButtonPageButtonConfigDialog = (buttonIndex: number) => {
   // 保存按钮配置和索引
   nestedButtonConfig.value = { ...button }
   nestedButtonIndex.value = buttonIndex
+  nestedButtonDetailTableIndex.value = -2 // 标记为弹窗页面中的按钮
 
   // 判断配置类型并初始化对应的编辑变量
   if (button.apiUrl && button.apiUrl.trim()) {
@@ -7618,11 +8577,38 @@ const openButtonPageButtonConfigDialog = (buttonIndex: number) => {
     editableNestedButtonApiMethod.value = button.apiMethod || 'POST'
     editableNestedButtonApiParams.value = button.apiParams || ''
     editableNestedButtonSql.value = ''
+  } else if (button.buttonConfigType === 'procedure') {
+    nestedButtonConfigType.value = 'procedure'
+    // 初始化存储过程配置
+    if (button.procedureParams && button.procedureParams !== '[]') {
+      try {
+        const params = JSON.parse(button.procedureParams)
+        const isSimpleMode = params.every((p: any) =>
+          p.name && p.type && p.dataType && p.value && p.value.startsWith('#')
+        )
+        if (isSimpleMode) {
+          nestedProcedureConfigMode.value = 'simple'
+          nestedSimpleProcedureParams.value = params.map((p: any) => p.value).join(', ')
+        } else {
+          nestedProcedureConfigMode.value = 'advanced'
+        }
+      } catch (e) {
+        nestedProcedureConfigMode.value = 'simple'
+        nestedSimpleProcedureParams.value = ''
+      }
+    } else {
+      nestedProcedureConfigMode.value = 'simple'
+      nestedSimpleProcedureParams.value = ''
+    }
+    editableNestedButtonSql.value = ''
+    editableNestedButtonApiUrl.value = ''
+    editableNestedButtonApiMethod.value = 'POST'
+    editableNestedButtonApiParams.value = ''
   } else {
     nestedButtonConfigType.value = 'sql'
-    // 初始化 SQL 编辑框的值，优先使用已有的 sqlText
+    // 初始化 SQL 编辑框的值，优先使用已有的 sqlText，如果没有则自动生成
     const existingSql = button.sqlText || ''
-    editableNestedButtonSql.value = existingSql
+    editableNestedButtonSql.value = existingSql || generateNestedButtonSql(button)
     editableNestedButtonApiUrl.value = ''
     editableNestedButtonApiMethod.value = 'POST'
     editableNestedButtonApiParams.value = ''

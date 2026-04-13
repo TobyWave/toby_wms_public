@@ -463,10 +463,9 @@
         label-width="100px"
       >
         <template v-for="col in formColumns" :key="col.field">
-          <!-- 只使用表单属性判断显示/隐藏，不使用列表属性(isHidden) -->
-          <!-- 表单属性: hiddenInForm(隐藏), showInAdd(新增显示), showInEdit(编辑显示), isReadonly(只读) -->
+          <!-- 支持两种属性命名：hiddenInForm/isHidden, showInAdd/showInEdit -->
           <el-form-item
-            v-if="!col.hiddenInForm && ((dialogMode === 'add' && col.showInAdd) || (dialogMode !== 'add' && col.showInEdit))"
+            v-if="!shouldHideFormField(col) && shouldShowFormFieldInMode(col, dialogMode)"
             :label="getColumnLabelForForm(col)"
             :prop="col.field"
           >
@@ -593,7 +592,7 @@
       >
         <template v-for="col in getDetailTableFormColumns(detailTablesConfig[currentDetailTableIndex])" :key="col.field">
           <el-form-item
-            v-if="!col.hiddenInForm && ((detailDialogMode === 'add' && col.showInAdd) || (detailDialogMode !== 'add' && col.showInEdit))"
+            v-if="!shouldHideFormField(col) && shouldShowFormFieldInMode(col, detailDialogMode)"
             :label="getDetailTableColumnLabel(col, currentDetailTableIndex)"
             :prop="col.field"
           >
@@ -1008,6 +1007,25 @@ const getButtonLabel = (btn: ButtonConfig) => {
   }
   // 回退到原始按钮名
   return btn.buttonName || ''
+}
+
+// 判断表单字段是否应该隐藏（支持两种属性命名）
+const shouldHideFormField = (col: any) => {
+  // 优先使用 hiddenInForm，回退到 isHidden
+  return col.hiddenInForm === true || col.isHidden === true
+}
+
+// 判断表单字段是否应该在当前模式下显示（支持两种属性命名）
+const shouldShowFormFieldInMode = (col: any, mode: 'add' | 'edit' | 'view') => {
+  if (mode === 'add') {
+    // 新增模式：优先使用 showInAdd，如果没有则默认显示
+    return col.showInAdd !== false
+  } else if (mode === 'edit') {
+    // 编辑模式：优先使用 showInEdit，如果没有则默认显示
+    return col.showInEdit !== false
+  }
+  // 查看模式：默认显示
+  return true
 }
 
 // 获取列标签（用于表单，支持多语言）

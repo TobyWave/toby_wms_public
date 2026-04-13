@@ -397,15 +397,24 @@ const validationForm = reactive({
 // Initialize from JSON string
 watch(
   () => props.modelValue,
-  (newValue) => {
-    if (newValue && newValue.trim() !== '' && fields.value.length === 0) {
-      try {
-        const parsed = JSON.parse(newValue)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          fields.value = parsed
+  (newValue, oldValue) => {
+    // 当 modelValue 变化时，重新解析
+    // 检查是否真的发生了变化（避免重复解析）
+    if (newValue !== oldValue) {
+      if (newValue && newValue.trim() !== '') {
+        try {
+          const parsed = JSON.parse(newValue)
+          if (Array.isArray(parsed)) {
+            fields.value = parsed
+          } else {
+            fields.value = []
+          }
+        } catch (e) {
+          console.error('解析表单字段配置失败:', e)
+          fields.value = []
         }
-      } catch (e) {
-        console.error('解析表单字段配置失败:', e)
+      } else {
+        fields.value = []
       }
     }
   },
