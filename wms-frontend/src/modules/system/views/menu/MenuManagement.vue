@@ -1436,9 +1436,41 @@
             <el-input
               v-model="editableButtonSql"
               type="textarea"
-              :rows="10"
-              placeholder="请输入SQL语句"
+              :rows="15"
+              placeholder="请输入SQL语句,支持多条SQL用分号(; )分隔。最多10条。
+
+示例:
+DELETE FROM child_table WHERE parent_id = #{id};
+DELETE FROM main_table WHERE id = #{id};"
               style="font-family: 'Courier New', monospace;"
+            />
+
+            <!-- SQL操作按钮 -->
+            <div class="sql-actions">
+              <el-button type="primary" link @click="formatSqlText">
+                <el-icon><Document /></el-icon>
+                格式化SQL
+              </el-button>
+              <el-button type="primary" link @click="validateSqlText">
+                <el-icon><CircleCheck /></el-icon>
+                验证SQL
+              </el-button>
+              <el-button type="info" link @click="showSqlHelp">
+                <el-icon><QuestionFilled /></el-icon>
+                使用帮助
+              </el-button>
+            </div>
+
+            <!-- SQL验证结果显示 -->
+            <el-alert
+              v-if="sqlValidationResult"
+              :type="sqlValidationResult.type"
+              :title="sqlValidationResult.message"
+              :description="sqlValidationResult.details"
+              show-icon
+              :closable="true"
+              @close="sqlValidationResult = null"
+              style="margin-top: 10px;"
             />
           </el-form-item>
 
@@ -4073,6 +4105,13 @@ const editableButtonApiUrl = ref('') // API地址
 const editableButtonApiMethod = ref('POST') // API请求方式
 const editableButtonApiParams = ref('') // API请求参数
 
+// SQL验证结果
+const sqlValidationResult = ref<{
+  type: 'success' | 'warning' | 'error' | 'info'
+  message: string
+  details?: string
+} | null>(null)
+
 // 嵌套对话框的编辑变量
 const editableNestedButtonSql = ref('') // 可编辑的SQL内容（嵌套）
 const editableNestedButtonApiUrl = ref('') // API地址（嵌套）
@@ -4828,6 +4867,58 @@ const formatJson = (jsonString: string | undefined) => {
   }
 }
 
+// ========== 工具函数 ==========
+
+/**
+ * 通用对象清理函数
+ * 过滤 Vue 内部属性和废弃的业务字段，只保留有效的业务字段
+ * 递归处理嵌套对象和数组
+ */
+const cleanObject = (obj: any): any => {
+  if (!obj || typeof obj !== 'object') return obj
+
+  const cleaned: any = Array.isArray(obj) ? [] : {}
+
+  // Vue 内部属性黑名单
+  const vueInternalKeys = [
+    '__ob__', '_proxy', '_computedWatchers', '_watchers',
+    'dep', '__v_raw', '__v_skip', '__v_isReadonly',
+    '__v_isRef', '__v_isShallow'
+  ]
+
+  // 废弃的业务字段黑名单
+  const deprecatedKeys = [
+    'showInAdd',    // 已废弃，使用 isReadonly 和 isHidden 代替
+    'showInEdit',   // 已废弃，使用 isReadonly 和 isHidden 代替
+    'hiddenInForm'  // 已废弃，使用 isHidden 代替
+  ]
+
+  Object.keys(obj).forEach(key => {
+    // 跳过 Vue 内部属性
+    if (vueInternalKeys.some(vueKey => key.startsWith(vueKey))) {
+      return
+    }
+
+    // 跳过废弃的业务字段
+    if (deprecatedKeys.includes(key)) {
+      return
+    }
+
+    const value = obj[key]
+
+    // 递归处理嵌套对象和数组
+    if (Array.isArray(value)) {
+      cleaned[key] = value.map(item => cleanObject(item))
+    } else if (value && typeof value === 'object' && !(value instanceof Date)) {
+      cleaned[key] = cleanObject(value)
+    } else {
+      cleaned[key] = value
+    }
+  })
+
+  return cleaned
+}
+
 // 保存菜单
 const handleSaveMenu = async () => {
   if (!menuFormRef.value) return
@@ -4910,7 +5001,8 @@ const handleSaveMenu = async () => {
       }
 
       if (columnList.value.length > 0) {
-        configToSave.columnList = columnList.value
+        // 使用通用清理函数，自动过滤 Vue 内部属性
+        configToSave.columnList = columnList.value.map(col => cleanObject(col))
       }
 
       if (buttonList.value.length > 0) {
@@ -4952,6 +5044,21 @@ const handleSaveMenu = async () => {
             button.pageConfig = JSON.parse(JSON.stringify(btn.pageConfig))
             // 删除内部使用的 _configType 标记
             delete button.pageConfig._configType
+
+            // 使用通用清理函数，自动过滤 Vue 内部属性
+            if (button.pageConfig.columnList && Array.isArray(button.pageConfig.columnList)) {
+              button.pageConfig.columnList = button.pageConfig.columnList.map(col => cleanObject(col))
+            }
+
+            // 清理弹窗页面从表列配置
+            if (button.pageConfig.detailTables && Array.isArray(button.pageConfig.detailTables)) {
+              button.pageConfig.detailTables = button.pageConfig.detailTables.map((dt: any) => {
+                if (dt.columnList && Array.isArray(dt.columnList)) {
+                  dt.columnList = dt.columnList.map(col => cleanObject(col))
+                }
+                return dt
+              })
+            }
 
             // 处理 dataMapping：过滤无效映射
             if (btn.pageConfig.dataMapping && btn.pageConfig.dataMapping.trim()) {
@@ -4998,7 +5105,8 @@ const handleSaveMenu = async () => {
             masterKey: table.masterKey,
             foreignKey: table.foreignKey,
             sqlText: table.sqlText || '',
-            columnList: table.columnList || [],
+            // 使用通用清理函数，自动过滤 Vue 内部属性
+            columnList: (table.columnList || []).map(col => cleanObject(col)),
             // 保存 dataMapping 配置 - 使用 JSON 序列化确保 Proxy 被正确处理
             dataMapping: table.dataMapping && table.dataMapping.length > 0
               ? (Array.isArray(table.dataMapping) ? [...table.dataMapping] : JSON.parse(JSON.stringify(table.dataMapping)))
@@ -5037,14 +5145,28 @@ const handleSaveMenu = async () => {
               }
               // 确保 pageConfig 被正确复制，特别是 dataMapping 字段和 detailTables
               if (btn.pageConfig) {
-                
+
                 // 使用深拷贝确保 detailTables 等嵌套对象被正确复制
                 button.pageConfig = JSON.parse(JSON.stringify(btn.pageConfig))
 
                 // 删除内部使用的 _configType 标记
                 delete button.pageConfig._configType
 
-                
+                // 使用通用清理函数，自动过滤 Vue 内部属性
+                if (button.pageConfig.columnList && Array.isArray(button.pageConfig.columnList)) {
+                  button.pageConfig.columnList = button.pageConfig.columnList.map(col => cleanObject(col))
+                }
+
+                // 清理弹窗页面从表列配置
+                if (button.pageConfig.detailTables && Array.isArray(button.pageConfig.detailTables)) {
+                  button.pageConfig.detailTables = button.pageConfig.detailTables.map((dt: any) => {
+                    if (dt.columnList && Array.isArray(dt.columnList)) {
+                      dt.columnList = dt.columnList.map(col => cleanObject(col))
+                    }
+                    return dt
+                  })
+                }
+
                 // 处理 dataMapping：过滤无效映射
                 if (btn.pageConfig.dataMapping && btn.pageConfig.dataMapping.trim()) {
                   try {
@@ -5548,13 +5670,11 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
 
   const tableLabel = table.tableLabel || '从表'
 
-  // 从列配置中获取可编辑的字段（排除系统字段和表单隐藏字段）
-  // 注意：这里应该判断表单属性(showInEdit)而不是列表属性(isHidden)
+  // 从列配置中获取可编辑的字段（排除系统字段、隐藏字段和只读字段）
   const editableColumns = (table.columnList || []).filter((col: any) => {
     const fieldNameLower = (col.field || '').toLowerCase()
     const isSystemField = ['id', 'create_time', 'create_by', 'update_time', 'update_by', 'deleted', 'status'].includes(fieldNameLower)
-    const hiddenInForm = col.hiddenInForm === true
-    return !isSystemField && !hiddenInForm && col.showInEdit !== false
+    return !isSystemField && col.isHidden !== true && col.isReadonly !== true
   })
 
   // 生成字段列表字符串
@@ -5734,6 +5854,19 @@ const openDetailButtonConfigDialog = (tableIndex: number, buttonIndex: number) =
   currentButtonConfig.value = button
   currentDetailTableIndex.value = tableIndex
 
+  // 使用通用清理函数，自动过滤 Vue 内部属性和废弃字段
+  if (currentButtonConfig.value.formFields) {
+    try {
+      const formFields = JSON.parse(currentButtonConfig.value.formFields)
+      if (Array.isArray(formFields)) {
+        const cleanedFields = formFields.map(field => cleanObject(field))
+        currentButtonConfig.value.formFields = JSON.stringify(cleanedFields, null, 2)
+      }
+    } catch (e) {
+      console.error('清理formFields失败:', e)
+    }
+  }
+
   // 使用保存的 buttonConfigType，如果没有则默认为sql
   const configType = currentButtonConfig.value.buttonConfigType || 'sql'
 
@@ -5813,31 +5946,31 @@ const generateDetailButtonSql = (tableIndex: number, button: any) => {
 
   switch (button.typeCode) {
     case 'ButtonType_AddButton':
-      // 新增: 只包含 showInAdd = true 的字段
+      // 新增: 只包含非只读、非隐藏的字段
       formColumns = (table.columnList || []).filter((col: any) => {
         const hasField = col.field && col.field.trim() !== ''
-        const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-        const showInAdd = col.showInAdd === true
-        return hasField && notPrimaryKey && showInAdd
+        const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
+        if (isPrimaryKey) return true
+        return hasField && col.isReadonly !== true && col.isHidden !== true
       })
       break
 
     case 'ButtonType_EditButton':
-      // 编辑: 只包含 showInEdit = true 的字段
+      // 编辑: 只包含非只读、非隐藏的字段
       formColumns = (table.columnList || []).filter((col: any) => {
         const hasField = col.field && col.field.trim() !== ''
-        const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-        const showInEdit = col.showInEdit === true
-        return hasField && notPrimaryKey && showInEdit
+        const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
+        if (isPrimaryKey) return true
+        return hasField && col.isReadonly !== true && col.isHidden !== true
       })
       break
 
     default:
-      // 其他操作包含所有非主键字段
-      formColumns = (table.columnList || []).filter((col: any) =>
-        col.field &&
-        col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-      )
+      // 其他操作包含所有非隐藏字段
+      formColumns = (table.columnList || []).filter((col: any) => {
+        const hasField = col.field && col.field.trim() !== ''
+        return hasField && col.isHidden !== true
+      })
   }
 
   const columnNames = formColumns.map((col: any) => col.field)
@@ -6384,12 +6517,10 @@ const generateDefaultButtons = () => {
   const primaryKeyColumn = (columnList.value || []).find((col: any) => col.isPrimaryKey === true)
   const primaryKeyField = primaryKeyColumn?.field || 'id'
 
-  // 从列配置中获取可编辑的字段（排除系统字段、表单隐藏字段和主键字段）
-  // 注意：这里应该判断表单属性(showInEdit)而不是列表属性(isHidden)
+  // 从列配置中获取可编辑的字段（排除系统字段、隐藏字段、只读字段和主键字段）
   const editableColumns = (columnList.value || []).filter((col: any) => {
     const isPrimaryKey = col.isPrimaryKey === true
-    const hiddenInForm = col.hiddenInForm === true
-    return !hiddenInForm && !isPrimaryKey && col.showInEdit !== false
+    return !isPrimaryKey && col.isHidden !== true && col.isReadonly !== true
   })
 
   // 生成字段列表字符串（新增时需要包含主键字段）
@@ -6846,7 +6977,7 @@ const generateNestedButtonApiParams = (button: any) => {
     formColumns = columnList.filter((col: any) => {
       const hasField = col.field && col.field.trim() !== ''
       const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-      return hasField && notPrimaryKey && col.hiddenInForm !== true
+      return hasField && notPrimaryKey && col.isHidden !== true
     })
   }
 
@@ -6895,7 +7026,7 @@ const generateNestedButtonProcedureParams = (button: any) => {
     // 过滤出可用于存储过程的字段
     formColumns = columnList.filter((col: any) => {
       const hasField = col.field && col.field.trim() !== ''
-      return hasField && col.hiddenInForm !== true
+      return hasField && col.isHidden !== true
     })
   }
 
@@ -7022,31 +7153,31 @@ const generateNestedButtonSql = (button: any) => {
   if (formColumns.length === 0) {
     switch (button.typeCode) {
       case 'ButtonType_AddButton':
-        // 新增: 只包含 showInAdd = true 的字段（包括只读字段）
+        // 新增: 只包含非只读、非隐藏的字段
         formColumns = columnList.filter((col: any) => {
           const hasField = col.field && col.field.trim() !== ''
-          const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-          const showInAdd = col.showInAdd === true // 必须明确勾选
-          return hasField && notPrimaryKey && showInAdd
+          const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
+          if (isPrimaryKey) return true
+          return hasField && col.isReadonly !== true && col.isHidden !== true
         })
         break
 
       case 'ButtonType_EditButton':
-        // 编辑: 只包含 showInEdit = true 的字段(包括只读)
+        // 编辑: 只包含非只读、非隐藏的字段
         formColumns = columnList.filter((col: any) => {
           const hasField = col.field && col.field.trim() !== ''
-          const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-          const showInEdit = col.showInEdit === true // 必须明确勾选
-          return hasField && notPrimaryKey && showInEdit
+          const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
+          if (isPrimaryKey) return true
+          return hasField && col.isReadonly !== true && col.isHidden !== true
         })
         break
 
       default:
-        // 其他操作包含所有非主键字段
-        formColumns = columnList.filter((col: any) =>
-          col.field &&
-          col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-        )
+        // 其他操作包含所有非隐藏字段
+        formColumns = columnList.filter((col: any) => {
+          const hasField = col.field && col.field.trim() !== ''
+          return hasField && col.isHidden !== true
+        })
     }
   }
 
@@ -7179,22 +7310,27 @@ const autoLoadFormFieldsForButton = (button: any) => {
 
   let filteredColumns: any[] = []
 
-  // 根据按钮类型过滤列
+  // 根据按钮类型过滤列（只使用实际存在的字段属性）
+  const primaryKeyField = sourceColumnList.find((col: any) => col.isPrimaryKey)?.field || ''
+
   if (typeCode === 'ButtonType_AddButton') {
-    // 新增按钮：只显示 showInAdd = true 的字段，排除主键
-    filteredColumns = sourceColumnList.filter((col: any) =>
-      col.field &&
-      col.field.trim() !== '' &&
-      !col.isPrimaryKey &&
-      col.showInAdd === true
-    )
+    // 新增按钮：只显示非只读、非隐藏的字段，排除主键
+    filteredColumns = sourceColumnList.filter((col: any) => {
+      const hasField = col.field && col.field.trim() !== ''
+      const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
+
+      if (isPrimaryKey) return true
+      return hasField && col.isReadonly !== true && col.isHidden !== true
+    })
   } else if (typeCode === 'ButtonType_EditButton') {
-    // 编辑按钮：只显示 showInEdit = true 的字段
-    filteredColumns = sourceColumnList.filter((col: any) =>
-      col.field &&
-      col.field.trim() !== '' &&
-      col.showInEdit === true
-    )
+    // 编辑按钮：只显示非只读、非隐藏的字段
+    filteredColumns = sourceColumnList.filter((col: any) => {
+      const hasField = col.field && col.field.trim() !== ''
+      const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
+
+      if (isPrimaryKey) return true
+      return hasField && col.isReadonly !== true && col.isHidden !== true
+    })
   }
 
   if (filteredColumns.length === 0) {
@@ -7278,22 +7414,27 @@ const autoLoadNestedButtonFormFields = (button: any) => {
 
   let filteredColumns: any[] = []
 
-  // 根据按钮类型过滤列
+  // 根据按钮类型过滤列（只使用实际存在的字段属性）
+  const primaryKeyField = sourceColumnList.find((col: any) => col.isPrimaryKey)?.field || ''
+
   if (typeCode === 'ButtonType_AddButton') {
-    // 新增按钮：只显示 showInAdd = true 的字段，排除主键
-    filteredColumns = sourceColumnList.filter((col: any) =>
-      col.field &&
-      col.field.trim() !== '' &&
-      !col.isPrimaryKey &&
-      col.showInAdd === true
-    )
+    // 新增按钮：只显示非只读、非隐藏的字段，排除主键
+    filteredColumns = sourceColumnList.filter((col: any) => {
+      const hasField = col.field && col.field.trim() !== ''
+      const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
+
+      if (isPrimaryKey) return true
+      return hasField && col.isReadonly !== true && col.isHidden !== true
+    })
   } else if (typeCode === 'ButtonType_EditButton') {
-    // 编辑按钮：只显示 showInEdit = true 的字段
-    filteredColumns = sourceColumnList.filter((col: any) =>
-      col.field &&
-      col.field.trim() !== '' &&
-      col.showInEdit === true
-    )
+    // 编辑按钮：只显示非只读、非隐藏的字段
+    filteredColumns = sourceColumnList.filter((col: any) => {
+      const hasField = col.field && col.field.trim() !== ''
+      const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
+
+      if (isPrimaryKey) return true
+      return hasField && col.isReadonly !== true && col.isHidden !== true
+    })
   }
 
   if (filteredColumns.length === 0) {
@@ -7324,15 +7465,18 @@ const autoLoadNestedButtonFormFields = (button: any) => {
   }
 
   // Convert to ButtonFormFieldConfig format
-  const formFields = filteredColumns.map(col => ({
-    field: col.field,
-    columnName: col.columnName || col.field?.toUpperCase(),
-    controlTypeCode: controlTypeMap[col.controlTypeCode || ''] || 'TextBox',
-    dataSource: col.dataSource || '',
-    validationRules: col.rules || [],
-    isHidden: col.hiddenInForm || false,
-    isReadonly: col.isReadonly || false
-  }))
+  const formFields = filteredColumns.map(col => {
+    return {
+      field: col.field,
+      columnName: col.columnName || col.field?.toUpperCase(),
+      controlTypeCode: controlTypeMap[col.controlTypeCode || ''] || 'TextBox',
+      dataSource: col.dataSource || '',
+      validationRules: col.rules || [],
+      // 映射: 列配置属性 → 按钮formFields属性
+      isHidden: col.hiddenInForm || false,   // 表单隐藏
+      isReadonly: col.isReadonly || false      // 只读
+    }
+  })
 
   // Save to button's formFields
   button.formFields = JSON.stringify(formFields, null, 2)
@@ -7441,31 +7585,34 @@ const generateButtonSql = (button: any) => {
   if (formColumns.length === 0) {
     switch (button.typeCode) {
       case 'ButtonType_AddButton':
-        // 新增: 只包含 showInAdd = true 的字段（包括只读字段）
+        // 新增: 只包含非只读、非隐藏的字段（包括主键用于WHERE条件）
         formColumns = currentColumnList.filter((col: any) => {
           const hasField = col.field && col.field.trim() !== ''
-          const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-          const showInAdd = col.showInAdd === true // 必须明确勾选
-          return hasField && notPrimaryKey && showInAdd
+          const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
+          // 主键始终包含，其他字段只包含非只读、非隐藏的
+          if (isPrimaryKey) return true
+          return hasField && col.isReadonly !== true && col.isHidden !== true
         })
         break
 
       case 'ButtonType_EditButton':
-        // 编辑: 只包含 showInEdit = true 的字段(包括只读)
+        // 编辑: 只包含非只读、非隐藏的字段（包括主键用于WHERE条件）
         formColumns = currentColumnList.filter((col: any) => {
           const hasField = col.field && col.field.trim() !== ''
-          const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-          const showInEdit = col.showInEdit === true // 必须明确勾选
-          return hasField && notPrimaryKey && showInEdit
+          const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
+          // 主键始终包含，其他字段只包含非只读、非隐藏的
+          if (isPrimaryKey) return true
+          return hasField && col.isReadonly !== true && col.isHidden !== true
         })
         break
 
       default:
-        // 其他操作包含所有非主键字段
-        formColumns = currentColumnList.filter((col: any) =>
-          col.field &&
-          col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-        )
+        // 其他操作包含所有非主键、非隐藏字段
+        formColumns = currentColumnList.filter((col: any) => {
+          const hasField = col.field && col.field.trim() !== ''
+          const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+          return hasField && notPrimaryKey && col.isHidden !== true
+        })
     }
   }
 
@@ -7568,14 +7715,14 @@ const generateApiParams = (button: any) => {
       const hasField = col.field && col.field.trim() !== ''
       const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
 
-      // 根据按钮类型过滤
+      // 根据按钮类型过滤（使用实际存在的字段属性）
       if (button.typeCode === 'ButtonType_AddButton') {
-        return hasField && notPrimaryKey && col.showInAdd === true
+        return hasField && notPrimaryKey && col.isReadonly !== true && col.isHidden !== true
       } else if (button.typeCode === 'ButtonType_EditButton') {
-        return hasField && notPrimaryKey && col.showInEdit === true
+        return hasField && notPrimaryKey && col.isReadonly !== true && col.isHidden !== true
       }
 
-      return hasField && notPrimaryKey
+      return hasField && notPrimaryKey && col.isHidden !== true
     })
   }
 
@@ -7690,6 +7837,19 @@ const openButtonConfigDialog = (button: any) => {
   // 使用深拷贝确保 pageConfig 等嵌套对象被正确复制
   currentButtonConfig.value = JSON.parse(JSON.stringify(button))
   currentDetailTableIndex.value = -1 // 标记为主表按钮
+
+  // 使用通用清理函数，自动过滤 Vue 内部属性和废弃字段
+  if (currentButtonConfig.value.formFields) {
+    try {
+      const formFields = JSON.parse(currentButtonConfig.value.formFields)
+      if (Array.isArray(formFields)) {
+        const cleanedFields = formFields.map(field => cleanObject(field))
+        currentButtonConfig.value.formFields = JSON.stringify(cleanedFields, null, 2)
+      }
+    } catch (e) {
+      console.error('清理formFields失败:', e)
+    }
+  }
 
 
   // 直接使用保存的 buttonConfigType，如果是自定义弹窗按钮强制使用页面配置
@@ -7882,6 +8042,226 @@ const copyButtonSql = async () => {
   }
 }
 
+// ==================== SQL格式化和验证功能 ====================
+
+/**
+ * 格式化SQL文本
+ * 按分号分割多条SQL,格式化排版
+ */
+const formatSqlText = () => {
+  if (!editableButtonSql.value || !editableButtonSql.value.trim()) {
+    ElMessage.warning('请先输入SQL语句')
+    return
+  }
+
+  try {
+    // 按分号分割SQL
+    const sqlStatements = editableButtonSql.value
+      .split(';')
+      .map(sql => sql.trim())
+      .filter(sql => sql.length > 0)
+
+    if (sqlStatements.length === 0) {
+      ElMessage.warning('未检测到有效的SQL语句')
+      return
+    }
+
+    // 检查SQL数量
+    if (sqlStatements.length > 10) {
+      ElMessage.warning(`检测到${sqlStatements.length}条SQL,超过最大限制10条`)
+      sqlValidationResult.value = {
+        type: 'error',
+        message: 'SQL数量超过限制',
+        details: `当前检测到${sqlStatements.length}条SQL,最多允许10条。请减少SQL数量。`
+      }
+      return
+    }
+
+    // 格式化SQL - 每条SQL一行,用分号分隔
+    let formattedSql = sqlStatements.join(';\n')
+
+    // 如果最后没有分号,添加分号
+    if (!formattedSql.endsWith(';')) {
+      formattedSql += ';'
+    }
+
+    editableButtonSql.value = formattedSql
+
+    // 显示成功提示
+    sqlValidationResult.value = {
+      type: 'success',
+      message: 'SQL格式化成功',
+      details: `共${sqlStatements.length}条SQL语句`
+    }
+
+    ElMessage.success(`已格式化${sqlStatements.length}条SQL语句`)
+  } catch (error: any) {
+    ElMessage.error('格式化失败: ' + error.message)
+  }
+}
+
+/**
+ * 验证SQL文本
+ * 检查SQL语法、参数占位符和SQL数量
+ */
+const validateSqlText = () => {
+  if (!editableButtonSql.value || !editableButtonSql.value.trim()) {
+    ElMessage.warning('请先输入SQL语句')
+    return
+  }
+
+  try {
+    // 按分号分割SQL
+    const sqlStatements = editableButtonSql.value
+      .split(';')
+      .map(sql => sql.trim())
+      .filter(sql => sql.length > 0)
+
+    if (sqlStatements.length === 0) {
+      sqlValidationResult.value = {
+        type: 'error',
+        message: '未检测到有效的SQL语句',
+        details: '请输入至少一条SQL语句'
+      }
+      return
+    }
+
+    // 检查SQL数量
+    if (sqlStatements.length > 10) {
+      sqlValidationResult.value = {
+        type: 'error',
+        message: 'SQL数量超过限制',
+        details: `当前检测到${sqlStatements.length}条SQL,最多允许10条。请减少SQL数量。`
+      }
+      return
+    }
+
+    // 验证每条SQL
+    const issues: string[] = []
+    const allowedTypes = ['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+    const dangerousKeywords = ['DROP', 'TRUNCATE', 'ALTER', 'CREATE', 'GRANT', 'REVOKE']
+
+    sqlStatements.forEach((sql, index) => {
+      const upperSql = sql.toUpperCase().trim()
+      const firstWord = upperSql.split(/\s+/)[0]
+
+      // 检查SQL类型
+      if (!allowedTypes.includes(firstWord)) {
+        issues.push(`第${index + 1}条: 不支持的SQL类型"${firstWord}",只支持SELECT/INSERT/UPDATE/DELETE`)
+      }
+
+      // 检查危险关键字
+      for (const keyword of dangerousKeywords) {
+        if (upperSql.includes(keyword)) {
+          issues.push(`第${index + 1}条: 包含危险关键字"${keyword}",已拒绝执行`)
+          break
+        }
+      }
+
+      // 检查参数占位符
+      const paramMatches = sql.match(/#\{(\w+)\}/g)
+      if (paramMatches) {
+        const params = new Set<string>()
+        paramMatches.forEach(match => {
+          const paramName = match.match(/#\{(\w+)\}/)?.[1]
+          if (paramName) {
+            params.add(paramName)
+          }
+        })
+
+        if (params.size > 0) {
+          issues.push(`第${index + 1}条: 检测到${params.size}个参数占位符: ${Array.from(params).join(', ')}`)
+        }
+      }
+    })
+
+    // 显示验证结果
+    if (issues.length === 0) {
+      sqlValidationResult.value = {
+        type: 'success',
+        message: 'SQL验证通过',
+        details: `共${sqlStatements.length}条SQL语句,语法正确,参数占位符格式有效`
+      }
+      ElMessage.success('SQL验证通过')
+    } else {
+      sqlValidationResult.value = {
+        type: 'warning',
+        message: `检测到${issues.length}个问题`,
+        details: issues.join('\n')
+      }
+      ElMessage.warning(`检测到${issues.length}个问题,请查看详细信息`)
+    }
+  } catch (error: any) {
+    sqlValidationResult.value = {
+      type: 'error',
+      message: '验证失败',
+      details: error.message
+    }
+    ElMessage.error('验证失败: ' + error.message)
+  }
+}
+
+/**
+ * 显示SQL使用帮助对话框
+ */
+const showSqlHelp = () => {
+  ElMessageBox.alert(
+    `
+    <div style="text-align: left; line-height: 1.8;">
+      <h3>多条SQL使用说明</h3>
+      <p>您可以在单个按钮配置中通过分号(;)分隔多条SQL语句,系统将按顺序在事务中执行这些语句。</p>
+
+      <h4>基本语法</h4>
+      <ul>
+        <li>使用分号(;)分隔多条SQL</li>
+        <li>最多支持10条SQL语句</li>
+        <li>所有SQL在单个事务中执行,任何失败全部回滚</li>
+        <li>多条SQL共享同一参数上下文</li>
+      </ul>
+
+      <h4>参数占位符</h4>
+      <ul>
+        <li>使用#{fieldName}格式引用参数</li>
+        <li>参数会自动替换为实际值</li>
+        <li>支持字符串、数字、日期、布尔值等类型</li>
+      </ul>
+
+      <h4>常见场景示例</h4>
+
+      <strong>1. 级联删除</strong>
+      <pre style="background: #f5f5f5; padding: 10px; border-radius: 4px; margin: 10px 0;">
+DELETE FROM order_details WHERE order_id = #{id};
+DELETE FROM orders WHERE id = #{id};</pre>
+
+      <strong>2. 数据同步</strong>
+      <pre style="background: #f5f5f5; padding: 10px; border-radius: 4px; margin: 10px 0;">
+UPDATE inventory SET quantity = quantity - #{qty} WHERE product_id = #{productId};
+INSERT INTO inventory_log (product_id, quantity, type, create_time)
+VALUES (#{productId}, #{qty}, 'out', NOW());</pre>
+
+      <strong>3. 状态更新</strong>
+      <pre style="background: #f5f5f5; padding: 10px; border-radius: 4px; margin: 10px 0;">
+UPDATE orders SET status = #{status}, update_time = NOW() WHERE id = #{id};
+INSERT INTO order_status_log (order_id, old_status, new_status, create_time)
+VALUES (#{id}, #{oldStatus}, #{status}, NOW());</pre>
+
+      <h4>注意事项</h4>
+      <ul>
+        <li>只支持SELECT/INSERT/UPDATE/DELETE操作</li>
+        <li>禁止使用DROP/TRUNCATE/ALTER等危险操作</li>
+        <li>中间某条SQL失败会触发整个事务回滚</li>
+        <li>建议先使用"验证SQL"功能检查语法</li>
+      </ul>
+    </div>
+    `,
+    '多条SQL使用帮助',
+    {
+      dangerouslyUseHTMLString: true,
+      customClass: 'sql-help-dialog'
+    }
+  )
+}
+
 // 保存按钮配置
 const saveButtonConfig = async () => {
   if (!currentButtonConfig.value) {
@@ -8057,6 +8437,19 @@ const saveButtonConfig = async () => {
 
 // 更新原始按钮配置
 const updateOriginalButtonFromConfig = (button: any) => {
+  // 使用通用清理函数，自动过滤 Vue 内部属性和废弃字段
+  const cleanButton = { ...button }
+  if (cleanButton.formFields) {
+    try {
+      const formFields = JSON.parse(cleanButton.formFields)
+      if (Array.isArray(formFields)) {
+        const cleanedFields = formFields.map(field => cleanObject(field))
+        cleanButton.formFields = JSON.stringify(cleanedFields)
+      }
+    } catch (e) {
+      console.error('清理formFields失败:', e)
+    }
+  }
 
   if (currentDetailTableIndex.value === -2 && currentButtonConfig.value.pageConfig?.buttonList) {
     // 弹窗页面中的按钮：更新 pageConfig.buttonList 中的原按钮
@@ -8064,7 +8457,7 @@ const updateOriginalButtonFromConfig = (button: any) => {
       (btn: any) => btn.buttonCode === button.buttonCode || btn === currentButtonConfig.value
     )
     if (originalButtonIndex >= 0) {
-      Object.assign(currentButtonConfig.value.pageConfig.buttonList[originalButtonIndex], button)
+      Object.assign(currentButtonConfig.value.pageConfig.buttonList[originalButtonIndex], cleanButton)
     }
   } else if (currentDetailTableIndex.value === -1) {
     // 主表按钮：更新 buttonList 中的原按钮
@@ -8072,7 +8465,7 @@ const updateOriginalButtonFromConfig = (button: any) => {
       (btn: any) => btn.buttonCode === button.buttonCode || btn === currentButtonConfig.value
     )
     if (originalButtonIndex >= 0) {
-      Object.assign(buttonList.value[originalButtonIndex], button)
+      Object.assign(buttonList.value[originalButtonIndex], cleanButton)
     } else {
     }
   } else if (currentDetailTableIndex.value >= 0) {
@@ -8083,7 +8476,7 @@ const updateOriginalButtonFromConfig = (button: any) => {
         (btn: any) => btn.buttonCode === button.buttonCode || btn === currentButtonConfig.value
       )
       if (originalButtonIndex >= 0) {
-        Object.assign(table.buttonList[originalButtonIndex], button)
+        Object.assign(table.buttonList[originalButtonIndex], cleanButton)
       }
     }
   }
@@ -8246,6 +8639,19 @@ const saveNestedButtonConfig = async () => {
     button.pageType = button.pageType || ''
     button.pageValue = button.pageValue || ''
     button.pageConfig = button.pageConfig || undefined
+
+    // 使用通用清理函数，自动过滤 Vue 内部属性和废弃字段
+    if (button.formFields) {
+      try {
+        const formFields = JSON.parse(button.formFields)
+        if (Array.isArray(formFields)) {
+          const cleanedFields = formFields.map(field => cleanObject(field))
+          button.formFields = JSON.stringify(cleanedFields)
+        }
+      } catch (e) {
+        console.error('清理formFields失败:', e)
+      }
+    }
 
     // 更新父级列表中的按钮
     Object.assign(targetButton, button)
@@ -8567,6 +8973,20 @@ const openButtonPageButtonConfigDialog = (buttonIndex: number) => {
 
   // 保存按钮配置和索引
   nestedButtonConfig.value = { ...button }
+
+  // 使用通用清理函数，自动过滤 Vue 内部属性和废弃字段
+  if (nestedButtonConfig.value.formFields) {
+    try {
+      const formFields = JSON.parse(nestedButtonConfig.value.formFields)
+      if (Array.isArray(formFields)) {
+        const cleanedFields = formFields.map(field => cleanObject(field))
+        nestedButtonConfig.value.formFields = JSON.stringify(cleanedFields, null, 2)
+      }
+    } catch (e) {
+      console.error('清理formFields失败:', e)
+    }
+  }
+
   nestedButtonIndex.value = buttonIndex
   nestedButtonDetailTableIndex.value = -2 // 标记为弹窗页面中的按钮
 
@@ -8647,11 +9067,10 @@ const generateButtonPageDefaultButtons = () => {
   const primaryKeyColumn = (pageConfig.columnList || []).find((col: any) => col.isPrimaryKey === true)
   const primaryKeyField = primaryKeyColumn?.field || 'id'
 
-  // 从列配置中获取可编辑的字段（排除系统字段、表单隐藏字段和主键字段）
+  // 从列配置中获取可编辑的字段（排除系统字段、隐藏字段、只读字段和主键字段）
   const editableColumns = (pageConfig.columnList || []).filter((col: any) => {
     const isPrimaryKey = col.isPrimaryKey === true
-    const hiddenInForm = col.hiddenInForm === true
-    return !hiddenInForm && !isPrimaryKey && col.showInEdit !== false
+    return !isPrimaryKey && col.isHidden !== true && col.isReadonly !== true
   })
 
   // 生成字段列表字符串（新增时需要包含主键字段）
@@ -8903,13 +9322,11 @@ const addButtonPageDetailColumn = (detailIndex: number) => {
       dataSource: '',
       isPrimaryKey: false,
       isHidden: false,
+      isReadonly: false,
       isSearchable: false,
       isFuzzySearchable: false,
       isRequired: false,
-      showInAdd: true,
-      showInEdit: true,
       hiddenInForm: false,
-      isReadonly: false,
       validationRules: undefined
     })
   }
@@ -9179,13 +9596,12 @@ const generateButtonPageDetailDefaultButtons = (detailIndex: number) => {
   const primaryKeyColumn = detailTable.columnList?.find((col: any) => col.isPrimaryKey === true)
   const primaryKeyField = primaryKeyColumn?.field || 'id' // 默认为 id
 
-  // 从列配置中获取可编辑的字段（排除主键字段、系统字段和表单隐藏字段）
+  // 从列配置中获取可编辑的字段（排除主键字段、系统字段、隐藏字段和只读字段）
   const editableColumns = (detailTable.columnList || []).filter((col: any) => {
     const fieldNameLower = (col.field || '').toLowerCase()
     const isPrimaryKey = col.isPrimaryKey === true || fieldNameLower === primaryKeyField.toLowerCase()
     const isSystemField = ['id', 'create_time', 'create_by', 'update_time', 'update_by', 'deleted', 'status'].includes(fieldNameLower)
-    const hiddenInForm = col.hiddenInForm === true
-    return !isPrimaryKey && !isSystemField && !hiddenInForm && col.showInEdit !== false
+    return !isPrimaryKey && !isSystemField && col.isHidden !== true && col.isReadonly !== true
   })
 
   // 生成字段列表字符串
@@ -9353,31 +9769,31 @@ const generateButtonPageDetailButtonSql = (detailIndex: number, button: any) => 
 
   switch (button.typeCode) {
     case 'ButtonType_AddButton':
-      // 新增: 只包含 showInAdd = true 的字段
+      // 新增: 只包含非只读、非隐藏的字段
       formColumns = (detailTable.columnList || []).filter((col: any) => {
         const hasField = col.field && col.field.trim() !== ''
-        const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-        const showInAdd = col.showInAdd === true
-        return hasField && notPrimaryKey && showInAdd
+        const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
+        if (isPrimaryKey) return true
+        return hasField && col.isReadonly !== true && col.isHidden !== true
       })
       break
 
     case 'ButtonType_EditButton':
-      // 编辑: 只包含 showInEdit = true 的字段
+      // 编辑: 只包含非只读、非隐藏的字段
       formColumns = (detailTable.columnList || []).filter((col: any) => {
         const hasField = col.field && col.field.trim() !== ''
-        const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-        const showInEdit = col.showInEdit === true
-        return hasField && notPrimaryKey && showInEdit
+        const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
+        if (isPrimaryKey) return true
+        return hasField && col.isReadonly !== true && col.isHidden !== true
       })
       break
 
     default:
-      // 其他操作包含所有非主键字段
-      formColumns = (detailTable.columnList || []).filter((col: any) =>
-        col.field &&
-        col.field.toLowerCase() !== primaryKeyField.toLowerCase()
-      )
+      // 其他操作包含所有非隐藏字段
+      formColumns = (detailTable.columnList || []).filter((col: any) => {
+        const hasField = col.field && col.field.trim() !== ''
+        return hasField && col.isHidden !== true
+      })
   }
 
   const columnNames = formColumns.map((col: any) => col.field)

@@ -350,7 +350,7 @@ import type { ColumnConfig } from '@/modules/system/api/menu'
 interface Props {
   modelValue: string // JSON字符串
   columnList?: ColumnConfig[] // 全局列配置（用于复制）
-  buttonTypeCode?: string // 按钮类型（用于过滤showInAdd/showInEdit）
+  buttonTypeCode?: string // 按钮类型（用于过滤isReadonly/isHidden）
 }
 
 interface Emits {
@@ -689,23 +689,36 @@ function copyFromColumnConfig() {
     return
   }
 
-  // Find primary key to exclude
+  // Find primary key
   const primaryKeyColumn = props.columnList.find(col => col.isPrimaryKey === true)
   const primaryKeyField = primaryKeyColumn?.field || 'id'
 
   // Filter based on button type
   const filteredColumns = props.columnList.filter(col => {
     const hasField = col.field && col.field.trim() !== ''
-    const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+    const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
 
-    // Filter by button type
+    // 新增按钮: 包含主键字段和非隐藏的字段
     if (props.buttonTypeCode === 'ButtonType_AddButton') {
-      return hasField && notPrimaryKey && col.showInAdd === true
-    } else if (props.buttonTypeCode === 'ButtonType_EditButton') {
-      return hasField && notPrimaryKey && col.showInEdit === true
+      // 主键字段总是包含
+      if (isPrimaryKey) {
+        return true
+      }
+      // 其他字段: 未设置表单隐藏的字段
+      return hasField && col.isReadonly !== true && col.isHidden !== true
+    }
+    // 编辑按钮: 包含主键字段和非隐藏的字段
+    else if (props.buttonTypeCode === 'ButtonType_EditButton') {
+      // 主键字段总是包含
+      if (isPrimaryKey) {
+        return true
+      }
+      // 其他字段: 未设置表单隐藏的字段
+      return hasField && col.isReadonly !== true && col.isHidden !== true
     }
 
-    return hasField && notPrimaryKey
+    // 其他按钮类型: 包含所有非隐藏字段
+    return hasField && col.isHidden !== true
   })
 
   if (filteredColumns.length === 0) {
@@ -736,15 +749,18 @@ function copyFromColumnConfig() {
   }
 
   // Convert to ButtonFormFieldConfig
-  fields.value = filteredColumns.map(col => ({
-    field: col.field,
-    columnName: col.columnName || col.field?.toUpperCase(),
-    controlTypeCode: controlTypeMap[col.controlTypeCode || ''] || 'TextBox',
-    dataSource: col.dataSource,
-    validationRules: col.rules,
-    isHidden: col.hiddenInForm || false,
-    isReadonly: col.isReadonly || false
-  }))
+  fields.value = filteredColumns.map(col => {
+    return {
+      field: col.field,
+      columnName: col.columnName || col.field?.toUpperCase(),
+      controlTypeCode: controlTypeMap[col.controlTypeCode || ''] || 'TextBox',
+      dataSource: col.dataSource,
+      validationRules: col.rules,
+      // 映射: 列配置属性 → 按钮formFields属性
+      isHidden: col.hiddenInForm || false,   // 表单隐藏
+      isReadonly: col.isReadonly || false      // 只读
+    }
+  })
 
   ElMessage.success(`已复制 ${fields.value.length} 个字段配置`)
 }

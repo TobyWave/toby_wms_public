@@ -463,7 +463,6 @@
         label-width="100px"
       >
         <template v-for="col in formColumns" :key="col.field">
-          <!-- 支持两种属性命名：hiddenInForm/isHidden, showInAdd/showInEdit -->
           <el-form-item
             v-if="!shouldHideFormField(col) && shouldShowFormFieldInMode(col, dialogMode)"
             :label="getColumnLabelForForm(col)"
@@ -1009,23 +1008,16 @@ const getButtonLabel = (btn: ButtonConfig) => {
   return btn.buttonName || ''
 }
 
-// 判断表单字段是否应该隐藏（支持两种属性命名）
+// 判断表单字段是否应该隐藏
 const shouldHideFormField = (col: any) => {
-  // 优先使用 hiddenInForm，回退到 isHidden
-  return col.hiddenInForm === true || col.isHidden === true
+  // 只检查isHidden属性
+  return col.isHidden === true
 }
 
-// 判断表单字段是否应该在当前模式下显示（支持两种属性命名）
+// 判断表单字段是否应该在当前模式下显示
 const shouldShowFormFieldInMode = (col: any, mode: 'add' | 'edit' | 'view') => {
-  if (mode === 'add') {
-    // 新增模式：优先使用 showInAdd，如果没有则默认显示
-    return col.showInAdd !== false
-  } else if (mode === 'edit') {
-    // 编辑模式：优先使用 showInEdit，如果没有则默认显示
-    return col.showInEdit !== false
-  }
-  // 查看模式：默认显示
-  return true
+  // 直接根据isHidden判断
+  return !shouldHideFormField(col)
 }
 
 // 获取列标签（用于表单，支持多语言）
@@ -3086,7 +3078,8 @@ const handleButtonClick = async (btn: ButtonConfig) => {
       // 初始化所有字段的默认值（使用按钮的表单字段配置）
       const addFormColumns = formColumns.value
       addFormColumns.forEach((col: any) => {
-        if (col.showInAdd === true) {
+        // 初始化所有非隐藏字段
+        if (!shouldHideFormField(col)) {
           if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
             editForm.value[col.field] = 0
           } else if (col.controlTypeCode === 'ControlType_MultiSelect') {

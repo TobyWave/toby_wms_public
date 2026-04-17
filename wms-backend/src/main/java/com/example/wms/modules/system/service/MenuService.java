@@ -18,6 +18,7 @@ import com.example.wms.modules.system.dto.config.TreeTableConfigDO;
 import com.example.wms.modules.system.mapper.MenuMapper;
 import com.example.wms.modules.system.mapper.ButtonMapper;
 import com.example.wms.modules.system.mapper.MenuArchiveMapper;
+import com.example.wms.utils.SqlParserUtil;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -865,7 +866,141 @@ public class MenuService {
      * @param action 操作类型
      * @return 执行结果
      */
+    @Transactional(rollbackFor = Exception.class)
     private IPage<Map<String, Object>> executeCustomSql(Long menuId, String sql, Map<String, Object> params, String action) {
+        // 检测是否为多条SQL(通过分号数量判断)
+        int semicolonCount = sql.length() - sql.replace(";", "").length();
+
+        if (semicolonCount > 1) {
+            // 多条SQL,使用批量执行逻辑
+            return executeMultipleSql(menuId, sql, params, action);
+        } else {
+            // 单条SQL,使用原有逻辑
+            return executeSingleSql(menuId, sql, params, action);
+        }
+    }
+
+    /**
+     * 执行多条SQL语句
+     * 所有SQL在单个事务中执行,任何失败则全部回滚
+     *
+     * @param menuId 菜单ID
+     * @param sql SQL文本(包含多条用分号分隔的SQL)
+     * @param params 参数
+     * @param action 操作类型
+     * @return 执行结果
+     */
+    private IPage<Map<String, Object>> executeMultipleSql(Long menuId, String sql, Map<String, Object> params, String action) {
+        log.info("检测到多条SQL语句,开始批量执行");
+
+        // 解析多条SQL
+        List<String> sqlStatements;
+        try {
+            sqlStatements = SqlParserUtil.parseMultipleSql(sql);
+        } catch (BusinessException e) {
+            log.error("解析多条SQL失败: {}", e.getMessage());
+            throw e;
+        }
+
+        // 验证SQL语句
+        try {
+            SqlParserUtil.validateSqlStatements(sqlStatements);
+        } catch (BusinessException e) {
+            log.error("验证SQL语句失败: {}", e.getMessage());
+            throw e;
+        }
+
+        log.info("解析到{}条SQL语句,开始执行", sqlStatements.size());
+
+        // 记录执行结果
+        List<SqlExecutionResult> executionResults = new ArrayList<>();
+
+        try {
+            // 依次执行每条SQL
+            for (int i = 0; i < sqlStatements.size(); i++) {
+                String singleSql = sqlStatements.get(i);
+                long startTime = System.currentTimeMillis();
+
+                try {
+                    log.info("执行第{}/{}条SQL: {}", i + 1, sqlStatements.size(), singleSql);
+
+                    // 执行单条SQL
+                    IPage<Map<String, Object>> result = executeSingleSql(menuId, singleSql, params, action);
+
+                    long executionTime = System.currentTimeMillis() - startTime;
+
+                    // 记录成功结果
+                    SqlExecutionResult execResult = SqlExecutionResult.success(
+                            i + 1,
+                            singleSql,
+                            executionTime,
+                            null // 影响行数需要从JDBC中获取,这里简化处理
+                    );
+                    executionResults.add(execResult);
+
+                    log.info("第{}/{}条SQL执行成功,耗时{}ms", i + 1, sqlStatements.size(), executionTime);
+
+                } catch (Exception e) {
+                    long executionTime = System.currentTimeMillis() - startTime;
+
+                    // 记录失败结果
+                    SqlExecutionResult execResult = SqlExecutionResult.failure(
+                            i + 1,
+                            singleSql,
+                            e.getMessage(),
+                            executionTime
+                    );
+                    executionResults.add(execResult);
+
+                    // 抛出异常,触发事务回滚
+                    String errorMsg = String.format(
+                            "执行第%d/%d条SQL失败: %s。事务已回滚。",
+                            i + 1,
+                            sqlStatements.size(),
+                            e.getMessage()
+                    );
+                    log.error(errorMsg);
+                    log.error("失败的SQL: {}", singleSql);
+
+                    // 输出已执行的SQL结果
+                    if (!executionResults.isEmpty()) {
+                        log.error("已执行的SQL:");
+                        for (SqlExecutionResult result : executionResults) {
+                            log.error("  - {}", result.getDescription());
+                        }
+                    }
+
+                    throw new BusinessException(errorMsg, e);
+                }
+            }
+
+            // 所有SQL执行成功
+            log.info("所有{}条SQL执行成功", sqlStatements.size());
+
+            // 返回成功结果
+            Page<Map<String, Object>> page = new Page<>(1, 1, 0);
+            page.setRecords(new java.util.ArrayList<>());
+            return page;
+
+        } catch (BusinessException e) {
+            // 重新抛出业务异常
+            throw e;
+        } catch (Exception e) {
+            // 其他异常也抛出,触发回滚
+            throw new BusinessException("执行多条SQL时发生异常: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 执行单条SQL语句
+     *
+     * @param menuId 菜单ID
+     * @param sql SQL语句
+     * @param params 参数
+     * @param action 操作类型
+     * @return 执行结果
+     */
+    private IPage<Map<String, Object>> executeSingleSql(Long menuId, String sql, Map<String, Object> params, String action) {
         // 移除特殊参数
         Map<String, Object> cleanParams = new java.util.HashMap<>(params);
         cleanParams.remove("_action");

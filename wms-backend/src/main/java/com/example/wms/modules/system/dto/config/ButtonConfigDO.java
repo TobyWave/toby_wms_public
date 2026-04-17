@@ -180,4 +180,25 @@ public class ButtonConfigDO {
      */
     @JsonProperty("formSubmitText")
     private String formSubmitText;
+
+    // ==================== 多条SQL配置字段 ====================
+
+    /**
+     * 是否允许执行多条SQL
+     * true=允许在sqlText中配置多条用分号分隔的SQL语句
+     * false=只能配置单条SQL语句
+     * 默认值：true
+     */
+    @JsonProperty("allowMultipleSql")
+    private Boolean allowMultipleSql;
+
+    /**
+     * 最大SQL数量限制
+     * 当allowMultipleSql为true时,限制单次执行的SQL语句数量
+     * 默认值：10
+     * 最小值：1
+     * 最大值：50
+     */
+    @JsonProperty("maxSqlCount")
+    private Integer maxSqlCount;
 }
