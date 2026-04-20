@@ -297,7 +297,7 @@
               align="center"
             >
               <template #default="{ row }">
-                <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
+                <span v-if="col.controlTypeCode === 'ControlType_Boolean' ">
                   <el-tag :type="row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? 'success' : 'info'">
                     {{ row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? '是' : '否' }}
                   </el-tag>
@@ -404,7 +404,7 @@
               align="center"
             >
               <template #default="{ row }">
-                <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
+                <span v-if="col.controlTypeCode === 'ControlType_Boolean' ">
                   <el-tag :type="row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? 'success' : 'info'">
                     {{ row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? '是' : '否' }}
                   </el-tag>
@@ -533,7 +533,7 @@
             />
             <!-- 布尔值 -->
             <el-switch
-              v-else-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'"
+              v-else-if="col.controlTypeCode === 'ControlType_Boolean' "
               v-model="editForm[col.field]"
               :active-value="1"
               :inactive-value="0"
@@ -541,7 +541,7 @@
             />
             <!-- 密码框 -->
             <el-input
-              v-else-if="col.controlTypeCode === 'PasswordBox'"
+              v-else-if="col.controlTypeCode === 'ControlType_Password'"
               v-model="editForm[col.field]"
               type="password"
               show-password
@@ -550,7 +550,7 @@
             />
             <!-- 文本域 -->
             <el-input
-              v-else-if="col.controlTypeCode === 'TextArea' || col.controlTypeCode === 'ControlType_MultiLineText'"
+              v-else-if="col.controlTypeCode === 'ControlType_MultiLineText'"
               v-model="editForm[col.field]"
               type="textarea"
               :rows="3"
@@ -660,7 +660,7 @@
             />
             <!-- 布尔值 -->
             <el-switch
-              v-else-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'"
+              v-else-if="col.controlTypeCode === 'ControlType_Boolean' "
               v-model="detailEditForm[col.field]"
               :active-value="1"
               :inactive-value="0"
@@ -668,7 +668,7 @@
             />
             <!-- 密码框 -->
             <el-input
-              v-else-if="col.controlTypeCode === 'PasswordBox'"
+              v-else-if="col.controlTypeCode === 'ControlType_Password'"
               v-model="detailEditForm[col.field]"
               type="password"
               show-password
@@ -677,7 +677,7 @@
             />
             <!-- 文本域 -->
             <el-input
-              v-else-if="col.controlTypeCode === 'TextArea' || col.controlTypeCode === 'ControlType_MultiLineText'"
+              v-else-if="col.controlTypeCode === 'ControlType_MultiLineText'"
               v-model="detailEditForm[col.field]"
               type="textarea"
               :rows="3"
@@ -1596,7 +1596,7 @@ const formatCellValue = (row: any, col: any) => {
   if (value === null || value === undefined) return ''
 
   // 处理布尔类型
-  if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+  if (col.controlTypeCode === 'ControlType_Boolean' ) {
     return value === 1 || value === '1' || value === true ? '是' : '否'
   }
 
@@ -1624,7 +1624,7 @@ const formatDetailTableCellValue = (row: any, col: any, dtIndex: number) => {
   if (value === null || value === undefined) return ''
 
   // 处理布尔类型
-  if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+  if (col.controlTypeCode === 'ControlType_Boolean' ) {
     return value === 1 || value === '1' || value === true ? '是' : '否'
   }
 
@@ -1905,7 +1905,7 @@ const openDetailButtonFormDialog = async (
   // 初始化表单数据
   detailButtonFormData.value = {}
   formFields.forEach((field: any) => {
-    if (field.controlTypeCode === 'ControlType_Boolean' || field.controlTypeCode === 'CheckBox') {
+    if (field.controlTypeCode === 'ControlType_Boolean' ) {
       detailButtonFormData.value[field.field] = 0
     } else if (field.controlTypeCode === 'ControlType_MultiSelect') {
       detailButtonFormData.value[field.field] = []
@@ -2414,13 +2414,13 @@ const convertRowDataForEdit = (row: any) => {
     }
 
     // 密码框类型：在编辑模式下清空密码值
-    if (col.controlTypeCode === 'PasswordBox') {
+    if (col.controlTypeCode === 'ControlType_Password') {
       converted[col.field] = ''
       return
     }
 
     // 布尔值类型：将 true/false 转换为 1/0
-    if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+    if (col.controlTypeCode === 'ControlType_Boolean' ) {
       if (value === true || value === 'true') {
         converted[col.field] = 1
       } else if (value === false || value === 'false') {
@@ -2430,7 +2430,7 @@ const convertRowDataForEdit = (row: any) => {
       }
     }
     // 下拉框类型：将值转换为字符串，如果是对象则提取 value 字段
-    else if ((col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource) {
+    else if ((col.controlTypeCode === 'ControlType_Select' ) && col.dataSource) {
       if (value != null) {
         // 如果值是对象（来自数据源的选中项），提取 value 字段
         if (typeof value === 'object' && value !== null && !Array.isArray(value) && 'value' in value) {
@@ -2500,13 +2500,13 @@ const convertDetailRowDataForEdit = (row: any, dtIndex: number) => {
     }
 
     // 密码框类型：在编辑模式下清空密码值
-    if (col.controlTypeCode === 'PasswordBox') {
+    if (col.controlTypeCode === 'ControlType_Password') {
       converted[col.field] = ''
       return
     }
 
     // 布尔值类型：将 true/false 转换为 1/0
-    if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+    if (col.controlTypeCode === 'ControlType_Boolean' ) {
       if (value === true || value === 'true') {
         converted[col.field] = 1
       } else if (value === false || value === 'false') {
@@ -2516,7 +2516,7 @@ const convertDetailRowDataForEdit = (row: any, dtIndex: number) => {
       }
     }
     // 下拉框类型：将值转换为字符串，如果是对象则提取 value 字段
-    else if ((col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource) {
+    else if ((col.controlTypeCode === 'ControlType_Select' ) && col.dataSource) {
       if (value != null) {
         // 如果值是对象（来自数据源的选中项），提取 value 字段
         if (typeof value === 'object' && value !== null && !Array.isArray(value) && 'value' in value) {
@@ -2997,7 +2997,7 @@ const openButtonFormDialog = async (
   // 初始化表单数据
   buttonFormData.value = {}
   formFields.forEach((field: any) => {
-    if (field.controlTypeCode === 'ControlType_Boolean' || field.controlTypeCode === 'CheckBox') {
+    if (field.controlTypeCode === 'ControlType_Boolean' ) {
       buttonFormData.value[field.field] = 0
     } else if (field.controlTypeCode === 'ControlType_MultiSelect') {
       buttonFormData.value[field.field] = []
@@ -3080,7 +3080,7 @@ const handleButtonClick = async (btn: ButtonConfig) => {
       addFormColumns.forEach((col: any) => {
         // 初始化所有非隐藏字段
         if (!shouldHideFormField(col)) {
-          if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+          if (col.controlTypeCode === 'ControlType_Boolean' ) {
             editForm.value[col.field] = 0
           } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
             editForm.value[col.field] = []

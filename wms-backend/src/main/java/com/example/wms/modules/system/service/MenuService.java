@@ -1034,7 +1034,7 @@ public class MenuService {
             if (columns != null) {
                 for (ColumnConfigDO column : columns) {
                     // 识别密码字段
-                    if ("PasswordBox".equals(column.getControlTypeCode())) {
+                    if ("ControlType_Password".equals(column.getControlTypeCode())) {
                         passwordFields.add(column.getField());
                     }
 

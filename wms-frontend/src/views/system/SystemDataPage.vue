@@ -190,7 +190,7 @@
               />
               <!-- 下拉框（仅当配置了数据源时才显示选项） -->
               <el-select
-                v-else-if="(col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource"
+                v-else-if="(col.controlTypeCode === 'ControlType_Select' ) && col.dataSource"
                 v-model="searchForm[col.field]"
                 :placeholder="t('message.selectPlaceholder', { field: getColumnLabelForForm(col) })"
                 clearable
@@ -270,11 +270,11 @@
         >
           <template #default="{ row }">
             <!-- 布尔值类型显示为是/否 -->
-            <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
+            <span v-if="col.controlTypeCode === 'ControlType_Boolean' ">
               {{ row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? t('common.yes') : t('common.no') }}
             </span>
             <!-- 下拉框类型且配置了数据源，使用字典映射显示 -->
-            <span v-else-if="(col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource">
+            <span v-else-if="(col.controlTypeCode === 'ControlType_Select' ) && col.dataSource">
               {{ getDictionaryLabel(col.field, row[col.field]) }}
             </span>
             <!-- 多选下拉框类型，显示为逗号分隔的文本 -->
@@ -393,7 +393,7 @@
             :align="'center'"
           >
             <template #default="{ row }">
-              <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
+              <span v-if="col.controlTypeCode === 'ControlType_Boolean' ">
                 {{ row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? t('common.yes') : t('common.no') }}
               </span>
               <span v-else>{{ row[col.field] }}</span>
@@ -597,11 +597,11 @@
             >
               <template #default="{ row }">
                 <!-- 布尔值类型显示为是/否 -->
-                <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
+                <span v-if="col.controlTypeCode === 'ControlType_Boolean' ">
                   {{ row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? t('common.yes') : t('common.no') }}
                 </span>
                 <!-- 下拉框类型且配置了数据源，使用字典映射显示 -->
-                <span v-else-if="(col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource">
+                <span v-else-if="(col.controlTypeCode === 'ControlType_Select' ) && col.dataSource">
                   {{ getDictionaryLabel(col.field, row[col.field]) }}
                 </span>
                 <!-- 多选下拉框类型，显示为逗号分隔的文本 -->
@@ -663,13 +663,13 @@
         <el-form-item
           v-for="col in editColumns"
           :key="col.field"
-          :label="col.hiddenInForm === true ? '' : getColumnLabelForForm(col)"
+          :label="(col.isHidden || col.hiddenInForm) ? '' : getColumnLabelForForm(col)"
           :prop="col.field"
-          :style="col.hiddenInForm === true ? 'display: none' : ''"
+          v-show="!(col.isHidden || col.hiddenInForm)"
         >
           <!-- 密码框 -->
           <el-input
-            v-if="col.controlTypeCode === 'PasswordBox'"
+            v-if="col.controlTypeCode === 'ControlType_Password'"
             v-model="editForm[col.field]"
             type="password"
             :placeholder="dialogMode === 'edit' ? '不修改请留空' : '请输入密码'"
@@ -678,7 +678,7 @@
           />
           <!-- 文本框 -->
           <el-input
-            v-else-if="col.controlTypeCode === 'ControlType_String' || col.controlTypeCode === 'TextBox'"
+            v-else-if="col.controlTypeCode === 'ControlType_String'"
             v-model="editForm[col.field]"
             :disabled="col.isReadonly || dialogMode === 'view'"
           />
@@ -691,7 +691,7 @@
           />
           <!-- 下拉框（仅当控件类型是下拉框且配置了数据源时） -->
           <el-select
-            v-else-if="(col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource"
+            v-else-if="col.controlTypeCode === 'ControlType_Select' && col.dataSource"
             v-model="editForm[col.field]"
             :placeholder="t('message.selectPlaceholder', { field: getColumnLabelForForm(col) })"
             :disabled="col.isReadonly || dialogMode === 'view'"
@@ -726,7 +726,7 @@
           </el-select>
           <!-- 布尔值使用 switch -->
           <el-switch
-            v-else-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'"
+            v-else-if="col.controlTypeCode === 'ControlType_Boolean' "
             v-model="editForm[col.field]"
             :active-value="getBooleanValue(true, editForm[col.field])"
             :inactive-value="getBooleanValue(false, editForm[col.field])"
@@ -734,7 +734,7 @@
           />
           <!-- 日期 -->
           <el-date-picker
-            v-else-if="col.controlTypeCode === 'ControlType_Date' || col.controlTypeCode === 'DatePicker'"
+            v-else-if="col.controlTypeCode === 'ControlType_Date'"
             v-model="editForm[col.field]"
             type="date"
             value-format="YYYY-MM-DD"
@@ -824,11 +824,11 @@
           :label-style="{ width: '150px' }"
         >
           <!-- 布尔值显示 -->
-          <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
+          <span v-if="col.controlTypeCode === 'ControlType_Boolean' ">
             {{ viewFormData[col.field] === 1 || viewFormData[col.field] === '1' || viewFormData[col.field] === true ? t('common.yes') : t('common.no') }}
           </span>
           <!-- 下拉框类型且配置了数据源，使用字典映射显示 -->
-          <span v-else-if="(col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource">
+          <span v-else-if="(col.controlTypeCode === 'ControlType_Select' ) && col.dataSource">
             {{ getDictionaryLabel(col.field, viewFormData[col.field]) }}
           </span>
           <!-- 多选下拉框类型，显示为逗号分隔的文本 -->
@@ -884,11 +884,11 @@
           :label-style="{ width: '150px' }"
         >
           <!-- 布尔值显示 -->
-          <span v-if="col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox'">
+          <span v-if="col.controlTypeCode === 'ControlType_Boolean' ">
             {{ detailViewFormData[col.field] === 1 || detailViewFormData[col.field] === '1' || detailViewFormData[col.field] === true ? t('common.yes') : t('common.no') }}
           </span>
           <!-- 下拉框类型且配置了数据源，使用字典映射显示 -->
-          <span v-else-if="(col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource">
+          <span v-else-if="(col.controlTypeCode === 'ControlType_Select' ) && col.dataSource">
             {{ getDictionaryLabel(col.field, detailViewFormData[col.field]) }}
           </span>
           <!-- 默认文本显示 -->
@@ -917,21 +917,22 @@
         <el-form-item
           v-for="col in getCurrentDetailTableColumns()"
           :key="col.field"
-          :label="getDetailTableColumnLabel(col, currentDetailTableIndex)"
+          :label="(col.isHidden || col.hiddenInForm) ? '' : getDetailTableColumnLabel(col, currentDetailTableIndex)"
           :prop="col.field"
+          v-show="!(col.isHidden || col.hiddenInForm)"
         >
           <!-- 文本框 -->
           <el-input
             v-if="col.controlTypeCode === 'ControlType_String'"
             v-model="detailEditForm[col.field]"
             :placeholder="t('message.inputPlaceholder', { field: getDetailTableColumnLabel(col, currentDetailTableIndex) })"
-            :disabled="detailDialogMode === 'view'"
+            :disabled="col.isReadonly || detailDialogMode === 'view'"
           />
           <!-- 数字框 -->
           <el-input-number
             v-else-if="col.controlTypeCode === 'ControlType_Number'"
             v-model="detailEditForm[col.field]"
-            :disabled="detailDialogMode === 'view'"
+            :disabled="col.isReadonly || detailDialogMode === 'view'"
             style="width: 100%"
           />
           <!-- 日期 -->
@@ -942,7 +943,7 @@
             :placeholder="t('message.selectPlaceholder', { field: getDetailTableColumnLabel(col, currentDetailTableIndex) })"
             clearable
             value-format="YYYY-MM-DD"
-            :disabled="detailDialogMode === 'view'"
+            :disabled="col.isReadonly || detailDialogMode === 'view'"
             style="width: 100%"
           />
           <!-- 日期时间 -->
@@ -953,13 +954,13 @@
             :placeholder="t('message.selectPlaceholder', { field: getDetailTableColumnLabel(col, currentDetailTableIndex) })"
             clearable
             value-format="YYYY-MM-DD HH:mm:ss"
-            :disabled="detailDialogMode === 'view'"
+            :disabled="col.isReadonly || detailDialogMode === 'view'"
             style="width: 100%"
           />
           <!-- 文件上传控件 -->
           <div v-else-if="col.controlTypeCode === 'ControlType_FileUpload'" class="file-upload-wrapper">
             <el-upload
-              :disabled="detailDialogMode === 'view'"
+              :disabled="col.isReadonly || detailDialogMode === 'view'"
               :show-file-list="true"
               :on-remove="(file: any) => handleDetailFileRemove(col.field, file)"
               :on-change="(file: any) => handleDetailFileChange(col.field, file)"
@@ -981,7 +982,7 @@
           <!-- 图片上传控件 -->
           <div v-else-if="col.controlTypeCode === 'ControlType_ImageUpload'" class="image-upload-wrapper">
             <el-upload
-              :disabled="detailDialogMode === 'view'"
+              :disabled="col.isReadonly || detailDialogMode === 'view'"
               :show-file-list="true"
               :on-remove="(file: any) => handleDetailImageRemove(col.field, file)"
               :on-change="(file: any) => handleDetailImageChange(col.field, file)"
@@ -1042,7 +1043,7 @@
           </el-select>
           <!-- 密码框 -->
           <el-input
-            v-else-if="col.controlTypeCode === 'PasswordBox'"
+            v-else-if="col.controlTypeCode === 'ControlType_Password'"
             v-model="detailEditForm[col.field]"
             type="password"
             show-password
@@ -1538,6 +1539,10 @@ const hasFilledAdvancedConditions = computed(() => {
 })
 
 const editColumns = computed(() => {
+  console.log('[SystemDataPage] editColumns 计算属性调用')
+  console.log('[SystemDataPage] currentButton.value:', currentButton.value)
+  console.log('[SystemDataPage] dialogMode.value:', dialogMode.value)
+
   // 如果正在编辑右侧从表，使用从表的列配置
   if (isEditingRightTable.value && rightTreeConfig.value?.columnList) {
     return rightTreeConfig.value.columnList.filter((col: any) => {
@@ -1560,7 +1565,21 @@ const editColumns = computed(() => {
     })
   }
 
-  // 默认使用主表的列配置
+  // 优先使用当前按钮配置的表单字段
+  if (currentButton.value?.formFields && currentButton.value.formFields.trim() !== '') {
+    try {
+      const buttonFormFields = JSON.parse(currentButton.value.formFields)
+      console.log('[SystemDataPage] 解析按钮 formFields 成功:', buttonFormFields)
+      if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
+        return buttonFormFields
+      }
+    } catch (e) {
+      console.error('[SystemDataPage] 解析按钮表单字段配置失败:', e)
+    }
+  }
+
+  // 回退：使用主表的列配置
+  console.log('[SystemDataPage] 未配置按钮 formFields，使用 columnList')
   if (!menuConfig.value?.columnList) return []
 
   // 根据对话框模式过滤字段
@@ -1974,7 +1993,7 @@ const loadDictionaryData = async () => {
     const columnsWithDataSource = allColumns.filter((col: any) =>
       (col.controlTypeCode === 'ControlType_Select' ||
        col.controlTypeCode === 'ControlType_MultiSelect' ||
-       col.controlTypeCode === 'DropDownList') && col.dataSource
+       col.controlTypeCode === 'ControlType_Select') && col.dataSource
     )
 
     // 收集需要加载的字典（只加载未缓存的）
@@ -2364,21 +2383,18 @@ const handleButtonClick = async (btn: any) => {
       Object.keys(editForm).forEach(key => delete editForm[key])
       // 清空上传文件列表
       resetUploadFileLists()
-      // 初始化所有字段的默认值（包括隐藏字段，这样提交时才能带上隐藏字段的值）
-      if (menuConfig.value?.columnList) {
-        menuConfig.value.columnList.forEach((col: any) => {
-          // 只初始化勾选了"新增"的字段（包括隐藏字段）
-          if (col.showInAdd === true) {
-            if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
-              editForm[col.field] = 0
-            } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
-              editForm[col.field] = []  // 初始化为空数组
-            } else {
-              editForm[col.field] = ''
-            }
-          }
-        })
-      }
+      // 初始化所有字段的默认值（使用按钮的 formFields，包括隐藏字段）
+      const addFormFields = editColumns.value
+      addFormFields.forEach((col: any) => {
+        // 初始化所有字段（不管是否隐藏或只读）
+        if (col.controlTypeCode === 'ControlType_Boolean' ) {
+          editForm[col.field] = 0
+        } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
+          editForm[col.field] = []
+        } else {
+          editForm[col.field] = ''
+        }
+      })
       showEditDialog.value = true
       break
 
@@ -2409,6 +2425,18 @@ const handleButtonClick = async (btn: any) => {
       dialogTitle.value = `${t('common.edit')} - ${menuConfig.value.pageName || ''}`
       Object.keys(editForm).forEach(key => delete editForm[key])
       resetUploadFileLists()
+      // 先初始化所有字段（包括隐藏字段）
+      const editFormFields = editColumns.value
+      editFormFields.forEach((col: any) => {
+        if (col.controlTypeCode === 'ControlType_Boolean' ) {
+          editForm[col.field] = 0
+        } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
+          editForm[col.field] = []
+        } else {
+          editForm[col.field] = ''
+        }
+      })
+      // 再用实际数据覆盖
       Object.assign(editForm, convertRowDataForEdit(selectedRows.value[0]))
       showEditDialog.value = true
       break
@@ -2582,7 +2610,7 @@ const openButtonFormDialog = async (
   // 初始化表单数据
   buttonFormData.value = {}
   formFields.forEach((field: any) => {
-    if (field.controlTypeCode === 'ControlType_Boolean' || field.controlTypeCode === 'CheckBox') {
+    if (field.controlTypeCode === 'ControlType_Boolean' ) {
       buttonFormData.value[field.field] = 0
     } else if (field.controlTypeCode === 'ControlType_MultiSelect') {
       buttonFormData.value[field.field] = []
@@ -2721,7 +2749,7 @@ const openRightButtonFormDialog = async (btn: any, selectedData: any[]) => {
 
   rightButtonFormData.value = {}
   formFields.forEach((field: any) => {
-    if (field.controlTypeCode === 'ControlType_Boolean' || field.controlTypeCode === 'CheckBox') {
+    if (field.controlTypeCode === 'ControlType_Boolean' ) {
       rightButtonFormData.value[field.field] = 0
     } else if (field.controlTypeCode === 'ControlType_MultiSelect') {
       rightButtonFormData.value[field.field] = []
@@ -2933,7 +2961,7 @@ const createWorksheet = (data: any[], columns: any[], formatEnum: boolean, XLSX:
       // 格式化枚举值
       if (formatEnum && value !== null && value !== undefined) {
         const column = columns.find((col: any) => col.field === field)
-        if (column?.controlTypeCode === 'ControlType_Select' || column?.controlTypeCode === 'DropDownList') {
+        if (column?.controlTypeCode === 'ControlType_Select' || column?.controlTypeCode === 'ControlType_Select') {
           // 尝试从字典数据中获取显示文本
           const dictData = getDictionaryData(field)
           const dictItem = dictData.find((item: any) => item.id === value)
@@ -2942,7 +2970,7 @@ const createWorksheet = (data: any[], columns: any[], formatEnum: boolean, XLSX:
           }
         }
         // 布尔值格式化
-        if (typeof value === 'number' && (column?.controlTypeCode === 'ControlType_Boolean' || column?.controlTypeCode === 'CheckBox')) {
+        if (typeof value === 'number' && (column?.controlTypeCode === 'ControlType_Boolean' || column?.controlTypeCode === 'ControlType_Boolean')) {
           value = value === 1 ? '是' : '否'
         }
       }
@@ -2970,6 +2998,17 @@ const handleRowButtonClick = async (btn: any, row: any) => {
       Object.keys(editForm).forEach(key => delete editForm[key])
       // 清空上传文件列表
       resetUploadFileLists()
+      // 先初始化所有字段（包括隐藏字段）
+      const rowEditFormFields = editColumns.value
+      rowEditFormFields.forEach((col: any) => {
+        if (col.controlTypeCode === 'ControlType_Boolean' ) {
+          editForm[col.field] = 0
+        } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
+          editForm[col.field] = []
+        } else {
+          editForm[col.field] = ''
+        }
+      })
       // 填充数据（转换布尔值）
       Object.assign(editForm, convertRowDataForEdit(row))
       showEditDialog.value = true
@@ -3660,7 +3699,7 @@ const convertRowDataForEdit = (row: any) => {
     }
 
     // 密码框类型：在编辑模式下清空密码值，让用户重新输入或不修改
-    if (col.controlTypeCode === 'PasswordBox') {
+    if (col.controlTypeCode === 'ControlType_Password') {
       converted[col.field] = ''
       return
     }
@@ -3678,7 +3717,7 @@ const convertRowDataForEdit = (row: any) => {
     }
 
     // 布尔值类型：将 true/false 转换为 1/0
-    if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+    if (col.controlTypeCode === 'ControlType_Boolean' ) {
       if (value === true || value === 'true') {
         converted[col.field] = 1
       } else if (value === false || value === 'false') {
@@ -3688,7 +3727,7 @@ const convertRowDataForEdit = (row: any) => {
       }
     }
     // 下拉框类型：将值转换为字符串，与字典的 itemValue 类型保持一致
-    else if ((col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource) {
+    else if ((col.controlTypeCode === 'ControlType_Select' ) && col.dataSource) {
       // 转换为字符串，确保与字典的 id (itemValue) 类型匹配
       converted[col.field] = value != null ? String(value) : value
     }
@@ -4096,9 +4135,9 @@ const convertDetailRowDataForEdit = (row: any, detailTable: any) => {
       converted[col.field] = value != null ? String(value) : value
       return
     }
-    if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+    if (col.controlTypeCode === 'ControlType_Boolean' ) {
       converted[col.field] = (value === true || value === 'true' || value === 1 || value === '1') ? 1 : 0
-    } else if ((col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'DropDownList') && col.dataSource) {
+    } else if ((col.controlTypeCode === 'ControlType_Select' ) && col.dataSource) {
       converted[col.field] = value != null ? String(value) : value
     } else if (col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource) {
       if (value && typeof value === 'string' && value.trim() !== '') {
@@ -4141,9 +4180,30 @@ const getCurrentDetailTableColumns = () => {
     return []
   }
   const detailTable = detailTablesConfig.value[currentDetailTableIndex.value]
-  const columns = (detailTable?.columnList || [])
 
+  console.log('[getCurrentDetailTableColumns] currentButton.value:', currentButton.value)
   console.log('[getCurrentDetailTableColumns] detailDialogMode:', detailDialogMode.value)
+
+  // 优先使用当前按钮配置的表单字段
+  if (currentButton.value?.formFields && currentButton.value.formFields.trim() !== '') {
+    try {
+      const buttonFormFields = JSON.parse(currentButton.value.formFields)
+      console.log('[getCurrentDetailTableColumns] 解析按钮 formFields 成功:', buttonFormFields)
+      // 打印每个字段的 isReadonly 属性
+      buttonFormFields.forEach((field: any) => {
+        console.log(`[getCurrentDetailTableColumns] 字段 ${field.field}: isHidden=${field.isHidden}, isReadonly=${field.isReadonly}`)
+      })
+      if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
+        return buttonFormFields
+      }
+    } catch (e) {
+      console.error('[getCurrentDetailTableColumns] 解析从表按钮表单字段配置失败:', e)
+    }
+  }
+
+  // 回退：使用从表的列配置
+  console.log('[getCurrentDetailTableColumns] 未配置按钮 formFields，使用 columnList')
+  const columns = (detailTable?.columnList || [])
   console.log('[getCurrentDetailTableColumns] raw columns:', columns)
 
   // 参考主表的 editColumns 逻辑进行过滤
@@ -4374,32 +4434,27 @@ const handleDetailTableButtonClick = async (detailTable: any, btn: any, dtIndex:
       detailDialogTitle.value = `${t('common.add')} - ${getDetailTableLabel(detailTable, dtIndex)}`
       // 清空表单
       Object.keys(detailEditForm).forEach(key => delete detailEditForm[key])
-      // 初始化字段默认值
-      if (detailTable.columnList) {
-        detailTable.columnList.forEach((col: any) => {
-          if (col.showInAdd === true) {
-            if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
-              detailEditForm[col.field] = 0
-            } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
-              detailEditForm[col.field] = []
-            } else {
-              detailEditForm[col.field] = ''
-            }
+      // 初始化字段默认值（使用按钮的 formFields，包括隐藏字段）
+      const detailAddFormFields = getCurrentDetailTableColumns()
+      detailAddFormFields.forEach((col: any) => {
+        // 初始化所有字段（不管是否隐藏或只读）
+        if (col.controlTypeCode === 'ControlType_Boolean' ) {
+          detailEditForm[col.field] = 0
+        } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
+          detailEditForm[col.field] = []
+        } else {
+          detailEditForm[col.field] = ''
+        }
+      })
+
+      // 自动填充 dataMapping 配置的字段值
+      if (detailTable.dataMapping && currentMasterRow.value) {
+        detailTable.dataMapping.forEach((mapping: any) => {
+          const sourceValue = currentMasterRow.value[mapping.sourceField]
+          if (sourceValue !== undefined && sourceValue !== null) {
+            detailEditForm[mapping.targetField] = sourceValue
           }
         })
-
-        // 自动填充 dataMapping 配置的字段值
-        if (detailTable.dataMapping && currentMasterRow.value) {
-          detailTable.dataMapping.forEach((mapping: any) => {
-            const column = detailTable.columnList.find((c: any) => c.field === mapping.targetField)
-            if (column && !column.isReadonly && column.showInAdd !== false) {
-              const sourceValue = currentMasterRow.value[mapping.sourceField]
-              if (sourceValue !== undefined && sourceValue !== null) {
-                detailEditForm[mapping.targetField] = sourceValue
-              }
-            }
-          })
-        }
       }
       detailEditDialogVisible.value = true
       break
@@ -4507,6 +4562,18 @@ const handleDetailTableRowButtonClick = async (detailTable: any, btn: any, row: 
       detailDialogMode.value = 'edit'
       detailDialogTitle.value = `${t('common.edit')} - ${getDetailTableLabel(detailTable, dtIndex)}`
       Object.keys(detailEditForm).forEach(key => delete detailEditForm[key])
+      // 先初始化所有字段（包括隐藏字段）
+      const detailEditFormFields = getCurrentDetailTableColumns()
+      detailEditFormFields.forEach((col: any) => {
+        if (col.controlTypeCode === 'ControlType_Boolean' ) {
+          detailEditForm[col.field] = 0
+        } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
+          detailEditForm[col.field] = []
+        } else {
+          detailEditForm[col.field] = ''
+        }
+      })
+      // 再用实际数据覆盖
       Object.assign(detailEditForm, convertDetailRowDataForEdit(row, detailTable))
       detailEditDialogVisible.value = true
       break
@@ -4853,7 +4920,7 @@ const handleTreeContextMenuClick = async (btn: any) => {
       if (menuConfig.value?.columnList) {
         menuConfig.value.columnList.forEach((col: any) => {
           if (col.showInAdd === true) {
-            if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+            if (col.controlTypeCode === 'ControlType_Boolean' ) {
               editForm[col.field] = 0
             } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
               editForm[col.field] = []
@@ -5135,7 +5202,7 @@ const handleRightButtonClick = async (btn: any) => {
       if (rightTreeConfig.value?.columnList) {
         rightTreeConfig.value.columnList.forEach((col: any) => {
           if (col.showInAdd === true) {
-            if (col.controlTypeCode === 'ControlType_Boolean' || col.controlTypeCode === 'CheckBox') {
+            if (col.controlTypeCode === 'ControlType_Boolean' ) {
               editForm[col.field] = 0
             } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
               editForm[col.field] = []

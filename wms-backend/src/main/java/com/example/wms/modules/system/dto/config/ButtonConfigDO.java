@@ -128,7 +128,7 @@ public class ButtonConfigDO {
      * 2. 按钮需要特定的字段验证规则
      * 3. 按钮需要自定义控件类型或数据源
      *
-     * 示例：[{"field":"name","columnName":"NAME","controlTypeCode":"TextBox","isHidden":false,"isReadonly":false}]
+     * 示例：[{"field":"name","columnName":"NAME","controlTypeCode":"ControlType_String","isHidden":false,"isReadonly":false}]
      */
     private String formFields;
 

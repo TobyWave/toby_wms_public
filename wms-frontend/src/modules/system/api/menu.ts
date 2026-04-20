@@ -710,21 +710,6 @@ export function stringifyMenuConfig(config: MenuConfig): string {
   return JSON.stringify(config)
 }
 
-/**
- * 控件类型映射
- */
-export const CONTROL_TYPE_MAP = {
-  TextBox: '文本框',
-  PasswordBox: '密码框',
-  DropDownList: '下拉框',
-  DatePicker: '日期选择器',
-  DateTimePicker: '日期时间选择器',
-  TextArea: '多行文本框',
-  CheckBox: '复选框',
-  RadioButton: '单选框'
-}
-
-
 
 /**
  * 菜单位置映射

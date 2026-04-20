@@ -32,7 +32,7 @@
         >
           <!-- 日期选择器 -->
           <el-date-picker
-            v-if="field.controlTypeCode === 'ControlType_Date' || field.controlTypeCode === 'DatePicker'"
+            v-if="field.controlTypeCode === 'ControlType_Date'"
             v-model="internalFormData[field.field]"
             type="date"
             :placeholder="`请选择${field.columnName || field.field}`"
@@ -43,7 +43,7 @@
 
           <!-- 日期时间选择器 -->
           <el-date-picker
-            v-else-if="field.controlTypeCode === 'ControlType_DateTime' || field.controlTypeCode === 'DateTimePicker'"
+            v-else-if="field.controlTypeCode === 'ControlType_DateTime'"
             v-model="internalFormData[field.field]"
             type="datetime"
             :placeholder="`请选择${field.columnName || field.field}`"
@@ -54,7 +54,7 @@
 
           <!-- 下拉框 -->
           <el-select
-            v-else-if="field.controlTypeCode === 'ControlType_Select' || field.controlTypeCode === 'DropDownList'"
+            v-else-if="field.controlTypeCode === 'ControlType_Select'"
             v-model="internalFormData[field.field]"
             :placeholder="`请选择${field.columnName || field.field}`"
             clearable
@@ -87,7 +87,7 @@
 
           <!-- 数字输入框 -->
           <el-input-number
-            v-else-if="field.controlTypeCode === 'ControlType_Number' || field.controlTypeCode === 'NumberBox'"
+            v-else-if="field.controlTypeCode === 'ControlType_Number'"
             v-model="internalFormData[field.field]"
             :placeholder="`请输入${field.columnName || field.field}`"
             style="width: 100%"
@@ -95,7 +95,7 @@
 
           <!-- 布尔值 -->
           <el-switch
-            v-else-if="field.controlTypeCode === 'ControlType_Boolean' || field.controlTypeCode === 'CheckBox'"
+            v-else-if="field.controlTypeCode === 'ControlType_Boolean'"
             v-model="internalFormData[field.field]"
             :active-value="1"
             :inactive-value="0"
@@ -103,7 +103,7 @@
 
           <!-- 密码框 -->
           <el-input
-            v-else-if="field.controlTypeCode === 'PasswordBox'"
+            v-else-if="field.controlTypeCode === 'ControlType_Password'"
             v-model="internalFormData[field.field]"
             type="password"
             show-password
@@ -113,7 +113,7 @@
 
           <!-- 多行文本 -->
           <el-input
-            v-else-if="field.controlTypeCode === 'TextArea' || field.controlTypeCode === 'ControlType_MultiLineText'"
+            v-else-if="field.controlTypeCode === 'ControlType_MultiLineText'"
             v-model="internalFormData[field.field]"
             type="textarea"
             :rows="3"
@@ -322,7 +322,7 @@ const handleDialogOpen = () => {
   internalFormData.value = {}
 
   fields.forEach((field: any) => {
-    if (field.controlTypeCode === 'ControlType_Boolean' || field.controlTypeCode === 'CheckBox') {
+    if (field.controlTypeCode === 'ControlType_Boolean') {
       internalFormData.value[field.field] = 0
     } else if (field.controlTypeCode === 'ControlType_MultiSelect') {
       internalFormData.value[field.field] = []

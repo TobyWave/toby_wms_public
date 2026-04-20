@@ -29,18 +29,19 @@
           <el-input v-model="row.columnName" placeholder="列名" size="small" />
         </template>
       </el-table-column>
-      <el-table-column label="控件类型" width="140">
+      <el-table-column label="控件类型" width="160">
         <template #default="{ row }">
           <el-select v-model="row.controlTypeCode" placeholder="选择" size="small">
-            <el-option label="文本框" value="TextBox" />
-            <el-option label="密码框" value="PasswordBox" />
-            <el-option label="数字框" value="NumberBox" />
-            <el-option label="日期" value="DatePicker" />
-            <el-option label="日期时间" value="DateTimePicker" />
-            <el-option label="下拉框" value="DropDownList" />
-            <el-option label="多行文本" value="TextArea" />
-            <el-option label="复选框" value="CheckBox" />
-            <el-option label="单选框" value="RadioButton" />
+            <el-option label="文本框" value="ControlType_String" />
+            <el-option label="密码框" value="ControlType_Password" />
+            <el-option label="数字框" value="ControlType_Number" />
+            <el-option label="布尔值" value="ControlType_Boolean" />
+            <el-option label="日期" value="ControlType_Date" />
+            <el-option label="日期时间" value="ControlType_DateTime" />
+            <el-option label="下拉框" value="ControlType_Select" />
+            <el-option label="多选下拉" value="ControlType_MultiSelect" />
+            <el-option label="文件上传" value="ControlType_FileUpload" />
+            <el-option label="图片上传" value="ControlType_ImageUpload" />
           </el-select>
         </template>
       </el-table-column>
@@ -689,36 +690,12 @@ function copyFromColumnConfig() {
     return
   }
 
-  // Find primary key
-  const primaryKeyColumn = props.columnList.find(col => col.isPrimaryKey === true)
-  const primaryKeyField = primaryKeyColumn?.field || 'id'
-
   // Filter based on button type
   const filteredColumns = props.columnList.filter(col => {
     const hasField = col.field && col.field.trim() !== ''
-    const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
 
-    // 新增按钮: 包含主键字段和非隐藏的字段
-    if (props.buttonTypeCode === 'ButtonType_AddButton') {
-      // 主键字段总是包含
-      if (isPrimaryKey) {
-        return true
-      }
-      // 其他字段: 未设置表单隐藏的字段
-      return hasField && col.isReadonly !== true && col.isHidden !== true
-    }
-    // 编辑按钮: 包含主键字段和非隐藏的字段
-    else if (props.buttonTypeCode === 'ButtonType_EditButton') {
-      // 主键字段总是包含
-      if (isPrimaryKey) {
-        return true
-      }
-      // 其他字段: 未设置表单隐藏的字段
-      return hasField && col.isReadonly !== true && col.isHidden !== true
-    }
-
-    // 其他按钮类型: 包含所有非隐藏字段
-    return hasField && col.isHidden !== true
+    // 所有按钮类型: 包含所有字段(不管是否隐藏)
+    return hasField
   })
 
   if (filteredColumns.length === 0) {
@@ -726,39 +703,16 @@ function copyFromColumnConfig() {
     return
   }
 
-  // 控件类型映射：从列配置的控件类型映射到按钮表单字段的控件类型
-  const controlTypeMap: Record<string, string> = {
-    'ControlType_String': 'TextBox',
-    'ControlType_Number': 'NumberBox',
-    'ControlType_Boolean': 'CheckBox',
-    'ControlType_Date': 'DatePicker',
-    'ControlType_DateTime': 'DateTimePicker',
-    'ControlType_Select': 'DropDownList',
-    'ControlType_MultiSelect': 'DropDownList',
-    'ControlType_FileUpload': 'TextBox',
-    'ControlType_ImageUpload': 'TextBox',
-    'TextBox': 'TextBox',
-    'PasswordBox': 'PasswordBox',
-    'NumberBox': 'NumberBox',
-    'DatePicker': 'DatePicker',
-    'DateTimePicker': 'DateTimePicker',
-    'DropDownList': 'DropDownList',
-    'TextArea': 'TextArea',
-    'CheckBox': 'CheckBox',
-    'RadioButton': 'RadioButton'
-  }
-
   // Convert to ButtonFormFieldConfig
   fields.value = filteredColumns.map(col => {
     return {
       field: col.field,
       columnName: col.columnName || col.field?.toUpperCase(),
-      controlTypeCode: controlTypeMap[col.controlTypeCode || ''] || 'TextBox',
+      controlTypeCode: col.controlTypeCode || 'ControlType_String',
       dataSource: col.dataSource,
       validationRules: col.rules,
       // 映射: 列配置属性 → 按钮formFields属性
-      isHidden: col.hiddenInForm || false,   // 表单隐藏
-      isReadonly: col.isReadonly || false      // 只读
+      isHidden: col.isHidden || false   // 列配置隐藏 → 表单字段隐藏
     }
   })
 
@@ -772,7 +726,7 @@ function addField() {
   fields.value.push({
     field: '',
     columnName: '',
-    controlTypeCode: 'TextBox',
+    controlTypeCode: 'ControlType_String',
     dataSource: '',
     isHidden: false,
     isReadonly: false

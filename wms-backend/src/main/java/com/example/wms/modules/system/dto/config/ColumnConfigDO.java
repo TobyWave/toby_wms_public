@@ -66,13 +66,17 @@ public class ColumnConfigDO {
 
     /**
      * 控件类型编码
-     * TextBox=文本框
-     * DropDownList=下拉框
-     * DatePicker=日期选择器
-     * DateTimePicker=日期时间选择器
-     * TextArea=多行文本框
-     * CheckBox=复选框
-     * RadioButton=单选框
+     * ControlType_String=文本框
+     * ControlType_Password=密码框
+     * ControlType_Number=数字框
+     * ControlType_Boolean=布尔值
+     * ControlType_Date=日期选择器
+     * ControlType_DateTime=日期时间选择器
+     * ControlType_Select=下拉框
+     * ControlType_MultiSelect=多选下拉框
+     * ControlType_MultiLineText=多行文本框
+     * ControlType_FileUpload=文件上传
+     * ControlType_ImageUpload=图片上传
      */
     private String controlTypeCode;
 

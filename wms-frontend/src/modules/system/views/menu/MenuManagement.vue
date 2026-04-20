@@ -445,7 +445,7 @@
                     <template #default="{ row }">
                       <el-select v-model="row.controlTypeCode" placeholder="选择" size="small">
                         <el-option label="文本框" value="ControlType_String" />
-                        <el-option label="密码框" value="PasswordBox" />
+                        <el-option label="密码框" value="ControlType_Password" />
                         <el-option label="数字框" value="ControlType_Number" />
                         <el-option label="布尔值" value="ControlType_Boolean" />
                         <el-option label="日期" value="ControlType_Date" />
@@ -882,7 +882,7 @@
                           <template #default="{ row }">
                             <el-select v-model="row.controlTypeCode" placeholder="选择" size="small">
                               <el-option label="文本框" value="ControlType_String" />
-                              <el-option label="密码框" value="PasswordBox" />
+                              <el-option label="密码框" value="ControlType_Password" />
                               <el-option label="数字框" value="ControlType_Number" />
                               <el-option label="布尔值" value="ControlType_Boolean" />
                               <el-option label="日期" value="ControlType_Date" />
@@ -1985,7 +1985,7 @@ DELETE FROM main_table WHERE id = #{id};"
                     <template #default="{ row }">
                       <el-select v-model="row.controlTypeCode" placeholder="选择" size="small">
                         <el-option label="文本框" value="ControlType_String" />
-                        <el-option label="密码框" value="PasswordBox" />
+                        <el-option label="密码框" value="ControlType_Password" />
                         <el-option label="数字框" value="ControlType_Number" />
                         <el-option label="布尔值" value="ControlType_Boolean" />
                         <el-option label="日期" value="ControlType_Date" />
@@ -2565,7 +2565,7 @@ DELETE FROM main_table WHERE id = #{id};"
                           <template #default="{ row }">
                             <el-select v-model="row.controlTypeCode" placeholder="选择" size="small">
                               <el-option label="文本框" value="ControlType_String" />
-                              <el-option label="密码框" value="PasswordBox" />
+                              <el-option label="密码框" value="ControlType_Password" />
                               <el-option label="数字框" value="ControlType_Number" />
                               <el-option label="布尔值" value="ControlType_Boolean" />
                               <el-option label="日期" value="ControlType_Date" />
@@ -3102,7 +3102,7 @@ DELETE FROM main_table WHERE id = #{id};"
                           <template #default="{ row }">
                             <el-select v-model="row.controlTypeCode" placeholder="选择" size="small">
                               <el-option label="文本框" value="ControlType_String" />
-                              <el-option label="密码框" value="PasswordBox" />
+                              <el-option label="密码框" value="ControlType_Password" />
                               <el-option label="数字框" value="ControlType_Number" />
                               <el-option label="布尔值" value="ControlType_Boolean" />
                               <el-option label="日期" value="ControlType_Date" />
@@ -6890,46 +6890,46 @@ const getDefaultControlTypeForField = (column: any) => {
 
   // 根据字段名称推断控件类型
   if (fieldName.includes('password') || fieldName.includes('passwd') || fieldName.includes('pwd')) {
-    return 'PasswordBox'
+    return 'ControlType_Password'
   }
   if (fieldName.includes('email')) {
-    return 'TextBox'
+    return 'ControlType_String'
   }
   if (fieldName.includes('phone') || fieldName.includes('mobile') || fieldName.includes('tel')) {
-    return 'TextBox'
+    return 'ControlType_String'
   }
   if (fieldName.includes('date') && !fieldName.includes('time')) {
-    return 'DatePicker'
+    return 'ControlType_Date'
   }
   if (fieldName.includes('time') && fieldName.includes('date')) {
-    return 'DateTimePicker'
+    return 'ControlType_DateTime'
   }
   if (fieldName.includes('image') || fieldName.includes('img') || fieldName.includes('photo')) {
-    return 'TextBox'
+    return 'ControlType_String'
   }
   if (fieldName.includes('file') || fieldName.includes('attach')) {
-    return 'TextBox'
+    return 'ControlType_String'
   }
 
   // 根据数据库字段类型推断控件类型
   if (fieldType.includes('INT') || fieldType.includes('DECIMAL') || fieldType.includes('NUMERIC') || fieldType.includes('FLOAT') || fieldType.includes('DOUBLE')) {
-    return 'NumberBox'
+    return 'ControlType_Number'
   }
   if (fieldType.includes('DATE') && fieldType.includes('TIME')) {
-    return 'DateTimePicker'
+    return 'ControlType_DateTime'
   }
   if (fieldType.includes('DATE')) {
-    return 'DatePicker'
+    return 'ControlType_Date'
   }
   if (fieldType.includes('TEXT') || fieldType.includes('CLOB')) {
-    return 'TextArea'
+    return 'ControlType_MultiLineText'
   }
   if (fieldType.includes('BOOL') || fieldType.includes('BIT')) {
-    return 'CheckBox'
+    return 'ControlType_Boolean'
   }
 
   // 默认使用文本框
-  return 'TextBox'
+  return 'ControlType_String'
 }
 
 /**
@@ -7338,33 +7338,11 @@ const autoLoadFormFieldsForButton = (button: any) => {
     return
   }
 
-  // 控件类型映射
-  const controlTypeMap: Record<string, string> = {
-    'ControlType_String': 'TextBox',
-    'ControlType_Number': 'NumberBox',
-    'ControlType_Boolean': 'CheckBox',
-    'ControlType_Date': 'DatePicker',
-    'ControlType_DateTime': 'DateTimePicker',
-    'ControlType_Select': 'DropDownList',
-    'ControlType_MultiSelect': 'DropDownList',
-    'ControlType_FileUpload': 'TextBox',
-    'ControlType_ImageUpload': 'TextBox',
-    'TextBox': 'TextBox',
-    'PasswordBox': 'PasswordBox',
-    'NumberBox': 'NumberBox',
-    'DatePicker': 'DatePicker',
-    'DateTimePicker': 'DateTimePicker',
-    'DropDownList': 'DropDownList',
-    'TextArea': 'TextArea',
-    'CheckBox': 'CheckBox',
-    'RadioButton': 'RadioButton'
-  }
-
   // Convert to ButtonFormFieldConfig format
   const formFields = filteredColumns.map(col => ({
     field: col.field,
     columnName: col.columnName || col.field?.toUpperCase(),
-    controlTypeCode: controlTypeMap[col.controlTypeCode || ''] || 'TextBox',
+    controlTypeCode: col.controlTypeCode || 'ControlType_String',
     dataSource: col.dataSource || '',
     validationRules: col.rules || [],
     isHidden: col.hiddenInForm || false,
@@ -7442,34 +7420,12 @@ const autoLoadNestedButtonFormFields = (button: any) => {
     return
   }
 
-  // 控件类型映射
-  const controlTypeMap: Record<string, string> = {
-    'ControlType_String': 'TextBox',
-    'ControlType_Number': 'NumberBox',
-    'ControlType_Boolean': 'CheckBox',
-    'ControlType_Date': 'DatePicker',
-    'ControlType_DateTime': 'DateTimePicker',
-    'ControlType_Select': 'DropDownList',
-    'ControlType_MultiSelect': 'DropDownList',
-    'ControlType_FileUpload': 'TextBox',
-    'ControlType_ImageUpload': 'TextBox',
-    'TextBox': 'TextBox',
-    'PasswordBox': 'PasswordBox',
-    'NumberBox': 'NumberBox',
-    'DatePicker': 'DatePicker',
-    'DateTimePicker': 'DateTimePicker',
-    'DropDownList': 'DropDownList',
-    'TextArea': 'TextArea',
-    'CheckBox': 'CheckBox',
-    'RadioButton': 'RadioButton'
-  }
-
   // Convert to ButtonFormFieldConfig format
   const formFields = filteredColumns.map(col => {
     return {
       field: col.field,
       columnName: col.columnName || col.field?.toUpperCase(),
-      controlTypeCode: controlTypeMap[col.controlTypeCode || ''] || 'TextBox',
+      controlTypeCode: col.controlTypeCode || 'ControlType_String',
       dataSource: col.dataSource || '',
       validationRules: col.rules || [],
       // 映射: 列配置属性 → 按钮formFields属性
