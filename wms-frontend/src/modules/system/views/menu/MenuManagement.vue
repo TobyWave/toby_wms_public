@@ -6733,10 +6733,21 @@ const getButtonColumnList = () => {
 
 /**
  * 判断是否应该显示表单字段配置
- * 所有按钮类型都显示表单字段配置，删除和导出按钮可能需要配置参数
+ * 删除类型的按钮不需要请求API和存储过程，所以不需要显示表单字段配置
  */
 const shouldShowFormFieldConfig = () => {
-  // 所有按钮类型都显示表单字段配置
+  if (!currentButtonConfig.value) {
+    return false
+  }
+
+  const typeCode = currentButtonConfig.value.typeCode
+
+  // 删除按钮不显示表单字段配置
+  if (typeCode === 'ButtonType_DeleteButton') {
+    return false
+  }
+
+  // 其他按钮类型都显示表单字段配置
   return true
 }
 
