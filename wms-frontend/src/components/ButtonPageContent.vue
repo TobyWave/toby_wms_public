@@ -1890,6 +1890,12 @@ const openDetailButtonFormDialog = async (
   dtIndex: number,
   menuId: string
 ) => {
+  // 检查是否配置了表单字段
+  if (!btn.formFields || btn.formFields.trim() === '') {
+    ElMessage.error('按钮未配置表单字段，请先配置')
+    return
+  }
+
   detailButtonFormDialogConfig.value = {
     button: btn,
     menuId,
@@ -1900,7 +1906,18 @@ const openDetailButtonFormDialog = async (
   }
 
   // 解析表单字段
-  const formFields = btn.formFields ? JSON.parse(btn.formFields) : []
+  let formFields: any[] = []
+  try {
+    formFields = JSON.parse(btn.formFields)
+    if (!Array.isArray(formFields) || formFields.length === 0) {
+      ElMessage.error('按钮表单字段配置为空，请先配置')
+      return
+    }
+  } catch (e) {
+    console.error('解析按钮表单字段失败:', e)
+    ElMessage.error('按钮表单字段配置格式错误')
+    return
+  }
 
   // 初始化表单数据
   detailButtonFormData.value = {}
@@ -1997,6 +2014,15 @@ const openDetailEditDialog = (detailTable: any, dtIndex: number, mode: 'add' | '
   console.log('[ButtonPageContent] 当前数据源缓存:', dataSourceCache.value)
   console.log('[ButtonPageContent] 行数据中 RULEID 字段值:', row?.RULEID)
 
+  // 新增和编辑模式需要检查按钮是否配置了表单字段
+  if ((mode === 'add' || mode === 'edit') && btn) {
+    if (!btn.formFields || btn.formFields.trim() === '') {
+      const modeText = mode === 'add' ? '新增' : '编辑'
+      ElMessage.error(`${modeText}按钮未配置表单字段，请先配置`)
+      return
+    }
+  }
+
   currentDetailTableIndex.value = dtIndex
   detailDialogMode.value = mode
   currentDetailTableRow.value = row || null
@@ -2007,7 +2033,27 @@ const openDetailEditDialog = (detailTable: any, dtIndex: number, mode: 'add' | '
   const tableLabel = getDetailTableLabel(detailTable, dtIndex)
   if (mode === 'add') {
     detailDialogTitle.value = `新增${tableLabel}`
+    // 初始化表单数据：先初始化所有字段的默认值
     detailEditForm.value = {}
+    const addFormColumns = getDetailTableFormColumns(detailTable)
+    addFormColumns.forEach((col: any) => {
+      if (col.controlTypeCode === 'ControlType_Boolean') {
+        detailEditForm.value[col.field] = 0
+      } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
+        detailEditForm.value[col.field] = []
+      } else {
+        detailEditForm.value[col.field] = ''
+      }
+    })
+    // 然后用 dataMapping 配置的父数据覆盖映射字段
+    const parentData = selectedMasterRow.value || (selectedRows.value.length > 0 ? selectedRows.value[0] : null)
+    if (parentData && detailTable.dataMapping && Array.isArray(detailTable.dataMapping)) {
+      detailTable.dataMapping.forEach((mapping: any) => {
+        if (mapping.sourceField && mapping.targetField && parentData[mapping.sourceField] !== undefined) {
+          detailEditForm.value[mapping.targetField] = parentData[mapping.sourceField]
+        }
+      })
+    }
   } else if (mode === 'edit') {
     detailDialogTitle.value = `编辑${tableLabel}`
     // 使用从表专用的数据转换函数
@@ -3075,18 +3121,25 @@ const handleButtonClick = async (btn: ButtonConfig) => {
       // 清空表单
       Object.keys(editForm.value).forEach(key => delete editForm.value[key])
       resetUploadFileLists()
-      // 初始化所有字段的默认值（使用按钮的表单字段配置）
+      // 检查是否配置了表单字段
+      if (!btn.formFields || btn.formFields.trim() === '') {
+        ElMessage.error('新增按钮未配置表单字段，请先配置')
+        return
+      }
+      // 初始化所有字段的默认值（使用按钮的表单字段配置，包括隐藏字段）
       const addFormColumns = formColumns.value
+      if (addFormColumns.length === 0) {
+        ElMessage.error('新增按钮表单字段配置为空，请先配置')
+        return
+      }
       addFormColumns.forEach((col: any) => {
-        // 初始化所有非隐藏字段
-        if (!shouldHideFormField(col)) {
-          if (col.controlTypeCode === 'ControlType_Boolean' ) {
-            editForm.value[col.field] = 0
-          } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
-            editForm.value[col.field] = []
-          } else {
-            editForm.value[col.field] = ''
-          }
+        // 初始化所有字段（包括隐藏字段）
+        if (col.controlTypeCode === 'ControlType_Boolean' ) {
+          editForm.value[col.field] = 0
+        } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
+          editForm.value[col.field] = []
+        } else {
+          editForm.value[col.field] = ''
         }
       })
       showEditDialog.value = true
@@ -3101,10 +3154,31 @@ const handleButtonClick = async (btn: ButtonConfig) => {
         ElMessage.warning('编辑操作只能选择一行数据')
         return
       }
+      // 检查是否配置了表单字段
+      if (!btn.formFields || btn.formFields.trim() === '') {
+        ElMessage.error('编辑按钮未配置表单字段，请先配置')
+        return
+      }
       dialogMode.value = 'edit'
       dialogTitle.value = `编辑 - ${getButtonLabel(btn)}`
       Object.keys(editForm.value).forEach(key => delete editForm.value[key])
       resetUploadFileLists()
+      // 先初始化所有字段的默认值
+      const editFormColumns = formColumns.value
+      if (editFormColumns.length === 0) {
+        ElMessage.error('编辑按钮表单字段配置为空，请先配置')
+        return
+      }
+      editFormColumns.forEach((col: any) => {
+        if (col.controlTypeCode === 'ControlType_Boolean' ) {
+          editForm.value[col.field] = 0
+        } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
+          editForm.value[col.field] = []
+        } else {
+          editForm.value[col.field] = ''
+        }
+      })
+      // 再用实际数据覆盖
       Object.assign(editForm.value, convertRowDataForEdit(selectedRows.value[0]))
       showEditDialog.value = true
       break
@@ -3217,10 +3291,31 @@ const handleRowButtonClick = async (btn: ButtonConfig, row: any) => {
 
   switch (btn.typeCode) {
     case 'ButtonType_EditButton':
+      // 检查是否配置了表单字段
+      if (!btn.formFields || btn.formFields.trim() === '') {
+        ElMessage.error('编辑按钮未配置表单字段，请先配置')
+        return
+      }
       dialogMode.value = 'edit'
       dialogTitle.value = `编辑 - ${getButtonLabel(btn)}`
       Object.keys(editForm.value).forEach(key => delete editForm.value[key])
       resetUploadFileLists()
+      // 先初始化所有字段的默认值
+      const rowEditFormColumns = formColumns.value
+      if (rowEditFormColumns.length === 0) {
+        ElMessage.error('编辑按钮表单字段配置为空，请先配置')
+        return
+      }
+      rowEditFormColumns.forEach((col: any) => {
+        if (col.controlTypeCode === 'ControlType_Boolean' ) {
+          editForm.value[col.field] = 0
+        } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
+          editForm.value[col.field] = []
+        } else {
+          editForm.value[col.field] = ''
+        }
+      })
+      // 再用实际数据覆盖
       Object.assign(editForm.value, convertRowDataForEdit(row))
       showEditDialog.value = true
       break
@@ -3447,15 +3542,13 @@ const handleDetailSaveEdit = async () => {
     // 构建表单数据（只包含从表字段）
     const finalFormData = { ...submitData }
 
-    // 只添加数据映射需要的父数据字段（避免覆盖从表的同名字段）
+    // 处理数据映射：用父数据填充映射字段（会覆盖表单中的空值）
     const parentData = selectedMasterRow.value || (selectedRows.value.length > 0 ? selectedRows.value[0] : null)
     if (parentData && detailTable.dataMapping && Array.isArray(detailTable.dataMapping)) {
       detailTable.dataMapping.forEach((mapping: any) => {
         if (mapping.sourceField && mapping.targetField && parentData[mapping.sourceField] !== undefined) {
-          // 只有当从表数据中没有这个目标字段时，才添加父数据
-          if (!(mapping.targetField in finalFormData)) {
-            finalFormData[mapping.targetField] = parentData[mapping.sourceField]
-          }
+          // 直接设置父数据到映射字段（会覆盖表单中的值，包括空字符串）
+          finalFormData[mapping.targetField] = parentData[mapping.sourceField]
         }
       })
     }

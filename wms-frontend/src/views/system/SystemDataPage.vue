@@ -1065,6 +1065,13 @@
       </template>
     </el-dialog>
 
+    <!-- 从表按钮表单对话框 -->
+    <ButtonFormDialog
+      v-model="detailButtonFormDialogVisible"
+      :config="detailButtonFormDialogConfig"
+      @submit="handleDetailButtonFormSubmit"
+    />
+
     <!-- 用户角色分配对话框 -->
     <UserRoleDialog
       v-if="showUserRoleDialog"
@@ -1451,6 +1458,12 @@ const rightButtonFormDialogVisible = ref(false)
 const rightButtonFormDialogConfig = ref<any>(null)
 const rightButtonFormData = reactive<Record<string, any>>({})
 const rightButtonFormSelectedRows = ref<any[]>([])
+
+// 按钮表单对话框相关状态（从表）
+const detailButtonFormDialogVisible = ref(false)
+const detailButtonFormDialogConfig = ref<any>(null)
+const detailButtonFormData = reactive<Record<string, any>>({})
+const detailButtonFormSelectedRows = ref<any[]>([])
 
 // 当前菜单的多语言配置
 const menuI18nConfig = computed(() => {
@@ -2344,10 +2357,26 @@ const handleButtonClick = async (btn: any) => {
       Object.keys(editForm).forEach(key => delete editForm[key])
       // 清空上传文件列表
       resetUploadFileLists()
-      // 初始化所有字段的默认值（使用按钮的 formFields，包括隐藏字段）
-      const addFormFields = editColumns.value
-      addFormFields.forEach((col: any) => {
-        // 初始化所有字段（不管是否隐藏或只读）
+      // 检查是否配置了表单字段
+      if (!btn.formFields || btn.formFields.trim() === '') {
+        ElMessage.error('新增按钮未配置表单字段，请先配置')
+        return
+      }
+      // 获取所有配置的字段（包括隐藏字段），用于初始化表单数据
+      let allAddFormFields: any[] = []
+      try {
+        allAddFormFields = JSON.parse(btn.formFields)
+        if (!Array.isArray(allAddFormFields) || allAddFormFields.length === 0) {
+          ElMessage.error('新增按钮表单字段配置为空，请先配置')
+          return
+        }
+      } catch (e) {
+        console.error('解析按钮表单字段失败:', e)
+        ElMessage.error('新增按钮表单字段配置格式错误')
+        return
+      }
+      // 初始化所有字段的默认值（包括隐藏字段和只读字段）
+      allAddFormFields.forEach((col: any) => {
         if (col.controlTypeCode === 'ControlType_Boolean' ) {
           editForm[col.field] = 0
         } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
@@ -2381,6 +2410,11 @@ const handleButtonClick = async (btn: any) => {
         ElMessage.warning('编辑操作只能选择一行数据')
         return
       }
+      // 检查是否配置了表单字段
+      if (!btn.formFields || btn.formFields.trim() === '') {
+        ElMessage.error('编辑按钮未配置表单字段，请先配置')
+        return
+      }
       // 设置当前按钮（用于获取formFields配置）
       currentButton.value = btn
       // 使用选中行打开编辑对话框
@@ -2388,18 +2422,18 @@ const handleButtonClick = async (btn: any) => {
       dialogTitle.value = `${t('common.edit')} - ${menuConfig.value.pageName || ''}`
       Object.keys(editForm).forEach(key => delete editForm[key])
       resetUploadFileLists()
-      // 先初始化所有配置的字段（优先使用按钮的formFields，确保SQL参数完整）
+      // 初始化所有配置的字段
       let allColumns: any[] = []
-      if (btn.formFields && btn.formFields.trim() !== '') {
-        try {
-          allColumns = JSON.parse(btn.formFields)
-        } catch (e) {
-          console.error('解析按钮表单字段失败:', e)
+      try {
+        allColumns = JSON.parse(btn.formFields)
+        if (!Array.isArray(allColumns) || allColumns.length === 0) {
+          ElMessage.error('编辑按钮表单字段配置为空，请先配置')
+          return
         }
-      }
-      // 如果按钮没有配置formFields，使用菜单的列配置
-      if (allColumns.length === 0) {
-        allColumns = menuConfig.value.columnList || []
+      } catch (e) {
+        console.error('解析按钮表单字段失败:', e)
+        ElMessage.error('编辑按钮表单字段配置格式错误')
+        return
       }
       allColumns.forEach((col: any) => {
         if (col.controlTypeCode === 'ControlType_Boolean' ) {
@@ -2567,6 +2601,12 @@ const openButtonFormDialog = async (
   btn: any,
   selectedData: any[]
 ) => {
+  // 检查是否配置了表单字段
+  if (!btn.formFields || btn.formFields.trim() === '') {
+    ElMessage.error('按钮未配置表单字段，请先配置')
+    return
+  }
+
   buttonFormDialogConfig.value = {
     button: btn,
     selectedData,
@@ -2575,7 +2615,18 @@ const openButtonFormDialog = async (
   }
 
   // 解析表单字段
-  const formFields = btn.formFields ? JSON.parse(btn.formFields) : []
+  let formFields: any[] = []
+  try {
+    formFields = JSON.parse(btn.formFields)
+    if (!Array.isArray(formFields) || formFields.length === 0) {
+      ElMessage.error('按钮表单字段配置为空，请先配置')
+      return
+    }
+  } catch (e) {
+    console.error('解析按钮表单字段失败:', e)
+    ElMessage.error('按钮表单字段配置格式错误')
+    return
+  }
 
   // 初始化表单数据
   buttonFormData.value = {}
@@ -2755,6 +2806,80 @@ const handleRightButtonFormSubmit = async (formData: Record<string, any>) => {
 
     rightButtonFormDialogVisible.value = false
     loadRightTableData()
+  } catch (error: any) {
+    ElMessage.error(error.message || '操作失败')
+  }
+}
+
+// 打开从表按钮表单对话框
+const openDetailButtonFormDialog = async (detailTable: any, btn: any, selectedData: any[]) => {
+  // 检查是否配置了表单字段
+  if (!btn.formFields || btn.formFields.trim() === '') {
+    ElMessage.error('按钮未配置表单字段，请先配置')
+    return
+  }
+
+  detailButtonFormDialogConfig.value = {
+    button: btn,
+    selectedData,
+    detailTable,
+    title: btn.formDialogTitle || `操作 - ${btn.buttonName || btn.buttonCode}`,
+    submitText: btn.formSubmitText || '确定'
+  }
+
+  let formFields: any[] = []
+  try {
+    formFields = JSON.parse(btn.formFields)
+    if (!Array.isArray(formFields) || formFields.length === 0) {
+      ElMessage.error('按钮表单字段配置为空，请先配置')
+      return
+    }
+  } catch (e) {
+    console.error('解析按钮表单字段失败:', e)
+    ElMessage.error('按钮表单字段配置格式错误')
+    return
+  }
+
+  detailButtonFormData.value = {}
+  formFields.forEach((field: any) => {
+    if (field.controlTypeCode === 'ControlType_Boolean' ) {
+      detailButtonFormData.value[field.field] = 0
+    } else if (field.controlTypeCode === 'ControlType_MultiSelect') {
+      detailButtonFormData.value[field.field] = []
+    } else {
+      detailButtonFormData.value[field.field] = ''
+    }
+  })
+
+  detailButtonFormSelectedRows.value = selectedData
+  detailButtonFormDialogVisible.value = true
+}
+
+// 处理从表按钮表单提交
+const handleDetailButtonFormSubmit = async (formData: Record<string, any>) => {
+  const config = detailButtonFormDialogConfig.value
+  const { button, selectedData, detailTable } = config
+
+  try {
+    const menuId = getMenuId()
+    if (!menuId) {
+      ElMessage.error(t('message.loadDataFailed'))
+      return
+    }
+
+    // 构建执行参数：合并选中数据和表单数据
+    const executeParams = buildExecuteParams(button, selectedData, formData)
+
+    const result = await executeButtonAction(button, executeParams, menuId)
+
+    if (result && typeof result === 'object' && result.message) {
+      ElMessage.success(result.message)
+    } else {
+      ElMessage.success('操作成功')
+    }
+
+    detailButtonFormDialogVisible.value = false
+    await loadDetailTableData(currentMasterRow.value.id)
   } catch (error: any) {
     ElMessage.error(error.message || '操作失败')
   }
@@ -2968,18 +3093,23 @@ const handleRowButtonClick = async (btn: any, row: any) => {
       Object.keys(editForm).forEach(key => delete editForm[key])
       // 清空上传文件列表
       resetUploadFileLists()
-      // 先初始化所有配置的字段（优先使用按钮的formFields，确保SQL参数完整）
-      let allColumns: any[] = []
-      if (btn.formFields && btn.formFields.trim() !== '') {
-        try {
-          allColumns = JSON.parse(btn.formFields)
-        } catch (e) {
-          console.error('解析按钮表单字段失败:', e)
-        }
+      // 检查是否配置了表单字段
+      if (!btn.formFields || btn.formFields.trim() === '') {
+        ElMessage.error('编辑按钮未配置表单字段，请先配置')
+        return
       }
-      // 如果按钮没有配置formFields，使用菜单的列配置
-      if (allColumns.length === 0) {
-        allColumns = menuConfig.value.columnList || []
+      // 初始化所有配置的字段
+      let allColumns: any[] = []
+      try {
+        allColumns = JSON.parse(btn.formFields)
+        if (!Array.isArray(allColumns) || allColumns.length === 0) {
+          ElMessage.error('编辑按钮表单字段配置为空，请先配置')
+          return
+        }
+      } catch (e) {
+        console.error('解析按钮表单字段失败:', e)
+        ElMessage.error('编辑按钮表单字段配置格式错误')
+        return
       }
       allColumns.forEach((col: any) => {
         if (col.controlTypeCode === 'ControlType_Boolean' ) {
@@ -4386,10 +4516,28 @@ const handleDetailTableButtonClick = async (detailTable: any, btn: any, dtIndex:
       detailDialogTitle.value = `${t('common.add')} - ${getDetailTableLabel(detailTable, dtIndex)}`
       // 清空表单
       Object.keys(detailEditForm).forEach(key => delete detailEditForm[key])
-      // 初始化字段默认值（使用按钮的 formFields，包括隐藏字段）
-      const detailAddFormFields = getCurrentDetailTableColumns.value
-      detailAddFormFields.forEach((col: any) => {
-        // 初始化所有字段（不管是否隐藏或只读）
+
+      // 检查是否配置了表单字段
+      if (!btn.formFields || btn.formFields.trim() === '') {
+        ElMessage.error('新增按钮未配置表单字段，请先配置')
+        return
+      }
+      // 获取所有配置的字段（包括隐藏字段），用于初始化表单数据
+      let allDetailAddFormFields: any[] = []
+      try {
+        allDetailAddFormFields = JSON.parse(btn.formFields)
+        if (!Array.isArray(allDetailAddFormFields) || allDetailAddFormFields.length === 0) {
+          ElMessage.error('新增按钮表单字段配置为空，请先配置')
+          return
+        }
+      } catch (e) {
+        console.error('解析按钮表单字段失败:', e)
+        ElMessage.error('新增按钮表单字段配置格式错误')
+        return
+      }
+
+      // 初始化所有字段的默认值（包括隐藏字段和只读字段）
+      allDetailAddFormFields.forEach((col: any) => {
         if (col.controlTypeCode === 'ControlType_Boolean' ) {
           detailEditForm[col.field] = 0
         } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
@@ -4399,7 +4547,7 @@ const handleDetailTableButtonClick = async (detailTable: any, btn: any, dtIndex:
         }
       })
 
-      // 自动填充 dataMapping 配置的字段值
+      // 自动填充 dataMapping 配置的字段值（这些字段通常是隐藏的关联字段）
       if (detailTable.dataMapping && currentMasterRow.value) {
         detailTable.dataMapping.forEach((mapping: any) => {
           const sourceValue = currentMasterRow.value[mapping.sourceField]
@@ -4464,9 +4612,8 @@ const handleDetailTableButtonClick = async (detailTable: any, btn: any, dtIndex:
 
         // 根据是否显示表单执行不同流程
         if (showForm) {
-          // 显示表单模式 - 需要实现从表按钮的表单对话框
-          ElMessage.info('从表按钮的表单模式待实现')
-          // TODO: 实现从表按钮的表单对话框
+          // 显示表单模式
+          await openDetailButtonFormDialog(detailTable, btn, selectedData)
         } else {
           // 直接执行模式
           const result = await executeButtonAction(btn, selectedData.length > 0 ? selectedData : (currentMasterRow.value || {}), menuId)
@@ -4497,8 +4644,24 @@ const handleDetailTableRowButtonClick = async (detailTable: any, btn: any, row: 
       detailDialogMode.value = 'edit'
       detailDialogTitle.value = `${t('common.edit')} - ${getDetailTableLabel(detailTable, dtIndex)}`
       Object.keys(detailEditForm).forEach(key => delete detailEditForm[key])
-      // 先初始化所有字段（包括隐藏字段）
-      const detailEditFormFields = getCurrentDetailTableColumns.value
+      // 检查是否配置了表单字段
+      if (!btn.formFields || btn.formFields.trim() === '') {
+        ElMessage.error('编辑按钮未配置表单字段，请先配置')
+        return
+      }
+      // 初始化所有字段（包括隐藏字段）
+      let detailEditFormFields: any[] = []
+      try {
+        detailEditFormFields = JSON.parse(btn.formFields)
+        if (!Array.isArray(detailEditFormFields) || detailEditFormFields.length === 0) {
+          ElMessage.error('编辑按钮表单字段配置为空，请先配置')
+          return
+        }
+      } catch (e) {
+        console.error('解析按钮表单字段失败:', e)
+        ElMessage.error('编辑按钮表单字段配置格式错误')
+        return
+      }
       detailEditFormFields.forEach((col: any) => {
         if (col.controlTypeCode === 'ControlType_Boolean' ) {
           detailEditForm[col.field] = 0

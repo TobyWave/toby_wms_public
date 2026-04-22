@@ -4097,7 +4097,10 @@ const detailTablesConfig = computed(() => {
   return detailTables.value.map(dt => ({
     tableLabel: dt.tableLabel,
     columnList: dt.columnList,
-    buttonList: dt.buttonList
+    buttonList: dt.buttonList,
+    dataMapping: dt.dataMapping,
+    tableName: dt.tableName,
+    sqlText: dt.sqlText
   }))
 })
 const editableButtonSql = ref('') // 可编辑的SQL内容
@@ -5670,10 +5673,22 @@ const generateDetailDefaultButtons = (tableIndex: number) => {
 
   const tableLabel = table.tableLabel || '从表'
 
+  // 获取映射字段的目标字段列表（用于数据关联的字段）
+  const mappingTargetFields = (table.dataMapping || []).map((m: any) => m.targetField || '')
+
   // 从列配置中获取可编辑的字段（排除系统字段、隐藏字段和只读字段）
+  // 但包含：1.映射字段 2.主键字段
   const editableColumns = (table.columnList || []).filter((col: any) => {
     const fieldNameLower = (col.field || '').toLowerCase()
     const isSystemField = ['id', 'create_time', 'create_by', 'update_time', 'update_by', 'deleted', 'status'].includes(fieldNameLower)
+    const isPrimaryKey = col.isPrimaryKey === true
+    const isMappingField = mappingTargetFields.includes(col.field)
+
+    // 主键字段和映射字段即使被标记为隐藏，也要包含在SQL中
+    if (isPrimaryKey || isMappingField) {
+      return !isSystemField && col.isReadonly !== true
+    }
+    // 其他字段：排除隐藏字段和只读字段
     return !isSystemField && col.isHidden !== true && col.isReadonly !== true
   })
 
@@ -7109,6 +7124,21 @@ const generateNestedButtonSql = (button: any) => {
   const primaryKeyColumn = columnList.find((col: any) => col.isPrimaryKey === true)
   const primaryKeyField = primaryKeyColumn?.field || 'id'
 
+  // 获取映射字段的目标字段列表（用于数据关联的字段）
+  let mappingTargetFields: string[] = []
+  if (nestedButtonDetailTableIndex.value === -2) {
+    // 弹窗页面主表按钮
+    // 主表通常没有dataMapping，但为了完整性保留这个分支
+    mappingTargetFields = []
+  } else if (nestedButtonDetailTableIndex.value >= 0) {
+    // 弹窗页面从表按钮
+    const detailIndex = nestedButtonDetailTableIndex.value
+    const pageDetailTables = currentButtonConfig.value?.pageConfig?.detailTables
+    if (pageDetailTables && pageDetailTables[detailIndex]) {
+      mappingTargetFields = (pageDetailTables[detailIndex].dataMapping || []).map((m: any) => m.targetField || '')
+    }
+  }
+
   // 优先使用配置的表名，否则从SQL中提取
   let tableName = ''
   if (nestedButtonDetailTableIndex.value === -2) {
@@ -7145,11 +7175,17 @@ const generateNestedButtonSql = (button: any) => {
     try {
       const buttonFormFields = JSON.parse(button.formFields)
       if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
-        // 使用按钮专用配置，过滤掉隐藏的字段
+        // 使用按钮专用配置
         formColumns = buttonFormFields.filter((field: any) => {
           const hasField = field.field && field.field.trim() !== ''
           const notPrimaryKey = hasField && field.field.toLowerCase() !== primaryKeyField.toLowerCase()
-          // 排除隐藏的字段（但保留用于WHERE条件的字段）
+          const isMappingField = mappingTargetFields.includes(field.field)
+
+          // 映射字段即使被标记为隐藏，也要包含在SQL中
+          if (isMappingField) {
+            return hasField && notPrimaryKey
+          }
+          // 其他字段：排除隐藏的字段
           const includeField = !field.isHidden
           return hasField && notPrimaryKey && includeField
         })
@@ -7168,7 +7204,13 @@ const generateNestedButtonSql = (button: any) => {
         formColumns = columnList.filter((col: any) => {
           const hasField = col.field && col.field.trim() !== ''
           const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
-          if (isPrimaryKey) return true
+          const isMappingField = mappingTargetFields.includes(col.field)
+
+          // 主键字段和映射字段始终包含
+          if (isPrimaryKey || isMappingField) {
+            return hasField && col.isReadonly !== true
+          }
+          // 其他字段：排除隐藏字段和只读字段
           return hasField && col.isReadonly !== true && col.isHidden !== true
         })
         break
@@ -7178,7 +7220,13 @@ const generateNestedButtonSql = (button: any) => {
         formColumns = columnList.filter((col: any) => {
           const hasField = col.field && col.field.trim() !== ''
           const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
-          if (isPrimaryKey) return true
+          const isMappingField = mappingTargetFields.includes(col.field)
+
+          // 主键字段和映射字段始终包含
+          if (isPrimaryKey || isMappingField) {
+            return hasField && col.isReadonly !== true
+          }
+          // 其他字段：排除隐藏字段和只读字段
           return hasField && col.isReadonly !== true && col.isHidden !== true
         })
         break
@@ -7187,6 +7235,13 @@ const generateNestedButtonSql = (button: any) => {
         // 其他操作包含所有非隐藏字段
         formColumns = columnList.filter((col: any) => {
           const hasField = col.field && col.field.trim() !== ''
+          const isMappingField = mappingTargetFields.includes(col.field)
+
+          // 映射字段即使被标记为隐藏，也要包含在SQL中
+          if (isMappingField) {
+            return hasField
+          }
+          // 其他字段：排除隐藏字段
           return hasField && col.isHidden !== true
         })
     }
@@ -7521,6 +7576,25 @@ const generateButtonSql = (button: any) => {
   // 获取当前按钮对应的列配置
   const currentColumnList = getButtonColumnList()
 
+  // 获取映射字段的目标字段列表（用于数据关联的字段）
+  let mappingTargetFields: string[] = []
+  if (currentDetailTableIndex.value === -2) {
+    // 弹窗页面从表按钮
+    const nestedIndex = nestedButtonDetailTableIndex.value
+    if (nestedIndex >= 0) {
+      const pageDetailTables = currentButtonConfig.value?.pageConfig?.detailTables
+      if (pageDetailTables && pageDetailTables[nestedIndex]) {
+        mappingTargetFields = (pageDetailTables[nestedIndex].dataMapping || []).map((m: any) => m.targetField || '')
+      }
+    }
+  } else if (currentDetailTableIndex.value >= 0) {
+    // 从表按钮
+    const detailIndex = currentDetailTableIndex.value
+    if (detailTablesConfig.value && detailTablesConfig.value[detailIndex]) {
+      mappingTargetFields = (detailTablesConfig.value[detailIndex].dataMapping || []).map((m: any) => m.targetField || '')
+    }
+  }
+
   // 从列配置中查找主键字段
   const primaryKeyColumn = currentColumnList.find((col: any) => col.isPrimaryKey === true)
   const primaryKeyField = primaryKeyColumn?.field || 'id' // 默认为 id
@@ -7533,11 +7607,17 @@ const generateButtonSql = (button: any) => {
     try {
       const buttonFormFields = JSON.parse(button.formFields)
       if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
-        // 使用按钮专用配置，过滤掉隐藏的字段
+        // 使用按钮专用配置
         formColumns = buttonFormFields.filter((field: any) => {
           const hasField = field.field && field.field.trim() !== ''
           const notPrimaryKey = hasField && field.field.toLowerCase() !== primaryKeyField.toLowerCase()
-          // 排除隐藏的字段（但保留用于WHERE条件的字段）
+          const isMappingField = mappingTargetFields.includes(field.field)
+
+          // 映射字段即使被标记为隐藏，也要包含在SQL中
+          if (isMappingField) {
+            return hasField && notPrimaryKey
+          }
+          // 其他字段：排除隐藏的字段
           const includeField = !field.isHidden
           return hasField && notPrimaryKey && includeField
         })
@@ -7556,8 +7636,13 @@ const generateButtonSql = (button: any) => {
         formColumns = currentColumnList.filter((col: any) => {
           const hasField = col.field && col.field.trim() !== ''
           const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
-          // 主键始终包含，其他字段只包含非只读、非隐藏的
-          if (isPrimaryKey) return true
+          const isMappingField = mappingTargetFields.includes(col.field)
+
+          // 主键字段和映射字段始终包含
+          if (isPrimaryKey || isMappingField) {
+            return hasField && col.isReadonly !== true
+          }
+          // 其他字段：排除隐藏字段和只读字段
           return hasField && col.isReadonly !== true && col.isHidden !== true
         })
         break
@@ -7567,8 +7652,13 @@ const generateButtonSql = (button: any) => {
         formColumns = currentColumnList.filter((col: any) => {
           const hasField = col.field && col.field.trim() !== ''
           const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
-          // 主键始终包含，其他字段只包含非只读、非隐藏的
-          if (isPrimaryKey) return true
+          const isMappingField = mappingTargetFields.includes(col.field)
+
+          // 主键字段和映射字段始终包含
+          if (isPrimaryKey || isMappingField) {
+            return hasField && col.isReadonly !== true
+          }
+          // 其他字段：排除隐藏字段和只读字段
           return hasField && col.isReadonly !== true && col.isHidden !== true
         })
         break
@@ -7578,6 +7668,13 @@ const generateButtonSql = (button: any) => {
         formColumns = currentColumnList.filter((col: any) => {
           const hasField = col.field && col.field.trim() !== ''
           const notPrimaryKey = hasField && col.field.toLowerCase() !== primaryKeyField.toLowerCase()
+          const isMappingField = mappingTargetFields.includes(col.field)
+
+          // 映射字段即使被标记为隐藏，也要包含在SQL中
+          if (isMappingField) {
+            return hasField && notPrimaryKey
+          }
+          // 其他字段：排除隐藏字段
           return hasField && notPrimaryKey && col.isHidden !== true
         })
     }
@@ -9559,15 +9656,26 @@ const generateButtonPageDetailDefaultButtons = (detailIndex: number) => {
 
   const tableLabel = detailTable.tableLabel || '从表'
 
+  // 获取映射字段的目标字段列表（用于数据关联的字段）
+  const mappingTargetFields = (detailTable.dataMapping || []).map((m: any) => m.targetField || '')
+
   // 从列配置中查找主键字段
   const primaryKeyColumn = detailTable.columnList?.find((col: any) => col.isPrimaryKey === true)
   const primaryKeyField = primaryKeyColumn?.field || 'id' // 默认为 id
 
   // 从列配置中获取可编辑的字段（排除主键字段、系统字段、隐藏字段和只读字段）
+  // 但包含：映射字段（即使被标记为隐藏）
   const editableColumns = (detailTable.columnList || []).filter((col: any) => {
     const fieldNameLower = (col.field || '').toLowerCase()
     const isPrimaryKey = col.isPrimaryKey === true || fieldNameLower === primaryKeyField.toLowerCase()
     const isSystemField = ['id', 'create_time', 'create_by', 'update_time', 'update_by', 'deleted', 'status'].includes(fieldNameLower)
+    const isMappingField = mappingTargetFields.includes(col.field)
+
+    // 映射字段即使被标记为隐藏，也要包含在SQL中
+    if (isMappingField) {
+      return !isPrimaryKey && !isSystemField && col.isReadonly !== true
+    }
+    // 其他字段：排除隐藏字段和只读字段
     return !isPrimaryKey && !isSystemField && col.isHidden !== true && col.isReadonly !== true
   })
 
