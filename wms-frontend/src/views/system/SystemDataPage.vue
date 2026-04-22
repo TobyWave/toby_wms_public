@@ -1539,77 +1539,37 @@ const hasFilledAdvancedConditions = computed(() => {
 })
 
 const editColumns = computed(() => {
-  console.log('[SystemDataPage] editColumns 计算属性调用')
-  console.log('[SystemDataPage] currentButton.value:', currentButton.value)
-  console.log('[SystemDataPage] dialogMode.value:', dialogMode.value)
+  // 最高优先级：使用当前按钮配置的表单字段（适用于主表和从表）
+  if (currentButton.value?.formFields && currentButton.value.formFields.trim() !== '') {
+    try {
+      const buttonFormFields = JSON.parse(currentButton.value.formFields)
+      if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
+        // 过滤掉隐藏的字段（不在表单中显示）
+        return buttonFormFields.filter((col: any) => !col.isHidden)
+      }
+    } catch (e) {
+      console.error('解析按钮表单字段失败:', e)
+    }
+  }
 
   // 如果正在编辑右侧从表，使用从表的列配置
   if (isEditingRightTable.value && rightTreeConfig.value?.columnList) {
     return rightTreeConfig.value.columnList.filter((col: any) => {
       if (!col.field || col.field.trim() === '') return false
-      const isHiddenInForm = col.hiddenInForm === true
-      if (dialogMode.value === 'add') {
-        const isIdField = col.field.toLowerCase() === 'id'
-        const showInAdd = col.showInAdd === true
-        return (showInAdd && !isIdField) || isHiddenInForm
-      }
-      if (dialogMode.value === 'edit') {
-        const showInEdit = col.showInEdit === true
-        return showInEdit || isHiddenInForm
-      }
-      if (dialogMode.value === 'view') {
-        const showInEdit = col.showInEdit === true
-        return showInEdit || isHiddenInForm
-      }
-      return false
+      // 只根据 isHidden 判断是否显示
+      return !col.isHidden
     })
   }
 
-  // 优先使用当前按钮配置的表单字段
-  if (currentButton.value?.formFields && currentButton.value.formFields.trim() !== '') {
-    try {
-      const buttonFormFields = JSON.parse(currentButton.value.formFields)
-      console.log('[SystemDataPage] 解析按钮 formFields 成功:', buttonFormFields)
-      if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
-        return buttonFormFields
-      }
-    } catch (e) {
-      console.error('[SystemDataPage] 解析按钮表单字段配置失败:', e)
-    }
-  }
-
   // 回退：使用主表的列配置
-  console.log('[SystemDataPage] 未配置按钮 formFields，使用 columnList')
   if (!menuConfig.value?.columnList) return []
 
-  // 根据对话框模式过滤字段
+  // 只根据 isHidden 过滤字段
   return menuConfig.value.columnList.filter((col: any) => {
     // 检查字段名是否有效
     if (!col.field || col.field.trim() === '') return false
-
-    // 标记为表单隐藏的字段（如ID）需要包含在表单数据中
-    const isHiddenInForm = col.hiddenInForm === true
-
-    // 新增模式：显示勾选了"新增"的字段 + 表单隐藏的字段
-    if (dialogMode.value === 'add') {
-      const isIdField = col.field.toLowerCase() === 'id'
-      const showInAdd = col.showInAdd === true
-      return (showInAdd && !isIdField) || isHiddenInForm
-    }
-
-    // 编辑模式：显示勾选了"编辑"的字段 + 表单隐藏的字段
-    if (dialogMode.value === 'edit') {
-      const showInEdit = col.showInEdit === true
-      return showInEdit || isHiddenInForm
-    }
-
-    // 查看模式：显示所有勾选了"编辑"的字段（用于显示）
-    if (dialogMode.value === 'view') {
-      const showInEdit = col.showInEdit === true
-      return showInEdit || isHiddenInForm
-    }
-
-    return false
+    // 只过滤隐藏字段
+    return !col.isHidden
   })
 })
 
@@ -1965,7 +1925,6 @@ const getPageConfig = async () => {
       }
     }
   } catch (error) {
-    console.error('[getPageConfig] Error loading page config:', error)
     ElMessage.error(t('message.loadDataFailed'))
   }
 }
@@ -2037,7 +1996,6 @@ const loadDictionaryData = async () => {
             // 存储数据，统一使用 {id, text} 格式
             dictionary.value[col.field] = items
           } catch (error) {
-            console.error(`[SystemDataPage] Failed to load data source for ${col.field}:`, error)
             dictionary.value[col.field] = []
           }
         })()
@@ -2048,7 +2006,6 @@ const loadDictionaryData = async () => {
     await Promise.all(dictPromises)
   } catch (error) {
     // 静默失败，不显示错误消息
-    console.error('[loadDictionaryData] Error:', error)
   }
 }
 
@@ -2420,14 +2377,27 @@ const handleButtonClick = async (btn: any) => {
         ElMessage.warning('编辑操作只能选择一行数据')
         return
       }
+      // 设置当前按钮（用于获取formFields配置）
+      currentButton.value = btn
       // 使用选中行打开编辑对话框
       dialogMode.value = 'edit'
       dialogTitle.value = `${t('common.edit')} - ${menuConfig.value.pageName || ''}`
       Object.keys(editForm).forEach(key => delete editForm[key])
       resetUploadFileLists()
-      // 先初始化所有字段（包括隐藏字段）
-      const editFormFields = editColumns.value
-      editFormFields.forEach((col: any) => {
+      // 先初始化所有配置的字段（优先使用按钮的formFields，确保SQL参数完整）
+      let allColumns: any[] = []
+      if (btn.formFields && btn.formFields.trim() !== '') {
+        try {
+          allColumns = JSON.parse(btn.formFields)
+        } catch (e) {
+          console.error('解析按钮表单字段失败:', e)
+        }
+      }
+      // 如果按钮没有配置formFields，使用菜单的列配置
+      if (allColumns.length === 0) {
+        allColumns = menuConfig.value.columnList || []
+      }
+      allColumns.forEach((col: any) => {
         if (col.controlTypeCode === 'ControlType_Boolean' ) {
           editForm[col.field] = 0
         } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
@@ -2491,11 +2461,7 @@ const handleButtonClick = async (btn: any) => {
 
     case 'ButtonType_CustomDialog':
       // 自定义页面按钮
-      console.log('[handleButtonClick] CustomDialog按钮:', {
-        buttonName: btn.buttonName,
-        pageType: btn.pageType,
-        hasPageConfig: !!btn.pageConfig
-      })
+      await handleCustomPage(btn, selectedRows.value.length > 0 ? selectedRows.value[0] : (currentRow.value || {}))
       // 检查是否是弹窗配置页面
       if (btn.pageType === 'configPage' && btn.pageConfig) {
         // 按钮栏按钮：必须选择一行数据才能打开弹窗
@@ -2998,9 +2964,20 @@ const handleRowButtonClick = async (btn: any, row: any) => {
       Object.keys(editForm).forEach(key => delete editForm[key])
       // 清空上传文件列表
       resetUploadFileLists()
-      // 先初始化所有字段（包括隐藏字段）
-      const rowEditFormFields = editColumns.value
-      rowEditFormFields.forEach((col: any) => {
+      // 先初始化所有配置的字段（优先使用按钮的formFields，确保SQL参数完整）
+      let allColumns: any[] = []
+      if (btn.formFields && btn.formFields.trim() !== '') {
+        try {
+          allColumns = JSON.parse(btn.formFields)
+        } catch (e) {
+          console.error('解析按钮表单字段失败:', e)
+        }
+      }
+      // 如果按钮没有配置formFields，使用菜单的列配置
+      if (allColumns.length === 0) {
+        allColumns = menuConfig.value.columnList || []
+      }
+      allColumns.forEach((col: any) => {
         if (col.controlTypeCode === 'ControlType_Boolean' ) {
           editForm[col.field] = 0
         } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
@@ -3134,17 +3111,13 @@ const handleRowButtonClick = async (btn: any, row: any) => {
 const handleTableContextMenu = (row: any, _column: any, event: MouseEvent) => {
   event.preventDefault()
   // 调试：查看按钮列表
-  console.log('所有按钮:', menuConfig.value?.buttonList)
-  console.log('右键按钮:', contextMenuButtons.value)
   // 只有当有右键菜单按钮时才显示
   if (contextMenuButtons.value.length === 0) {
-    console.log('右键按钮为空，不显示菜单')
     return
   }
   contextMenuCurrentRow.value = row
   contextMenuPosition.value = { x: event.clientX, y: event.clientY }
   contextMenuVisible.value = true
-  console.log('设置右键菜单可见性为true, 位置:', contextMenuPosition.value)
 }
 
 // 关闭主表右键菜单
@@ -3474,7 +3447,6 @@ const replaceApiTemplateParams = (templateParams: string, data: any): any => {
 
     return JSON.parse(templateStr)
   } catch (error) {
-    console.error('replaceApiTemplateParams error:', error, 'templateParams:', templateParams, 'data:', data)
     return {}
   }
 }
@@ -3553,7 +3525,6 @@ const buildProcedureCallSql = (btn: any, data: any | any[] | null): string => {
         ? JSON.parse(btn.procedureParams)
         : btn.procedureParams
     } catch (error) {
-      console.error('[SystemDataPage] 解析存储过程参数失败:', error)
       procedureParams = []
     }
   }
@@ -4043,37 +4014,30 @@ const getDetailTableData = (detailTable: any) => {
 
 // 获取从表按钮栏按钮
 const getDetailTableButtonBarButtons = (detailTable: any) => {
-  console.log('[getDetailTableButtonBarButtons] 从表所有按钮:', detailTable.buttonList)
   if (!detailTable.buttonList) return []
   const buttons = detailTable.buttonList.filter((btn: any) =>
     btn.menuPositionCode === 'MenuPosition_ButtonBar' || btn.menuPositionCode === 'ButtonBar'
   )
-  console.log('[getDetailTableButtonBarButtons] 过滤后的按钮栏按钮:', buttons)
   // 根据用户权限过滤按钮
   const filtered = buttons.filter((btn: any) => {
     if (!btn.id) return true // 如果没有按钮ID，默认显示（向后兼容）
     const hasPermission = userStore.hasButtonPermission(btn.id)
-    console.log('[getDetailTableButtonBarButtons] 按钮权限检查:', btn.buttonName, btn.id, hasPermission)
     return hasPermission
   })
-  console.log('[getDetailTableButtonBarButtons] 权限过滤后:', filtered)
   return filtered
 }
 
 // 获取从表行按钮
 const getDetailTableRowButtons = (detailTable: any) => {
-  console.log('[getDetailTableRowButtons] 从表所有按钮:', detailTable.buttonList)
   if (!detailTable.buttonList) return []
   const buttons = detailTable.buttonList.filter((btn: any) =>
     btn.menuPositionCode === 'MenuPosition_Row' || btn.menuPositionCode === 'Row'
   )
-  console.log('[getDetailTableRowButtons] 过滤后的行按钮:', buttons)
   // 根据用户权限过滤按钮
   const filtered = buttons.filter((btn: any) => {
     if (!btn.id) return true // 如果没有按钮ID，默认显示（向后兼容）
     return userStore.hasButtonPermission(btn.id)
   })
-  console.log('[getDetailTableRowButtons] 权限过滤后:', filtered)
   return filtered
 }
 
@@ -4173,81 +4137,38 @@ const ensureDetailPrimaryKeyAsString = (row: any, detailTable: any) => {
   return result
 }
 
-// 获取当前编辑的从表列配置
-const getCurrentDetailTableColumns = () => {
+// 获取当前编辑的从表列配置（改为计算属性以支持响应式更新）
+const getCurrentDetailTableColumns = computed(() => {
   if (currentDetailTableIndex.value < 0) {
-    console.log('[getCurrentDetailTableColumns] index < 0, returning []')
     return []
   }
   const detailTable = detailTablesConfig.value[currentDetailTableIndex.value]
-
-  console.log('[getCurrentDetailTableColumns] currentButton.value:', currentButton.value)
-  console.log('[getCurrentDetailTableColumns] detailDialogMode:', detailDialogMode.value)
 
   // 优先使用当前按钮配置的表单字段
   if (currentButton.value?.formFields && currentButton.value.formFields.trim() !== '') {
     try {
       const buttonFormFields = JSON.parse(currentButton.value.formFields)
-      console.log('[getCurrentDetailTableColumns] 解析按钮 formFields 成功:', buttonFormFields)
-      // 打印每个字段的 isReadonly 属性
-      buttonFormFields.forEach((field: any) => {
-        console.log(`[getCurrentDetailTableColumns] 字段 ${field.field}: isHidden=${field.isHidden}, isReadonly=${field.isReadonly}`)
-      })
       if (Array.isArray(buttonFormFields) && buttonFormFields.length > 0) {
-        return buttonFormFields
+        // 过滤掉隐藏的字段
+        return buttonFormFields.filter((col: any) => !col.isHidden)
       }
     } catch (e) {
-      console.error('[getCurrentDetailTableColumns] 解析从表按钮表单字段配置失败:', e)
+      console.error('解析按钮表单字段失败:', e)
     }
   }
 
   // 回退：使用从表的列配置
-  console.log('[getCurrentDetailTableColumns] 未配置按钮 formFields，使用 columnList')
   const columns = (detailTable?.columnList || [])
-  console.log('[getCurrentDetailTableColumns] raw columns:', columns)
 
-  // 参考主表的 editColumns 逻辑进行过滤
-  const filtered = columns.filter((col: any) => {
+  // 只根据 isHidden 过滤字段
+  return columns.filter((col: any) => {
     if (!col || !col.field) {
-      console.log('[getCurrentDetailTableColumns] filtered out: no col or field')
       return false
     }
-
-    const isHiddenInForm = col.hiddenInForm === true
-    console.log('[getCurrentDetailTableColumns] checking col:', col.field, 'showInAdd:', col.showInAdd, 'showInEdit:', col.showInEdit, 'hiddenInForm:', col.hiddenInForm)
-
-    if (detailDialogMode.value === 'add') {
-      const isIdField = col.field.toLowerCase() === 'id'
-      const showInAdd = col.showInAdd === true
-      const result = (showInAdd && !isIdField) || isHiddenInForm
-      console.log('[getCurrentDetailTableColumns] add mode - isIdField:', isIdField, 'showInAdd:', showInAdd, 'result:', result)
-      return result
-    }
-
-    if (detailDialogMode.value === 'edit') {
-      const showInEdit = col.showInEdit === true
-      const result = showInEdit || isHiddenInForm
-      console.log('[getCurrentDetailTableColumns] edit mode - showInEdit:', showInEdit, 'result:', result)
-      return result
-    }
-
-    if (detailDialogMode.value === 'view') {
-      const showInEdit = col.showInEdit === true
-      return showInEdit || isHiddenInForm
-    }
-
-    return false
-  }).map((col: any) => ({
-    ...col,
-    // 只在属性为 undefined 时才设置默认值
-    ...(col.hiddenInForm === undefined ? { hiddenInForm: false } : {}),
-    ...(col.showInAdd === undefined ? { showInAdd: true } : {}),
-    ...(col.showInEdit === undefined ? { showInEdit: true } : {})
-  }))
-
-  console.log('[getCurrentDetailTableColumns] final filtered columns:', filtered)
-  return filtered
-}
+    // 只过滤隐藏字段
+    return !col.isHidden
+  })
+})
 
 // 从表导出
 const handleDetailTableExport = async (detailTable: any, dtIndex: number, btn: any) => {
@@ -4401,7 +4322,7 @@ const handleSaveDetailEdit = async () => {
 
 // 从表表单验证规则
 const detailFormRules = computed(() => {
-  const columns = getCurrentDetailTableColumns()
+  const columns = getCurrentDetailTableColumns.value
   const rules: Record<string, any> = {}
 
   columns.forEach((col: any) => {
@@ -4417,14 +4338,6 @@ const detailFormRules = computed(() => {
 
 // 从表按钮栏按钮点击
 const handleDetailTableButtonClick = async (detailTable: any, btn: any, dtIndex: number) => {
-  console.log('[从表按钮栏] 点击按钮:', {
-    buttonName: btn.buttonName,
-    buttonCode: btn.buttonCode,
-    typeCode: btn.typeCode,
-    pageType: btn.pageType,
-    hasPageConfig: !!btn.pageConfig,
-    allButtonData: btn
-  })
   currentDetailTableIndex.value = dtIndex
   currentButton.value = btn
 
@@ -4435,7 +4348,7 @@ const handleDetailTableButtonClick = async (detailTable: any, btn: any, dtIndex:
       // 清空表单
       Object.keys(detailEditForm).forEach(key => delete detailEditForm[key])
       // 初始化字段默认值（使用按钮的 formFields，包括隐藏字段）
-      const detailAddFormFields = getCurrentDetailTableColumns()
+      const detailAddFormFields = getCurrentDetailTableColumns.value
       detailAddFormFields.forEach((col: any) => {
         // 初始化所有字段（不管是否隐藏或只读）
         if (col.controlTypeCode === 'ControlType_Boolean' ) {
@@ -4465,24 +4378,15 @@ const handleDetailTableButtonClick = async (detailTable: any, btn: any, dtIndex:
 
     case 'ButtonType_CustomDialog':
       // 自定义页面按钮（按钮栏）
-      console.log('[从表按钮栏] CustomDialog分支:', {
-        pageType: btn.pageType,
-        hasPageConfig: !!btn.pageConfig,
-        pageConfig: btn.pageConfig,
-        currentMasterRow: currentMasterRow.value
-      })
       // 检查是否是弹窗配置页面，传递当前主表行数据
       if (btn.pageType === 'configPage' && btn.pageConfig) {
-        console.log('[从表按钮栏] 打开弹窗配置页面')
         await openButtonPageDialog(btn, currentMasterRow.value || {})
         return
       }
-      console.log('[从表按钮栏] 调用handleCustomPage')
       await handleCustomPage(btn, currentMasterRow.value || {})
       break
 
     default:
-      console.log('[从表按钮栏] default分支，未处理的按钮类型:', btn.typeCode)
       // 其他自定义操作按钮
       try {
         const menuId = getMenuId()
@@ -4545,14 +4449,6 @@ const handleDetailTableButtonClick = async (detailTable: any, btn: any, dtIndex:
 
 // 从表行按钮点击
 const handleDetailTableRowButtonClick = async (detailTable: any, btn: any, row: any, dtIndex: number) => {
-  console.log('[从表行按钮] 点击按钮:', {
-    buttonName: btn.buttonName,
-    buttonCode: btn.buttonCode,
-    typeCode: btn.typeCode,
-    pageType: btn.pageType,
-    hasPageConfig: !!btn.pageConfig,
-    allButtonData: btn
-  })
   currentDetailTableIndex.value = dtIndex
   currentButton.value = btn
   currentDetailRow.value = row
@@ -4563,7 +4459,7 @@ const handleDetailTableRowButtonClick = async (detailTable: any, btn: any, row: 
       detailDialogTitle.value = `${t('common.edit')} - ${getDetailTableLabel(detailTable, dtIndex)}`
       Object.keys(detailEditForm).forEach(key => delete detailEditForm[key])
       // 先初始化所有字段（包括隐藏字段）
-      const detailEditFormFields = getCurrentDetailTableColumns()
+      const detailEditFormFields = getCurrentDetailTableColumns.value
       detailEditFormFields.forEach((col: any) => {
         if (col.controlTypeCode === 'ControlType_Boolean' ) {
           detailEditForm[col.field] = 0
@@ -4609,23 +4505,15 @@ const handleDetailTableRowButtonClick = async (detailTable: any, btn: any, row: 
 
     case 'ButtonType_CustomDialog':
       // 自定义页面按钮
-      console.log('[从表行按钮] CustomDialog分支:', {
-        pageType: btn.pageType,
-        hasPageConfig: !!btn.pageConfig,
-        pageConfig: btn.pageConfig
-      })
       // 检查是否是弹窗配置页面
       if (btn.pageType === 'configPage' && btn.pageConfig) {
-        console.log('[从表行按钮] 打开弹窗配置页面')
         await openButtonPageDialog(btn, row)
         return
       }
-      console.log('[从表行按钮] 调用handleCustomPage')
       await handleCustomPage(btn, row)
       break
 
     default:
-      console.log('[从表行按钮] default分支，未处理的按钮类型:', btn.typeCode)
       // 其他自定义操作按钮
       try {
         const menuId = getMenuId()
@@ -4794,10 +4682,7 @@ const loadDetailTableData = async (_masterRowId: number) => {
             .map((key) => ({
               field: key,
               controlTypeCode: null,
-              isHidden: false,
-              hiddenInForm: false,
-              showInAdd: true,
-              showInEdit: true
+              isHidden: false
             }))
           detailTableAutoColumns.value[i] = columns
         } else {
@@ -4873,7 +4758,6 @@ const loadTreeData = async () => {
 
     treeData.value = (result as any).data || result || []
   } catch (error) {
-    console.error('[SystemDataPage] Failed to load tree data:', error)
     ElMessage.error(t('message.loadDataFailed'))
     treeData.value = []
   } finally {
@@ -4919,7 +4803,7 @@ const handleTreeContextMenuClick = async (btn: any) => {
       // 初始化字段默认值 - 使用主表的列配置
       if (menuConfig.value?.columnList) {
         menuConfig.value.columnList.forEach((col: any) => {
-          if (col.showInAdd === true) {
+          if (!col.isHidden) {
             if (col.controlTypeCode === 'ControlType_Boolean' ) {
               editForm[col.field] = 0
             } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
@@ -5201,7 +5085,7 @@ const handleRightButtonClick = async (btn: any) => {
       // 初始化字段默认值 - 使用从表的列配置
       if (rightTreeConfig.value?.columnList) {
         rightTreeConfig.value.columnList.forEach((col: any) => {
-          if (col.showInAdd === true) {
+          if (!col.isHidden) {
             if (col.controlTypeCode === 'ControlType_Boolean' ) {
               editForm[col.field] = 0
             } else if (col.controlTypeCode === 'ControlType_MultiSelect') {
@@ -5216,7 +5100,7 @@ const handleRightButtonClick = async (btn: any) => {
         if (rightTreeConfig.value?.dataMapping && selectedTreeNode.value) {
           rightTreeConfig.value.dataMapping.forEach((mapping: any) => {
             const column = rightTreeConfig.value.columnList.find((c: any) => c.field === mapping.targetField)
-            if (column && !column.isReadonly && column.showInAdd !== false) {
+            if (column && !column.isReadonly && !column.isHidden) {
               const sourceValue = selectedTreeNode.value[mapping.sourceField]
               if (sourceValue !== undefined && sourceValue !== null) {
                 editForm[mapping.targetField] = sourceValue
@@ -5310,7 +5194,6 @@ const handleRightButtonClick = async (btn: any) => {
       break
 
     default:
-      console.log('[handleRightButtonClick] 未处理的按钮类型:', btn.typeCode)
       ElMessage.info(t('message.operationFailed'))
   }
 }
@@ -5362,12 +5245,6 @@ const handleRightRowButtonClick = async (btn: any, row: any) => {
 
     case 'ButtonType_CustomDialog':
       // 自定义页面按钮
-      console.log('[handleRightRowButtonClick] CustomDialog按钮:', {
-        buttonName: btn.buttonName,
-        pageType: btn.pageType,
-        hasPageConfig: !!btn.pageConfig,
-        row: row
-      })
       // 检查是否是弹窗配置页面
       if (btn.pageType === 'configPage' && btn.pageConfig) {
         await openButtonPageDialog(btn, row)
@@ -5377,7 +5254,6 @@ const handleRightRowButtonClick = async (btn: any, row: any) => {
       break
 
     default:
-      console.log('[handleRightRowButtonClick] 未处理的按钮类型:', btn.typeCode)
       ElMessage.info(t('message.operationFailed'))
   }
 }
@@ -5399,7 +5275,6 @@ onMounted(() => {
         getPageData(true)
       }
     }).catch((error) => {
-      console.error('[onMounted] Initialization error:', error)
       ElMessage.error(t('message.loadDataFailed'))
     })
   }

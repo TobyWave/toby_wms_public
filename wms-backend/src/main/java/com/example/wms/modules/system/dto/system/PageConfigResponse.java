@@ -101,9 +101,6 @@ public class PageConfigResponse {
         private String controlTypeCode;
         private String dataSource;
         private List<ColumnRuleResponse> rules;
-        private Boolean showInAdd;
-        private Boolean showInEdit;
-        private Boolean hiddenInForm;
 
         public String getField() {
             return field;
@@ -183,30 +180,6 @@ public class PageConfigResponse {
 
         public void setIsPrimaryKey(Boolean isPrimaryKey) {
             this.isPrimaryKey = isPrimaryKey;
-        }
-
-        public Boolean getShowInAdd() {
-            return showInAdd;
-        }
-
-        public void setShowInAdd(Boolean showInAdd) {
-            this.showInAdd = showInAdd;
-        }
-
-        public Boolean getShowInEdit() {
-            return showInEdit;
-        }
-
-        public void setShowInEdit(Boolean showInEdit) {
-            this.showInEdit = showInEdit;
-        }
-
-        public Boolean getHiddenInForm() {
-            return hiddenInForm;
-        }
-
-        public void setHiddenInForm(Boolean hiddenInForm) {
-            this.hiddenInForm = hiddenInForm;
         }
     }
 

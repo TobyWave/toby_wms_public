@@ -97,28 +97,6 @@ public class ColumnConfigDO {
     private Object validationRules;
 
     /**
-     * 是否必填
-     */
-    private Boolean isRequired;
-
-    /**
-     * 新增时是否显示
-     */
-    private Boolean showInAdd;
-
-    /**
-     * 编辑时是否显示
-     */
-    private Boolean showInEdit;
-
-    /**
-     * 表单中是否隐藏
-     * true=隐藏但存在（用于ID等WHERE条件字段，不显示给用户但提交时带上）
-     * false=正常显示
-     */
-    private Boolean hiddenInForm;
-
-    /**
      * 是否作为排序列
      * 配置后可在表格设置中选为默认排序列
      */
