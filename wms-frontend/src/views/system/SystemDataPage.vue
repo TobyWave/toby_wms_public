@@ -3376,8 +3376,15 @@ const handleSaveEdit = async () => {
     const result = await executeButtonAction(currentBtn, submitData, menuId)
 
     // 检查是否成功更新了数据
-    if (result && result.total === 0) {
-      ElMessage.warning('保存成功，但没有数据被更新（可能是数据已被其他用户修改）')
+    console.log('保存操作返回结果:', result)
+    if (result && result.total !== undefined) {
+      // 将 total 转换为数字（可能是字符串类型）
+      const affectedRows = typeof result.total === 'string' ? parseInt(result.total, 10) : result.total
+      if (affectedRows === 0) {
+        ElMessage.warning('保存成功，但没有数据被更新（可能是数据已被其他用户修改）')
+      } else {
+        ElMessage.success(`保存成功，已更新 ${affectedRows} 条数据`)
+      }
     } else {
       ElMessage.success(t('message.saveSuccess'))
     }
