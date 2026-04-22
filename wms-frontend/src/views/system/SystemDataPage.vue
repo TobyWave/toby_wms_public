@@ -3391,8 +3391,10 @@ const handleSaveEdit = async () => {
         // 普通页面：刷新主表数据
         getPageData()
       }
+    } else {
+      // 编辑的是右侧从表，刷新右侧数据
+      loadRightTableData()
     }
-    // 从表数据会在 executeButtonAction 中通过 loadRightTableData() 刷新
   } catch (error: any) {
     // 发生错误时也要重置状态
     isEditingRightTable.value = false
