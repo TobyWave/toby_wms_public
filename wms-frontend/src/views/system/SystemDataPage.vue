@@ -1721,6 +1721,8 @@ const isTreeExpandAll = computed(() => {
 
 // 右侧列表按钮栏按钮
 const rightButtonBarButtons = computed(() => {
+  // 对于树表关联页面，右侧从表应该有自己的按钮配置
+  // 如果 detailTables[0].buttonList 为空，说明后端没有配置从表按钮
   if (!rightTreeConfig.value?.buttonList) return []
   const buttons = rightTreeConfig.value.buttonList.filter((btn: any) =>
     btn.menuPositionCode === 'MenuPosition_ButtonBar' || btn.menuPositionCode === 'ButtonBar'
@@ -1733,6 +1735,8 @@ const rightButtonBarButtons = computed(() => {
 
 // 右侧列表行按钮
 const rightRowButtons = computed(() => {
+  // 对于树表关联页面，右侧从表应该有自己的按钮配置
+  // 如果 detailTables[0].buttonList 为空，说明后端没有配置从表按钮
   if (!rightTreeConfig.value?.buttonList) return []
   const buttons = rightTreeConfig.value.buttonList.filter((btn: any) =>
     btn.menuPositionCode === 'MenuPosition_Row' || btn.menuPositionCode === 'Row'
@@ -3315,24 +3319,31 @@ const handleSaveEdit = async () => {
 
     // 获取当前按钮配置
     let currentBtn: any = null
-    if (dialogMode.value === 'add') {
-      // 新增：查找新增按钮
-      if (isEditingRightTable.value) {
-        // 树表关联页面右侧从表新增
-        currentBtn = rightButtonBarButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_AddButton')
-      } else {
-        // 主表新增
-        currentBtn = buttonBarButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_AddButton')
-      }
-    } else if (dialogMode.value === 'edit') {
-      // 编辑：查找编辑按钮（可能在行操作或右键菜单中）
-      if (isEditingRightTable.value) {
-        // 树表关联页面右侧从表编辑：从右侧从表的按钮配置中查找
-        currentBtn = rightRowButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_EditButton')
-      } else {
-        // 主表编辑：从主表的按钮配置中查找
-        currentBtn = rowButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_EditButton') ||
-                      contextMenuButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_EditButton')
+
+    // 优先使用已保存的按钮配置（在点击按钮时已经设置）
+    if (currentButton.value && currentButton.value.typeCode === `ButtonType_${dialogMode.value.charAt(0).toUpperCase() + dialogMode.value.slice(1)}Button`) {
+      currentBtn = currentButton.value
+    } else {
+      // 如果没有已保存的按钮配置，则查找
+      if (dialogMode.value === 'add') {
+        // 新增：查找新增按钮
+        if (isEditingRightTable.value) {
+          // 树表关联页面右侧从表新增
+          currentBtn = rightButtonBarButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_AddButton')
+        } else {
+          // 主表新增
+          currentBtn = buttonBarButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_AddButton')
+        }
+      } else if (dialogMode.value === 'edit') {
+        // 编辑：查找编辑按钮（可能在行操作或右键菜单中）
+        if (isEditingRightTable.value) {
+          // 树表关联页面右侧从表编辑：从右侧从表的按钮配置中查找
+          currentBtn = rightRowButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_EditButton')
+        } else {
+          // 主表编辑：从主表的按钮配置中查找
+          currentBtn = rowButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_EditButton') ||
+                        contextMenuButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_EditButton')
+        }
       }
     }
 
