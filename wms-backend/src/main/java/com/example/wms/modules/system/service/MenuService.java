@@ -1199,11 +1199,14 @@ public class MenuService {
                 page.setRecords(new java.util.ArrayList<>());
                 return page;
             } else if ("add".equals(action) || "edit".equals(action)) {
-                // 新增或修改操作
-                jdbcTemplate.execute(processedSql);
-                // 返回空结果
-                Page<Map<String, Object>> page = new Page<>(1, 1, 0);
+                // 新增或修改操作 - 使用 update() 方法获取受影响的行数
+                int affectedRows = jdbcTemplate.update(processedSql);
+                log.info("{} 操作影响了 {} 行", action, affectedRows);
+                // 返回包含受影响行数的结果
+                Page<Map<String, Object>> page = new Page<>(1, 1, affectedRows > 0 ? 1 : 0);
                 page.setRecords(new java.util.ArrayList<>());
+                // 将受影响行数放在 total 字段中，便于前端判断
+                page.setTotal(affectedRows);
                 return page;
             }
             else if ("custom".equals(action)) {

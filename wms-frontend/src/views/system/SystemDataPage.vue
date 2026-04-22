@@ -3373,9 +3373,14 @@ const handleSaveEdit = async () => {
     }
 
     // 执行保存操作 (传表单数据)
-    await executeButtonAction(currentBtn, submitData, menuId)
+    const result = await executeButtonAction(currentBtn, submitData, menuId)
 
-    ElMessage.success(t('message.saveSuccess'))
+    // 检查是否成功更新了数据
+    if (result && result.total === 0) {
+      ElMessage.warning('保存成功，但没有数据被更新（可能是数据已被其他用户修改）')
+    } else {
+      ElMessage.success(t('message.saveSuccess'))
+    }
 
     // 记录当前是否编辑从表，然后重置状态
     const wasEditingRightTable = isEditingRightTable.value
