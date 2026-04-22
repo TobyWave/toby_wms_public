@@ -3317,11 +3317,23 @@ const handleSaveEdit = async () => {
     let currentBtn: any = null
     if (dialogMode.value === 'add') {
       // 新增：查找新增按钮
-      currentBtn = buttonBarButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_AddButton')
+      if (isEditingRightTable.value) {
+        // 树表关联页面右侧从表新增
+        currentBtn = rightButtonBarButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_AddButton')
+      } else {
+        // 主表新增
+        currentBtn = buttonBarButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_AddButton')
+      }
     } else if (dialogMode.value === 'edit') {
       // 编辑：查找编辑按钮（可能在行操作或右键菜单中）
-      currentBtn = rowButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_EditButton') ||
-                    contextMenuButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_EditButton')
+      if (isEditingRightTable.value) {
+        // 树表关联页面右侧从表编辑：从右侧从表的按钮配置中查找
+        currentBtn = rightRowButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_EditButton')
+      } else {
+        // 主表编辑：从主表的按钮配置中查找
+        currentBtn = rowButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_EditButton') ||
+                      contextMenuButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_EditButton')
+      }
     }
 
     if (!currentBtn) {
@@ -3337,8 +3349,10 @@ const handleSaveEdit = async () => {
 
     // 转换 MultiSelect 数值为逗号分隔的字符串
     const submitData = { ...editForm }
-    if (menuConfig.value?.columnList) {
-      menuConfig.value.columnList.forEach((col: any) => {
+    // 根据当前编辑的是主表还是从表，使用对应的列配置
+    const columnList = isEditingRightTable.value ? rightTreeConfig.value?.columnList : menuConfig.value?.columnList
+    if (columnList) {
+      columnList.forEach((col: any) => {
         if (col.controlTypeCode === 'ControlType_MultiSelect' && col.dataSource) {
           if (Array.isArray(submitData[col.field])) {
             submitData[col.field] = submitData[col.field].join(',')
@@ -5078,6 +5092,8 @@ const handleRightButtonClick = async (btn: any) => {
         return
       }
 
+      // 标记为编辑右侧从表（新增时也需要设置，以便保存时使用正确的按钮配置）
+      isEditingRightTable.value = true
       dialogMode.value = 'add'
       dialogTitle.value = `${t('common.add')} - ${rightTreeConfig.value?.tableLabel || ''}`
       Object.keys(editForm).forEach(key => delete editForm[key])
