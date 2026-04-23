@@ -2925,6 +2925,56 @@ const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: 
     // 构建包含字段映射的完整参数（传递从表参数以便使用 dataMapping）
     const finalParams = buildButtonSqlParams(data || {}, detailParams)
 
+    console.log('[ButtonPageContent executeButtonAction] sqlAction:', sqlAction)
+    console.log('[ButtonPageContent executeButtonAction] 原始 SQL:', sql)
+    console.log('[ButtonPageContent executeButtonAction] data:', data)
+    console.log('[ButtonPageContent executeButtonAction] data 类型:', Array.isArray(data) ? 'array' : typeof data)
+
+    // 替换 SQL 中的 ${ids} 占位符
+    let processedSql = sql
+    if (sql && sql.includes('${ids}')) {
+      let ids: any[] = []
+
+      if (data && typeof data === 'object' && data._batch && data.ids) {
+        // ButtonPageContent 格式的批量操作: { id: ['id1', 'id2'], _batch: true }
+        console.log('[ButtonPageContent executeButtonAction] 检测到批量操作格式 (ButtonPageContent)')
+        ids = Array.isArray(data.ids) ? data.ids : [data.ids]
+      } else if (Array.isArray(data)) {
+        // 批量操作：data 是数组，提取所有行的主键
+        console.log('[ButtonPageContent executeButtonAction] 批量操作：从数组中提取主键')
+        const primaryKeyField = Object.keys(data[0]).find(key => {
+          // 尝试找到主键字段（通常以 'ID' 或 'id' 结尾）
+          return key.toUpperCase().endsWith('ID') || key === 'id'
+        })
+        if (primaryKeyField) {
+          ids = data.map(row => row[primaryKeyField])
+          console.log(`[ButtonPageContent executeButtonAction] 找到主键字段: ${primaryKeyField}, 提取 ${ids.length} 个ID`)
+        } else {
+          console.warn('[ButtonPageContent executeButtonAction] 警告: 无法找到主键字段')
+        }
+      } else if (data && typeof data === 'object') {
+        // 单行操作：尝试从 data 中获取 id 或 ids 字段
+        if (data.ids) {
+          ids = Array.isArray(data.ids) ? data.ids : [data.ids]
+        } else if (data.id) {
+          ids = [data.id]
+        } else if (finalParams.ids) {
+          ids = Array.isArray(finalParams.ids) ? finalParams.ids : [finalParams.ids]
+        }
+      }
+
+      // 将 ids 数组转换为 SQL IN 子句格式
+      if (ids.length > 0) {
+        const idsString = ids.map(id => `'${id}'`).join(',')
+        processedSql = sql.replace('${ids}', idsString)
+        console.log('[ButtonPageContent executeButtonAction] 替换 ${ids} 为:', idsString)
+      } else {
+        console.warn('[ButtonPageContent executeButtonAction] 警告: SQL 中包含 ${ids} 占位符，但没有找到 ids 数据')
+      }
+    }
+
+    console.log('[ButtonPageContent executeButtonAction] 处理后的 SQL:', processedSql)
+
     // 构建请求参数
     const requestParams: Record<string, any> = {
       menuId: menuId || getCurrentMenuId(),
@@ -2933,7 +2983,7 @@ const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: 
       params: {
         ...finalParams,
         _action: sqlAction,
-        _sql: sql
+        _sql: processedSql
       }
     }
 
@@ -3392,27 +3442,36 @@ const handleRowButtonClick = async (btn: ButtonConfig, row: any) => {
       break
 
     case 'ButtonType_DeleteButton':
+      // 行操作中的删除按钮：使用选中行进行批量删除
+      const rowsToDelete = selectedRows.value.length > 0 ? selectedRows.value : [row]
+
       try {
-        await ElMessageBox.confirm('确定要删除这条数据吗？', '操作确认', {
-          confirmButtonText: '确定',
-          cancelButtonText: '取消',
+        await ElMessageBox.confirm(`确定要删除选中的 ${rowsToDelete.length} 条数据吗？`, '操作确认', {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
           type: 'warning'
         })
 
         const menuId = getCurrentMenuId()
+        if (!menuId) {
+          ElMessage.error(t('message.loadDataFailed'))
+          return
+        }
+
         if (!hasButtonApi(btn) && !hasButtonSql(btn) && !hasButtonStoredProcedure(btn)) {
           ElMessage.error('未配置删除API或SQL或存储过程')
           return
         }
 
-        await executeButtonAction(btn, ensurePrimaryKeyAsString(row), menuId)
+        console.log('[ButtonPageContent handleRowButtonClick Delete] 准备批量删除，选中行数:', rowsToDelete.length)
 
-        ElMessage.success('删除成功')
+        // 批量删除：一次性传递所有要删除的行数据
+        await executeButtonAction(btn, rowsToDelete, menuId)
+
+        ElMessage.success(`成功删除 ${rowsToDelete.length} 条数据`)
         refreshData()
       } catch (error: any) {
-        if (error !== 'cancel' && error !== 'close') {
-          ElMessage.error(error.message || '操作失败')
-        }
+        ElMessage.error(error.message || '删除失败')
       }
       break
 
