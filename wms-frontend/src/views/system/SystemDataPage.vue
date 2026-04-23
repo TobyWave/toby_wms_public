@@ -2788,6 +2788,12 @@ const handleRightButtonFormSubmit = async (formData: Record<string, any>) => {
   const config = rightButtonFormDialogConfig.value
   const { button, selectedData } = config
 
+  console.log('[SystemDataPage handleRightButtonFormSubmit] ========== 树表右侧按钮表单提交 ==========')
+  console.log('[SystemDataPage handleRightButtonFormSubmit] button:', button)
+  console.log('[SystemDataPage handleRightButtonFormSubmit] formData:', formData)
+  console.log('[SystemDataPage handleRightButtonFormSubmit] selectedData:', selectedData)
+  console.log('[SystemDataPage handleRightButtonFormSubmit] selectedTreeNode:', selectedTreeNode.value)
+
   try {
     const menuId = getMenuId()
     if (!menuId) {
@@ -2796,7 +2802,21 @@ const handleRightButtonFormSubmit = async (formData: Record<string, any>) => {
     }
 
     const executeParams = buildExecuteParams(button, selectedData, formData)
-    const result = await executeButtonAction(button, executeParams, menuId)
+    console.log('[SystemDataPage handleRightButtonFormSubmit] executeParams:', executeParams)
+
+    // 获取右侧从表的 dataMapping 配置（树表关联页面的右侧表格是 detailTables[0]）
+    const rightTableConfig = menuConfig.value?.detailTables?.[0]
+    console.log('[SystemDataPage handleRightButtonFormSubmit] rightTableConfig:', rightTableConfig)
+    console.log('[SystemDataPage handleRightButtonFormSubmit] rightTableConfig.dataMapping:', rightTableConfig?.dataMapping)
+
+    // 构建从表参数，包含 dataMapping 配置
+    const detailParams = {
+      detailTableIndex: 0,
+      dataMapping: rightTableConfig?.dataMapping || []
+    }
+    console.log('[SystemDataPage handleRightButtonFormSubmit] detailParams:', detailParams)
+
+    const result = await executeButtonAction(button, executeParams, menuId, detailParams)
 
     if (result && typeof result === 'object' && result.message) {
       ElMessage.success(result.message)
@@ -2860,6 +2880,13 @@ const handleDetailButtonFormSubmit = async (formData: Record<string, any>) => {
   const config = detailButtonFormDialogConfig.value
   const { button, selectedData, detailTable } = config
 
+  console.log('[SystemDataPage handleDetailButtonFormSubmit] ========== 从表按钮表单提交 ==========')
+  console.log('[SystemDataPage handleDetailButtonFormSubmit] button:', button)
+  console.log('[SystemDataPage handleDetailButtonFormSubmit] formData:', formData)
+  console.log('[SystemDataPage handleDetailButtonFormSubmit] selectedData:', selectedData)
+  console.log('[SystemDataPage handleDetailButtonFormSubmit] detailTable:', detailTable)
+  console.log('[SystemDataPage handleDetailButtonFormSubmit] detailTable.dataMapping:', detailTable?.dataMapping)
+
   try {
     const menuId = getMenuId()
     if (!menuId) {
@@ -2869,8 +2896,16 @@ const handleDetailButtonFormSubmit = async (formData: Record<string, any>) => {
 
     // 构建执行参数：合并选中数据和表单数据
     const executeParams = buildExecuteParams(button, selectedData, formData)
+    console.log('[SystemDataPage handleDetailButtonFormSubmit] executeParams:', executeParams)
 
-    const result = await executeButtonAction(button, executeParams, menuId)
+    // 构建从表参数，包含 dataMapping 配置
+    const detailParams = {
+      detailTableIndex: currentDetailTableIndex.value,
+      dataMapping: detailTable?.dataMapping || []
+    }
+    console.log('[SystemDataPage handleDetailButtonFormSubmit] detailParams:', detailParams)
+
+    const result = await executeButtonAction(button, executeParams, menuId, detailParams)
 
     if (result && typeof result === 'object' && result.message) {
       ElMessage.success(result.message)
@@ -3450,19 +3485,37 @@ const handleSaveEdit = async () => {
     // 获取当前按钮配置
     let currentBtn: any = null
 
+    // 通过按钮代码判断是否是从表按钮
+    const isDetailButton = currentButton.value?.buttonCode?.startsWith('btn_detail_')
+
+    console.log('[SystemDataPage handleSaveEdit] ========== 保存编辑 ==========')
+    console.log('[SystemDataPage handleSaveEdit] isEditingRightTable:', isEditingRightTable.value)
+    console.log('[SystemDataPage handleSaveEdit] currentButton:', currentButton.value)
+    console.log('[SystemDataPage handleSaveEdit] isDetailButton (通过按钮代码判断):', isDetailButton)
+
+    // 如果通过按钮代码判断是从表按钮，强制设置 isEditingRightTable 为 true
+    if (isDetailButton && !isEditingRightTable.value) {
+      console.log('[SystemDataPage handleSaveEdit] 检测到从表按钮，强制设置 isEditingRightTable = true')
+      isEditingRightTable.value = true
+    }
+
     // 优先使用已保存的按钮配置（在点击按钮时已经设置）
     if (currentButton.value && currentButton.value.typeCode === `ButtonType_${dialogMode.value.charAt(0).toUpperCase() + dialogMode.value.slice(1)}Button`) {
       currentBtn = currentButton.value
+      console.log('[SystemDataPage handleSaveEdit] 使用已保存的按钮配置')
     } else {
+      console.log('[SystemDataPage handleSaveEdit] 查找按钮配置')
       // 如果没有已保存的按钮配置，则查找
       if (dialogMode.value === 'add') {
         // 新增：查找新增按钮
         if (isEditingRightTable.value) {
           // 树表关联页面右侧从表新增
           currentBtn = rightButtonBarButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_AddButton')
+          console.log('[SystemDataPage handleSaveEdit] 从右侧按钮栏查找新增按钮:', currentBtn)
         } else {
           // 主表新增
           currentBtn = buttonBarButtons.value.find((btn: any) => btn.typeCode === 'ButtonType_AddButton')
+          console.log('[SystemDataPage handleSaveEdit] 从主表按钮栏查找新增按钮:', currentBtn)
         }
       } else if (dialogMode.value === 'edit') {
         // 编辑：查找编辑按钮（可能在行操作或右键菜单中）
@@ -3502,8 +3555,26 @@ const handleSaveEdit = async () => {
       })
     }
 
-    // 执行保存操作 (传表单数据)
-    const result = await executeButtonAction(currentBtn, submitData, menuId)
+    console.log('[SystemDataPage handleSaveEdit] ========== 保存编辑数据 ==========')
+    console.log('[SystemDataPage handleSaveEdit] isEditingRightTable:', isEditingRightTable.value)
+    console.log('[SystemDataPage handleSaveEdit] submitData 原始:', editForm)
+    console.log('[SystemDataPage handleSaveEdit] submitData keys:', Object.keys(editForm))
+    console.log('[SystemDataPage handleSaveEdit] submitData:', submitData)
+    console.log('[SystemDataPage handleSaveEdit] submitData TECHNOLOGYZONEID:', submitData['TECHNOLOGYZONEID'])
+    console.log('[SystemDataPage handleSaveEdit] selectedTreeNode:', selectedTreeNode.value)
+
+    // 如果编辑的是右侧从表，需要传递 dataMapping 配置
+    let detailParams = undefined
+    if (isEditingRightTable.value && rightTreeConfig.value?.dataMapping) {
+      detailParams = {
+        detailTableIndex: 0,
+        dataMapping: rightTreeConfig.value.dataMapping || []
+      }
+      console.log('[SystemDataPage handleSaveEdit] detailParams:', detailParams)
+    }
+
+    // 执行保存操作 (传表单数据和从表参数)
+    const result = await executeButtonAction(currentBtn, submitData, menuId, detailParams)
 
     // 检查是否成功更新了数据
     console.log('保存操作返回结果:', result)
@@ -3733,6 +3804,140 @@ const buildProcedureCallSql = (btn: any, data: any | any[] | null): string => {
 }
 
 /**
+ * 构建按钮SQL参数（合并表单数据 + 字段映射 + 固定常量）
+ * 用于按钮SQL执行时，将父页面字段值或固定常量传递到SQL占位符中
+ * @param formData 表单数据
+ * @param detailParams 从表参数（可选），包含 dataMapping 配置
+ */
+const buildButtonSqlParams = (formData: any, detailParams?: any) => {
+  console.log('[SystemDataPage buildButtonSqlParams] ========== 开始构建SQL参数 ==========')
+  console.log('[SystemDataPage buildButtonSqlParams] formData:', formData)
+  console.log('[SystemDataPage buildButtonSqlParams] detailParams:', detailParams)
+
+  let params: Record<string, any> = {}
+
+  // 如果 formData 包含 formData 字段（来自按钮表单），则展开它
+  if (formData && formData.formData && typeof formData.formData === 'object') {
+    // 表单模式：将 formData 字段展开到 params 中
+    params = { ...formData.formData }
+    // 同时保留其他字段（如 selectedIds, selectedData）
+    if (formData.selectedIds) params.selectedIds = formData.selectedIds
+    if (formData.selectedData) params.selectedData = formData.selectedData
+  } else {
+    // 非表单模式：直接使用 formData
+    params = { ...formData }
+  }
+
+  console.log('[SystemDataPage buildButtonSqlParams] 展开后的 params:', params)
+
+  // 获取父数据：优先使用树节点数据，其次使用主表行数据
+  let parentData = selectedTreeNode.value
+  if (!parentData) {
+    parentData = selectedMasterRow.value
+  }
+  console.log('[SystemDataPage buildButtonSqlParams] 使用的父数据:', parentData)
+  console.log('[SystemDataPage buildButtonSqlParams] 父数据完整内容:', JSON.parse(JSON.stringify(parentData)))
+
+  // 处理字段映射配置
+  let mappings: any[] = []
+
+  // 优先使用从表的 dataMapping 配置
+  if (detailParams?.dataMapping && Array.isArray(detailParams.dataMapping)) {
+    // 从表的 dataMapping 配置格式：{ sourceField, targetField }
+    console.log('[SystemDataPage buildButtonSqlParams] 使用从表 dataMapping 配置:', JSON.parse(JSON.stringify(detailParams.dataMapping)))
+    console.log('[SystemDataPage buildButtonSqlParams] dataMapping 每一项的详细信息:')
+    detailParams.dataMapping.forEach((m: any, index: number) => {
+      console.log(`  [${index}] sourceField: "${m.sourceField}", targetField: "${m.targetField}"`)
+    })
+    mappings = detailParams.dataMapping.map((m: any) => ({
+      valueType: 'field',
+      sourceField: m.sourceField,
+      targetParam: m.targetField
+    }))
+  } else if (menuConfig.value?.buttonFieldMapping) {
+    // 页面级的按钮字段映射配置
+    try {
+      mappings = typeof menuConfig.value.buttonFieldMapping === 'string'
+        ? JSON.parse(menuConfig.value.buttonFieldMapping)
+        : menuConfig.value.buttonFieldMapping
+      console.log('[SystemDataPage buildButtonSqlParams] 使用页面级 buttonFieldMapping 配置:', mappings)
+    } catch {
+      mappings = []
+    }
+  } else {
+    console.log('[SystemDataPage buildButtonSqlParams] 没有找到字段映射配置')
+  }
+
+  console.log('[SystemDataPage buildButtonSqlParams] 最终使用的 mappings:', JSON.parse(JSON.stringify(mappings)))
+
+  // 检查是否是从表操作，如果是，添加主键字段的占位符
+  if (detailParams?.detailTableIndex !== undefined) {
+    // 获取从表的列配置，找到主键字段
+    const detailTable = menuConfig.value?.detailTables?.[detailParams.detailTableIndex]
+    if (detailTable?.columnList) {
+      const primaryKeyColumn = detailTable.columnList.find((col: any) => col.isPrimaryKey === true)
+      if (primaryKeyColumn && params[primaryKeyColumn.field] === undefined) {
+        console.log(`[SystemDataPage buildButtonSqlParams] 检测到从表操作，添加主键字段占位符: ${primaryKeyColumn.field}`)
+        params[primaryKeyColumn.field] = '' // 空字符串，让后端生成雪花ID
+      }
+    }
+  }
+
+  // 应用字段映射
+  mappings.forEach((mapping: any) => {
+    if (mapping.valueType === 'constant' && mapping.constantValue) {
+      // 固定常量值
+      console.log(`[SystemDataPage buildButtonSqlParams] 设置常量: ${mapping.targetParam} = ${mapping.constantValue}`)
+      params[mapping.targetParam] = mapping.constantValue
+    } else if (mapping.valueType === 'field' && mapping.sourceField) {
+      // 从父页面获取字段值（映射字段始终使用父数据的值，会覆盖表单中的值）
+      let sourceValue = parentData?.[mapping.sourceField]
+
+      // 如果直接在父数据中找不到，尝试从父数据的 data 属性中获取（树节点结构）
+      if (sourceValue === undefined && parentData?.data) {
+        sourceValue = parentData.data[mapping.sourceField]
+        console.log(`[SystemDataPage buildButtonSqlParams] 尝试从 parentData.data 获取字段: ${mapping.sourceField} = ${sourceValue}`)
+      }
+
+      // 不区分大小写匹配
+      if (sourceValue === undefined && parentData) {
+        const keyLower = mapping.sourceField.toLowerCase()
+        // 先在父数据的第一层查找
+        let matchedKey = Object.keys(parentData).find(
+          k => k.toLowerCase() === keyLower
+        )
+        if (matchedKey) {
+          sourceValue = parentData[matchedKey]
+        }
+        // 如果在父数据中找不到，尝试在 data 属性中查找
+        if (sourceValue === undefined && parentData.data) {
+          matchedKey = Object.keys(parentData.data).find(
+            k => k.toLowerCase() === keyLower
+          )
+          if (matchedKey) {
+            sourceValue = parentData.data[matchedKey]
+            console.log(`[SystemDataPage buildButtonSqlParams] 不区分大小写匹配成功: ${matchedKey} -> ${mapping.sourceField} = ${sourceValue}`)
+          }
+        }
+      }
+
+      if (sourceValue !== undefined && sourceValue !== null) {
+        console.log(`[SystemDataPage buildButtonSqlParams] 映射字段成功: ${mapping.sourceField} -> ${mapping.targetParam} = ${sourceValue}`)
+        params[mapping.targetParam] = sourceValue
+      } else {
+        console.log(`[SystemDataPage buildButtonSqlParams] 映射字段失败: ${mapping.sourceField} -> ${mapping.targetParam}, 源值不存在`)
+        console.log(`[SystemDataPage buildButtonSqlParams] 可用的字段:`, Object.keys(parentData || {}), parentData?.data ? Object.keys(parentData.data) : [])
+      }
+    }
+  })
+
+  console.log('[SystemDataPage buildButtonSqlParams] 最终 params:', params)
+  console.log('[SystemDataPage buildButtonSqlParams] ========== 构建SQL参数结束 ==========')
+
+  return params
+}
+
+/**
  * 判断按钮是否配置了API
  */
 const hasButtonApi = (btn: any): boolean => {
@@ -3758,9 +3963,16 @@ const hasButtonStoredProcedure = (btn: any): boolean => {
  * @param btn 按钮配置
  * @param data 数据 (单行、多行数组或null)
  * @param menuId 菜单ID (SQL执行时需要)
- * @param action 操作类型 (add/edit/delete/custom) - 用于雪花ID生成
+ * @param action 操作类型 (add/edit/delete/custom) - 用于雪花ID生成，或从表参数对象 {detailTableIndex, dataMapping}
  */
-const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: string, action?: string) => {
+const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: string, action?: string | any) => {
+  console.log('[SystemDataPage executeButtonAction] ========== 执行按钮操作 ==========')
+  console.log('[SystemDataPage executeButtonAction] btn:', btn)
+  console.log('[SystemDataPage executeButtonAction] data:', data)
+  console.log('[SystemDataPage executeButtonAction] menuId:', menuId)
+  console.log('[SystemDataPage executeButtonAction] action:', action)
+  console.log('[SystemDataPage executeButtonAction] action type:', typeof action)
+
   // 优先级: API > SQL/存储过程
   if (hasButtonApi(btn)) {
     // 执行API调用
@@ -3772,8 +3984,18 @@ const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: 
       sql = buildProcedureCallSql(btn, data)
     }
 
+    // 如果 action 是对象（从表参数），先提取出来，使用默认 'custom' 来推导 sqlAction
+    let detailParams: any = null
+    let actionType = action
+
+    if (action && typeof action === 'object') {
+      detailParams = action
+      actionType = 'custom'
+      console.log('[SystemDataPage executeButtonAction] 检测到从表参数对象，提取 detailParams:', detailParams)
+    }
+
     // 确定操作类型：优先使用传入的action，否则根据按钮类型判断
-    let sqlAction = action || 'custom'
+    let sqlAction = actionType || 'custom'
     if (sqlAction === 'custom') {
       // 如果没有明确指定action，根据按钮类型判断
       if (btn.typeCode === 'ButtonType_AddButton') {
@@ -3785,24 +4007,18 @@ const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: 
       }
     }
 
-    // 构建请求参数
-    // 处理带 formData 字段的数据（来自按钮表单）
-    let dataParams: any = {}
-    if (data && typeof data === 'object' && data.formData) {
-      // 表单模式：将 formData 字段展开
-      dataParams = { ...data.formData }
-      if (data.selectedIds) dataParams.selectedIds = data.selectedIds
-      if (data.selectedData) dataParams.selectedData = data.selectedData
-    } else {
-      dataParams = data || {}
-    }
+    console.log('[SystemDataPage executeButtonAction] sqlAction:', sqlAction)
+    console.log('[SystemDataPage executeButtonAction] detailParams 传递给 buildButtonSqlParams:', detailParams)
+
+    // 构建包含字段映射的完整参数（传递从表参数以便使用 dataMapping）
+    const finalParams = buildButtonSqlParams(data || {}, detailParams)
 
     const requestParams = {
       menuId: menuId || '',
       pageNum: 1,
       pageSize: 1,
       params: {
-        ...dataParams,
+        ...finalParams,
         _action: sqlAction,
         _sql: sql
       }
@@ -5270,18 +5486,29 @@ const handleRightSelectionChange = (rows: any[]) => {
 
 // 右侧列表按钮点击
 const handleRightButtonClick = async (btn: any) => {
+  console.log('[SystemDataPage handleRightButtonClick] ========== 右侧按钮点击 ==========')
+  console.log('[SystemDataPage handleRightButtonClick] btn:', btn)
+  console.log('[SystemDataPage handleRightButtonClick] btn.typeCode:', btn.typeCode)
+  console.log('[SystemDataPage handleRightButtonClick] btn.buttonCode:', btn.buttonCode)
+  console.log('[SystemDataPage handleRightButtonClick] menuConfig.value?.pageType:', menuConfig.value?.pageType)
+  console.log('[SystemDataPage handleRightButtonClick] isEditingRightTable 修改前:', isEditingRightTable.value)
+
   currentButton.value = btn
 
   switch (btn.typeCode) {
     case 'ButtonType_AddButton':
+      console.log('[SystemDataPage handleRightButtonClick] 进入 AddButton 分支')
       // 树表关联页面：检查是否已选择左侧树节点
       if (menuConfig.value?.pageType === 'tree_table' && !selectedTreeNode.value) {
+        console.log('[SystemDataPage handleRightButtonClick] 树表关联页面，但未选择树节点')
         ElMessage.warning('请先选择左侧树数据')
         return
       }
 
       // 标记为编辑右侧从表（新增时也需要设置，以便保存时使用正确的按钮配置）
       isEditingRightTable.value = true
+      console.log('[SystemDataPage handleRightButtonClick] 设置 isEditingRightTable = true')
+      console.log('[SystemDataPage handleRightButtonClick] isEditingRightTable 修改后:', isEditingRightTable.value)
       dialogMode.value = 'add'
       dialogTitle.value = `${t('common.add')} - ${rightTreeConfig.value?.tableLabel || ''}`
       Object.keys(editForm).forEach(key => delete editForm[key])
@@ -5302,15 +5529,30 @@ const handleRightButtonClick = async (btn: any) => {
 
         // 自动填充 dataMapping 配置的字段值
         if (rightTreeConfig.value?.dataMapping && selectedTreeNode.value) {
+          console.log('[SystemDataPage handleRightButtonClick] ========== 自动填充映射字段 ==========')
+          console.log('[SystemDataPage handleRightButtonClick] dataMapping:', JSON.parse(JSON.stringify(rightTreeConfig.value.dataMapping)))
+          console.log('[SystemDataPage handleRightButtonClick] selectedTreeNode:', selectedTreeNode.value)
           rightTreeConfig.value.dataMapping.forEach((mapping: any) => {
+            console.log(`[SystemDataPage handleRightButtonClick] 处理映射: ${mapping.sourceField} -> ${mapping.targetField}`)
             const column = rightTreeConfig.value.columnList.find((c: any) => c.field === mapping.targetField)
-            if (column && !column.isReadonly && !column.isHidden) {
-              const sourceValue = selectedTreeNode.value[mapping.sourceField]
+            console.log(`[SystemDataPage handleRightButtonClick] 找到列配置:`, column)
+            if (column) {
+              // 即使字段隐藏或只读，也要填充值
+              let sourceValue = selectedTreeNode.value[mapping.sourceField]
+              // 尝试从 data 属性获取
+              if (sourceValue === undefined && selectedTreeNode.value.data) {
+                sourceValue = selectedTreeNode.value.data[mapping.sourceField]
+                console.log(`[SystemDataPage handleRightButtonClick] 从 data 属性获取值: ${mapping.sourceField} = ${sourceValue}`)
+              }
               if (sourceValue !== undefined && sourceValue !== null) {
                 editForm[mapping.targetField] = sourceValue
+                console.log(`[SystemDataPage handleRightButtonClick] 填充字段值: ${mapping.targetField} = ${sourceValue}`)
+              } else {
+                console.log(`[SystemDataPage handleRightButtonClick] 源值不存在: ${mapping.sourceField}`)
               }
             }
           })
+          console.log('[SystemDataPage handleRightButtonClick] 填充后的 editForm:', editForm)
         }
       }
       showEditDialog.value = true

@@ -1940,12 +1940,30 @@ const handleDetailButtonFormSubmit = async (formData: Record<string, any>) => {
   const config = detailButtonFormDialogConfig.value
   const { button, menuId, selectedData, dtIndex } = config
 
+  console.log('[handleDetailButtonFormSubmit] ========== 从表按钮表单提交 ==========')
+  console.log('[handleDetailButtonFormSubmit] button:', button)
+  console.log('[handleDetailButtonFormSubmit] formData:', formData)
+  console.log('[handleDetailButtonFormSubmit] selectedData:', selectedData)
+  console.log('[handleDetailButtonFormSubmit] dtIndex:', dtIndex)
+
   try {
     // 构建执行参数：合并选中数据和表单数据
     const executeParams = buildExecuteParams(button, selectedData, formData)
+    console.log('[handleDetailButtonFormSubmit] executeParams:', executeParams)
+
+    // 获取从表配置中的 dataMapping，用于字段映射
+    const detailTable = detailTablesConfig.value[dtIndex]
+    console.log('[handleDetailButtonFormSubmit] detailTable:', detailTable)
+    console.log('[handleDetailButtonFormSubmit] detailTable.dataMapping:', detailTable?.dataMapping)
+
+    const detailParams = {
+      detailTableIndex: dtIndex,
+      dataMapping: detailTable?.dataMapping || []
+    }
+    console.log('[handleDetailButtonFormSubmit] detailParams:', detailParams)
 
     // 执行操作
-    const result = await executeButtonAction(button, executeParams, menuId)
+    const result = await executeButtonAction(button, executeParams, menuId, detailParams)
 
     // 显示结果
     if (result && typeof result === 'object' && result.message) {
@@ -2698,8 +2716,14 @@ const executeButtonApi = async (btn: any, data: any | any[] | null) => {
 /**
  * 构建按钮SQL参数（合并表单数据 + 字段映射 + 固定常量）
  * 用于按钮SQL执行时，将父页面字段值或固定常量传递到SQL占位符中
+ * @param formData 表单数据
+ * @param detailParams 从表参数（可选），包含 dataMapping 配置
  */
-const buildButtonSqlParams = (formData: any) => {
+const buildButtonSqlParams = (formData: any, detailParams?: any) => {
+  console.log('[buildButtonSqlParams] ========== 开始构建SQL参数 ==========')
+  console.log('[buildButtonSqlParams] formData:', formData)
+  console.log('[buildButtonSqlParams] detailParams:', detailParams)
+
   let params: Record<string, any> = {}
 
   // 如果 formData 包含 formData 字段（来自按钮表单），则展开它
@@ -2714,42 +2738,80 @@ const buildButtonSqlParams = (formData: any) => {
     params = { ...formData }
   }
 
-  // 处理按钮字段映射配置
-  if ((props.pageConfig as any)?.buttonFieldMapping) {
-    let mappings: any[] = []
+  console.log('[buildButtonSqlParams] 展开后的 params:', params)
+
+  // 获取父数据：优先使用 props.parentData，否则使用树节点或主表行数据
+  let parentData = props.parentData
+  if (!parentData) {
+    // 如果没有 props.parentData，尝试从树节点或主表行获取
+    if (currentPageType.value === 'tree_table') {
+      parentData = selectedTreeNode.value
+      console.log('[buildButtonSqlParams] 使用树节点作为父数据:', parentData)
+    } else {
+      parentData = selectedMasterRow.value
+      console.log('[buildButtonSqlParams] 使用主表行作为父数据:', parentData)
+    }
+  } else {
+    console.log('[buildButtonSqlParams] 使用 props.parentData:', parentData)
+  }
+
+  // 处理字段映射配置
+  let mappings: any[] = []
+
+  // 优先使用从表的 dataMapping 配置
+  if (detailParams?.dataMapping && Array.isArray(detailParams.dataMapping)) {
+    // 从表的 dataMapping 配置格式：{ sourceField, targetField }
+    console.log('[buildButtonSqlParams] 使用从表 dataMapping 配置:', detailParams.dataMapping)
+    mappings = detailParams.dataMapping.map((m: any) => ({
+      valueType: 'field',
+      sourceField: m.sourceField,
+      targetParam: m.targetField
+    }))
+  } else if ((props.pageConfig as any)?.buttonFieldMapping) {
+    // 页面级的按钮字段映射配置
     try {
       mappings = typeof (props.pageConfig as any).buttonFieldMapping === 'string'
         ? JSON.parse((props.pageConfig as any).buttonFieldMapping)
         : (props.pageConfig as any).buttonFieldMapping
+      console.log('[buildButtonSqlParams] 使用页面级 buttonFieldMapping 配置:', mappings)
     } catch {
       mappings = []
     }
+  } else {
+    console.log('[buildButtonSqlParams] 没有找到字段映射配置')
+  }
 
-    mappings.forEach((mapping: any) => {
-      if (mapping.valueType === 'constant' && mapping.constantValue) {
-        // 固定常量值
-        params[mapping.targetParam] = mapping.constantValue
-      } else if (mapping.valueType === 'field' && mapping.sourceField) {
-        // 从父页面获取字段值（如果表单中没有该字段）
-        if (params[mapping.targetParam] === undefined) {
-          let sourceValue = props.parentData?.[mapping.sourceField]
-          // 不区分大小写匹配
-          if (sourceValue === undefined && props.parentData) {
-            const keyLower = mapping.sourceField.toLowerCase()
-            const matchedKey = Object.keys(props.parentData).find(
-              k => k.toLowerCase() === keyLower
-            )
-            if (matchedKey) {
-              sourceValue = props.parentData[matchedKey]
-            }
-          }
-          if (sourceValue !== undefined && sourceValue !== null) {
-            params[mapping.targetParam] = sourceValue
-          }
+  console.log('[buildButtonSqlParams] 最终使用的 mappings:', mappings)
+
+  // 应用字段映射
+  mappings.forEach((mapping: any) => {
+    if (mapping.valueType === 'constant' && mapping.constantValue) {
+      // 固定常量值
+      params[mapping.targetParam] = mapping.constantValue
+    } else if (mapping.valueType === 'field' && mapping.sourceField) {
+      // 从父页面获取字段值（映射字段始终使用父数据的值，会覆盖表单中的值）
+      let sourceValue = parentData?.[mapping.sourceField]
+      // 不区分大小写匹配
+      if (sourceValue === undefined && parentData) {
+        const keyLower = mapping.sourceField.toLowerCase()
+        const matchedKey = Object.keys(parentData).find(
+          k => k.toLowerCase() === keyLower
+        )
+        if (matchedKey) {
+          sourceValue = parentData[matchedKey]
         }
       }
-    })
-  }
+      if (sourceValue !== undefined && sourceValue !== null) {
+        console.log(`[buildButtonSqlParams] 映射字段: ${mapping.sourceField} -> ${mapping.targetParam} = ${sourceValue}`)
+        params[mapping.targetParam] = sourceValue
+      } else {
+        console.log(`[buildButtonSqlParams] 映射字段失败: ${mapping.sourceField} -> ${mapping.targetParam}, 源值不存在`)
+      }
+    }
+  })
+
+  console.log('[buildButtonSqlParams] 最终 params:', params)
+  console.log('[buildButtonSqlParams] ========== 构建SQL参数结束 ==========')
 
   // 传递弹窗页面的列配置，用于后端识别密码字段和主键字段
   if (props.pageConfig?.columnList && props.pageConfig.columnList.length > 0) {
@@ -2860,8 +2922,8 @@ const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: 
       }
     }
 
-    // 构建包含字段映射的完整参数
-    const finalParams = buildButtonSqlParams(data || {})
+    // 构建包含字段映射的完整参数（传递从表参数以便使用 dataMapping）
+    const finalParams = buildButtonSqlParams(data || {}, detailParams)
 
     // 构建请求参数
     const requestParams: Record<string, any> = {
