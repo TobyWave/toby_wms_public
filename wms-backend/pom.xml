@@ -165,8 +165,6 @@
                     <source>21</source>
                     <target>21</target>
                     <encoding>UTF-8</encoding>
-                    <executable>C:\Software\Develop\Java\21\jdk-21\bin\javac.exe</executable>
-                    <fork>true</fork>
                     <compilerArgs>
                         <arg>-parameters</arg>
                     </compilerArgs>
