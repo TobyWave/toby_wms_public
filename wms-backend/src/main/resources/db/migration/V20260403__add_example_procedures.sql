@@ -2,6 +2,10 @@
 -- 存储过程示例 - 用于测试存储过程调用功能
 -- ====================================
 
+-- 注意：原示例 sp_get_user_permissions / sp_get_user_statistics 因引用了
+-- 项目中不存在的 sys_permission/sys_role_permission 表和 sys_user.real_name 字段，
+-- 已于 2026-07-13 移除。如需启用 RBAC 权限查询过程，请先补建对应表结构。
+
 -- 示例1: 简单增删改存储过程
 -- 用途: 更新用户状态
 -- 参数: p_user_id (用户ID), p_status (状态值), p_updated_by (操作人)
@@ -47,31 +51,6 @@ BEGIN
 END //
 DELIMITER ;
 
--- 示例3: 返回结果集的存储过程
--- 用途: 获取用户权限列表
--- 参数: p_user_id (用户ID)
--- 返回类型: resultSet
-DELIMITER //
-DROP PROCEDURE IF EXISTS sp_get_user_permissions //
-CREATE PROCEDURE sp_get_user_permissions(
-    IN p_user_id BIGINT
-)
-BEGIN
-    SELECT
-        p.id,
-        p.permission_code,
-        p.permission_name,
-        p.permission_type
-    FROM sys_user_role ur
-    JOIN sys_role_permission rp ON ur.role_id = rp.role_id
-    JOIN sys_permission p ON rp.permission_id = p.id
-    WHERE ur.user_id = p_user_id
-      AND ur.deleted = 0
-      AND p.deleted = 0
-    ORDER BY p.permission_code;
-END //
-DELIMITER ;
-
 -- 示例4: 带INOUT参数的存储过程
 -- 用途: 计数器，每次调用增加指定数值
 -- 参数: p_counter (INOUT INT) - 输入增量，输出新的计数值
@@ -84,49 +63,6 @@ CREATE PROCEDURE sp_increment_counter(
 )
 BEGIN
     SET p_counter = p_counter + p_increment;
-END //
-DELIMITER ;
-
--- 示例5: 同时返回结果集和OUT参数
--- 用途: 获取用户统计信息
--- 返回类型: both
-DELIMITER //
-DROP PROCEDURE IF EXISTS sp_get_user_statistics //
-CREATE PROCEDURE sp_get_user_statistics(
-    IN p_role_id BIGINT,
-    OUT p_total_count INT,
-    OUT p_active_count INT
-)
-BEGIN
-    -- 统计总数
-    SELECT COUNT(*)
-    INTO p_total_count
-    FROM sys_user_role ur
-    JOIN sys_user u ON ur.user_id = u.id
-    WHERE ur.role_id = p_role_id
-      AND u.deleted = 0;
-
-    -- 统计激活用户数
-    SELECT COUNT(*)
-    INTO p_active_count
-    FROM sys_user_role ur
-    JOIN sys_user u ON ur.user_id = u.id
-    WHERE ur.role_id = p_role_id
-      AND u.deleted = 0
-      AND u.status = 1;
-
-    -- 返回用户列表结果集
-    SELECT
-        u.id,
-        u.username,
-        u.real_name,
-        u.status,
-        u.create_time
-    FROM sys_user_role ur
-    JOIN sys_user u ON ur.user_id = u.id
-    WHERE ur.role_id = p_role_id
-      AND u.deleted = 0
-    ORDER BY u.create_time DESC;
 END //
 DELIMITER ;
 
@@ -181,16 +117,7 @@ DELIMITER ;
 -- CALL sp_check_user_exists('admin', @v_exists, @v_user_id, @v_status);
 -- SELECT @v_exists, @v_user_id, @v_status;
 
--- 测试3: 返回结果集
--- CALL sp_get_user_permissions(1);
-
 -- 测试4: INOUT参数
 -- SET @v_counter = 100;
 -- CALL sp_increment_counter(@v_counter, 50);
 -- SELECT @v_counter;
-
--- 测试5: 同时返回结果集和OUT参数
--- SET @v_total = 0;
--- SET @v_active = 0;
--- CALL sp_get_user_statistics(1, @v_total, @v_active);
--- SELECT @v_total, @v_active;
