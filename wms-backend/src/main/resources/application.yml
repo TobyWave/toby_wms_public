@@ -115,3 +115,13 @@ file:
     allowed-formats: jpg,jpeg,png,gif,webp
     max-file-size: 5242880  # 5MB in bytes
     url-prefix: /uploads
+
+# actuator 配置（仅暴露 health 给 Docker HEALTHCHECK 用）
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

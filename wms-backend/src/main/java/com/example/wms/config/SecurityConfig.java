@@ -52,6 +52,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
                         .requestMatchers("/api/sys/config/public").permitAll()
                         .requestMatchers("/api/public/**").permitAll()
+                        // actuator 健康检查端点放行（Docker HEALTHCHECK 用）
+                        .requestMatchers("/actuator/health").permitAll()
                         // 上传文件静态资源放行
                         .requestMatchers("/uploads/**").permitAll()
                         // WebSocket 端点放行（认证在 WebSocket 拦截器中处理）

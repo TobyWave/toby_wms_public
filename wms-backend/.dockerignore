@@ -49,3 +49,10 @@ docs/
 *.bak
 *.swp
 *~
+
+# 应用运行时目录与敏感文件
+uploads/
+export/
+logs/
+.env
+.env.local
