@@ -72,7 +72,6 @@ public class NotificationController {
     @PostMapping("/page")
     public Result<IPage<NotificationResponse>> getNotificationPage(@Valid @RequestBody NotificationQueryRequest request) {
         Long userId = getCurrentUserId();
-        System.out.println("========== Debug: getNotificationPage userId = " + userId);
         IPage<NotificationResponse> page = notificationService.getNotificationPage(request, userId);
         return Result.success(page);
     }
@@ -115,7 +114,6 @@ public class NotificationController {
     @PostMapping("/delete")
     public Result<Void> deleteNotification(@Valid @RequestBody NotificationIdRequest request) {
         Long userId = getCurrentUserId();
-        System.out.println("========== Debug: deleteNotification notificationId = " + request.getNotificationId() + ", userId = " + userId);
         notificationService.deleteNotification(request.getNotificationId(), userId);
         return Result.success();
     }
@@ -150,7 +148,6 @@ public class NotificationController {
     @PostMapping("/internal/create")
     public Result<NotificationResponse> createNotification(@Valid @RequestBody NotificationCreateRequest request) {
         // TODO: 添加系统内部调用验证
-        System.out.println("========== Debug: createNotification userId = " + request.getUserId());
         NotificationResponse response = notificationService.createNotification(request);
         return Result.success(response);
     }

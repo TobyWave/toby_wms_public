@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -28,6 +29,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/sys/dict")
 @SecurityRequirement(name = "Bearer")
+@Slf4j
 public class DictController {
 
     @Autowired
@@ -109,18 +111,12 @@ public class DictController {
             // URL解码，处理特殊字符（如冒号）
             String decodedDictCode = URLDecoder.decode(dictCode, StandardCharsets.UTF_8);
 
-            // 打印调试信息
-            System.out.println("=== 字典查询 ===");
-            System.out.println("原始编码: " + dictCode);
-            System.out.println("解码后编码: " + decodedDictCode);
-
             List<DictItemResponse> list;
 
             // 检查是否是 DIC:ID 格式（冒号后跟ID）
             if (decodedDictCode.startsWith("DIC:") && decodedDictCode.length() > 4) {
                 // 提取ID部分
                 String idStr = decodedDictCode.substring(4); // 去掉 "DIC:" 前缀
-                System.out.println("识别为DIC:ID格式，提取ID: " + idStr);
 
                 try {
                     Long dictTypeId = Long.parseLong(idStr);
@@ -136,7 +132,7 @@ public class DictController {
 
             return Result.success(list);
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("字典项查询失败: dictCode={}", dictCode, e);
             return Result.error("字典查询失败: " + e.getMessage());
         }
     }

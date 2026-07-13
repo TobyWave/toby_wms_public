@@ -2,6 +2,7 @@ package com.example.wms.service;
 
 import com.example.wms.config.FileUploadConfig;
 import com.example.wms.exception.BusinessException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -16,6 +17,7 @@ import java.util.UUID;
 /**
  * 文件上传服务
  */
+@Slf4j
 @Service
 public class FileUploadService {
 
@@ -54,7 +56,7 @@ public class FileUploadService {
             // 使用 InputStream 写入文件，更可靠
             Files.copy(file.getInputStream(), targetPath);
         } catch (IOException e) {
-            e.printStackTrace();
+            log.error("保存头像文件失败: userId={}, file={}", userId, newFilename, e);
             throw new BusinessException("文件保存失败: " + e.getMessage());
         }
 
@@ -137,7 +139,7 @@ public class FileUploadService {
             // 使用 InputStream 写入文件，更可靠
             Files.copy(file.getInputStream(), targetPath);
         } catch (IOException e) {
-            e.printStackTrace();
+            log.error("保存系统Logo文件失败: file={}", newFilename, e);
             throw new BusinessException("文件保存失败: " + e.getMessage());
         }
 
@@ -177,7 +179,7 @@ public class FileUploadService {
         try {
             Files.copy(file.getInputStream(), targetPath);
         } catch (IOException e) {
-            e.printStackTrace();
+            log.error("保存通用文件失败: category={}, file={}", sanitizedCategory, newFilename, e);
             throw new BusinessException("文件保存失败: " + e.getMessage());
         }
 
@@ -215,7 +217,7 @@ public class FileUploadService {
         try {
             Files.copy(file.getInputStream(), targetPath);
         } catch (IOException e) {
-            e.printStackTrace();
+            log.error("保存图片文件失败: file={}", newFilename, e);
             throw new BusinessException("文件保存失败: " + e.getMessage());
         }
 

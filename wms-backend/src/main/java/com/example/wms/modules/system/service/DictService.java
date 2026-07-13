@@ -93,27 +93,12 @@ public class DictService {
         LambdaQueryWrapper<SysDictType> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.eq(SysDictType::getDictCode, dictCode);
 
-        // 打印调试信息
-        System.out.println("=== 查询字典类型 ===");
-        System.out.println("查询条件 dictCode: " + dictCode);
-
         SysDictType dictType = dictTypeMapper.selectOne(queryWrapper);
 
         if (dictType == null) {
-            System.out.println("查询结果: null，未找到匹配的字典类型");
-
-            // 查询所有字典类型，看看数据库中有什么
-            LambdaQueryWrapper<SysDictType> allWrapper = new LambdaQueryWrapper<>();
-            List<SysDictType> allTypes = dictTypeMapper.selectList(allWrapper);
-            System.out.println("=== 数据库中所有字典类型 ===");
-            for (SysDictType type : allTypes) {
-                System.out.println("ID: " + type.getId() + ", Code: " + type.getDictCode() + ", Name: " + type.getDictName());
-            }
-
             throw new BusinessException("字典类型不存在");
         }
 
-        System.out.println("查询结果: ID=" + dictType.getId() + ", Code=" + dictType.getDictCode());
         return convertToDictTypeResponse(dictType);
     }
 
