@@ -1,0 +1,8 @@
+# 外置配置模板 - 实际值由环境变量注入
+# 本文件随仓库提交，但不含真实凭据
+# jar 启动时通过 --spring.config.additional-location=config/ 加载
+server:
+  port: 8080
+spring:
+  profiles:
+    active: ${SPRING_PROFILE:dev}
