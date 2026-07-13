@@ -2,14 +2,18 @@ package com.example.wms.security;
 
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.Map;
 
+@Slf4j
 @Component
 public class JwtUtils {
 
@@ -18,6 +22,24 @@ public class JwtUtils {
 
     @Value("${jwt.expiration}")
     private Long expiration;
+
+    @PostConstruct
+    public void validate() {
+        if (!StringUtils.hasText(secret)) {
+            throw new IllegalStateException(
+                "JWT_SECRET 环境变量未配置。请在启动环境设置 JWT_SECRET（至少 32 字节）。");
+        }
+        if (secret.startsWith("wms-backend-jwt-secret-key-must-be")) {
+            throw new IllegalStateException(
+                "JWT_SECRET 仍是公开示例值，禁止启动。请配置真实密钥。");
+        }
+        if (secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException(
+                "JWT_SECRET 长度不足 32 字节（256 bits），HS256 要求至少 32 字节。当前长度: "
+                + secret.getBytes(StandardCharsets.UTF_8).length);
+        }
+        log.info("JWT secret 校验通过");
+    }
 
     private SecretKey getSigningKey() {
         return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));

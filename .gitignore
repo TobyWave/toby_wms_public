@@ -56,3 +56,7 @@ nul
 .idea/**/dictionaries/
 .idea/ui.iml
 .vscode/settings.json
+
+# 本地环境变量（凭据）
+wms-backend/.env
+wms-backend/.env.local

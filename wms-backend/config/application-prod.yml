@@ -50,7 +50,7 @@ mybatis-plus:
   mapper-locations: classpath:mapper/*.xml
 
 jwt:
-  secret: ${JWT_SECRET:wms-backend-jwt-secret-key-must-be-at-least-256-bits-long-for-hs256-algorithm}
+  secret: ${JWT_SECRET:}
   expiration: ${JWT_EXPIRATION:86400000}
 
 # Knife4j配置 - 生产环境建议禁用
