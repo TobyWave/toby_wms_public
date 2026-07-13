@@ -4,7 +4,7 @@
 
     <!-- 取消所有默认配置标记 -->
     <update id="clearDefaultConfig">
-        UPDATE dashboard_config
+        UPDATE sys_dashboard_config
         SET is_default = 0
         WHERE deleted = 0
     </update>
