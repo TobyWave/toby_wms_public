@@ -22,10 +22,12 @@ import com.example.wms.utils.SqlParserUtil;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -58,6 +60,21 @@ public class MenuService {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    /**
+     * 参数化 JDBC 模板，基于 jdbcTemplate 派生，用于消除 SQL 拼接注入。
+     * 与 jdbcTemplate 共享同一 DataSource 和连接池。
+     */
+    private NamedParameterJdbcTemplate namedParameterJdbcTemplate;
+
+    /**
+     * 在 jdbcTemplate 注入完成后初始化 namedParameterJdbcTemplate。
+     * 使用 @PostConstruct 保证字段注入已完成，避免 NPE。
+     */
+    @PostConstruct
+    private void initNamedJdbcTemplate() {
+        this.namedParameterJdbcTemplate = new NamedParameterJdbcTemplate(jdbcTemplate);
+    }
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -708,6 +725,9 @@ public class MenuService {
 
         // 构建SQL：优先级：从表查询 > 自定义SQL > 菜单配置SQL
         String sql;
+        // 参数化查询参数：与 sql 配套累积，最终用于 NamedParameterJdbcTemplate 执行。
+        // 所有动态条件（从表关联、params 搜索条件）统一汇入此 Map。
+        Map<String, Object> queryParams = new HashMap<>();
 
         // 1. 从表查询（最安全，从后端配置获取）
         // 两种模式：
@@ -749,7 +769,9 @@ public class MenuService {
                             relationParams.put(mapping.getTargetField(), value);
                         }
                     }
-                    sql = appendWhereConditions(sql, relationParams);
+                    SqlWithParams relSwp = appendWhereConditionsParametrized(sql, relationParams);
+                    sql = relSwp.getSql();
+                    queryParams.putAll(relSwp.getParams());
                 } else if (request.getMasterKeyValue() != null) {
                     // 旧方式兼容：使用 masterKeyValue 单字段关联
                     String linkField = detailTable.getLinkField();
@@ -762,11 +784,15 @@ public class MenuService {
                     String keyField = StringUtils.hasText(linkField) ? linkField : foreignKey;
                     Map<String, Object> relationParams = new HashMap<>();
                     relationParams.put(keyField, request.getMasterKeyValue());
-                    sql = appendWhereConditions(sql, relationParams);
+                    SqlWithParams relSwp = appendWhereConditionsParametrized(sql, relationParams);
+                    sql = relSwp.getSql();
+                    queryParams.putAll(relSwp.getParams());
                 }
 
-                // 使用 buildDynamicSql 处理其他 params 条件（如搜索条件）
-                sql = buildDynamicSql(sql, request.getParams());
+                // 使用 buildDynamicSqlParametrized 处理其他 params 条件（如搜索条件）
+                SqlWithParams dynSwp = buildDynamicSqlParametrized(sql, request.getParams());
+                sql = dynSwp.getSql();
+                queryParams.putAll(dynSwp.getParams());
 
             } catch (JsonProcessingException e) {
                 throw new BusinessException("菜单配置解析失败");
@@ -784,7 +810,9 @@ public class MenuService {
             if (!StringUtils.hasText(menu.getSqlText())) {
                 throw new BusinessException("菜单SQL配置为空");
             }
-            sql = buildDynamicSql(menu.getSqlText(), request.getParams());
+            SqlWithParams dynSwp = buildDynamicSqlParametrized(menu.getSqlText(), request.getParams());
+            sql = dynSwp.getSql();
+            queryParams.putAll(dynSwp.getParams());
         }
 
         // 分页查询
@@ -851,14 +879,14 @@ public class MenuService {
 
         // 查询总数
         String countSql = "SELECT COUNT(*) FROM (" + sql + ") AS tmp";
-        Long total = jdbcTemplate.queryForObject(countSql, Long.class);
+        Long total = namedParameterJdbcTemplate.queryForObject(countSql, queryParams, Long.class);
         if (total == null) {
             total = 0L;
         }
 
         // 查询数据（添加排序）
         String dataSql = sql + orderByClause + " LIMIT " + pageSize + " OFFSET " + offset;
-        List<Map<String, Object>> records = jdbcTemplate.queryForList(dataSql);
+        List<Map<String, Object>> records = namedParameterJdbcTemplate.queryForList(dataSql, queryParams);
 
         // 应用多语言翻译到列数据
         if (StringUtils.hasText(request.getI18nConfig()) && StringUtils.hasText(request.getLocale())) {
@@ -1456,159 +1484,11 @@ public class MenuService {
     }
 
     /**
-     * 构建动态SQL
-     * @param sqlTemplate SQL模板
-     * @param params 参数
-     * @return 完整SQL
-     */
-    private String buildDynamicSql(String sqlTemplate, Map<String, Object> params) {
-        String sql = sqlTemplate;
-
-        // 替换 ${params} 占位符
-        if (params != null && !params.isEmpty()) {
-            StringBuilder whereClause = new StringBuilder();
-            int index = 0;
-            for (Map.Entry<String, Object> entry : params.entrySet()) {
-                Object value = entry.getValue();
-
-                // 跳过 null 值、空字符串、空数组
-                if (value == null) {
-                    continue;
-                }
-
-                // 检查是否是空数组或空集合
-                if (value instanceof java.util.Collection && ((java.util.Collection<?>) value).isEmpty()) {
-                    continue;
-                }
-
-                // 检查是否是空数组
-                if (value.getClass().isArray() && java.lang.reflect.Array.getLength(value) == 0) {
-                    continue;
-                }
-
-                // 转换为字符串并检查是否为空
-                String strValue = String.valueOf(value);
-                if (strValue.isEmpty() || "[]".equals(strValue)) {
-                    continue;
-                }
-
-                // 跳过特殊参数（以下划线开头的内部参数）
-                String fieldName = entry.getKey();
-                if (fieldName.startsWith("_")) {
-                    continue;
-                }
-
-                if (index > 0) {
-                    whereClause.append(" AND ");
-                }
-
-                // 检查是否是模糊查询（以 Fuzzy: 开头）
-                if (strValue.startsWith("Fuzzy:")) {
-                    String actualValue = strValue.substring(6); // 移除 "Fuzzy:" 前缀
-                    whereClause.append(fieldName).append(" LIKE '%").append(actualValue).append("%'");
-                } else if (strValue.startsWith("IN:")) {
-                    // IN 查询（以 IN: 开头）
-                    String actualValue = strValue.substring(3); // 移除 "IN:" 前缀
-                    // 将逗号分隔的值转换为 IN ('value1', 'value2') 格式
-                    String[] values = actualValue.split(",");
-                    StringBuilder inValues = new StringBuilder();
-                    for (int i = 0; i < values.length; i++) {
-                        if (i > 0) {
-                            inValues.append(",");
-                        }
-                        inValues.append("'").append(values[i].trim()).append("'");
-                    }
-                    whereClause.append(fieldName).append(" IN (").append(inValues).append(")");
-                } else if (fieldName.endsWith("_start")) {
-                    // 检查是否是范围查询（字段名以 _start 结尾）
-                    String baseFieldName = fieldName.substring(0, fieldName.length() - 6); // 移除 "_start"
-                    Object endValue = params.get(baseFieldName + "_end");
-
-                    if (endValue != null && !"".equals(endValue)) {
-                        // 同时有起始和结束值，构建范围查询
-                        whereClause.append(baseFieldName).append(" >= '").append(strValue).append("'");
-                        whereClause.append(" AND ").append(baseFieldName).append(" <= '").append(endValue).append("'");
-                        // 跳过后续的 _end 字段处理
-                        params.remove(baseFieldName + "_end");
-                    } else {
-                        // 只有起始值，使用 >=
-                        whereClause.append(baseFieldName).append(" >= '").append(strValue).append("'");
-                    }
-                } else if (fieldName.endsWith("_end")) {
-                    // 检查是否是范围查询（字段名以 _end 结尾）
-                    String baseFieldName = fieldName.substring(0, fieldName.length() - 4); // 移除 "_end"
-                    Object startValue = params.get(baseFieldName + "_start");
-
-                    // 如果已经有 _start 处理过了，跳过
-                    if (startValue == null || "".equals(startValue)) {
-                        // 只有结束值，使用 <=
-                        whereClause.append(baseFieldName).append(" <= '").append(strValue).append("'");
-                    }
-                    // 如果有 _start，已经被 _start 分支处理过了，这里跳过
-                } else {
-                    // 精确查询
-                    whereClause.append(fieldName).append(" = '").append(strValue).append("'");
-                }
-
-                index++;
-            }
-
-            // 如果SQL中有 ${params} 占位符，替换它
-            if (sql.contains("${params}")) {
-                if (whereClause.length() > 0) {
-                    sql = sql.replace("${params}", "AND " + whereClause);
-                } else {
-                    sql = sql.replace("${params}", "");
-                }
-            } else {
-                // 如果SQL中没有 ${params} 占位符，尝试在 WHERE 或 ORDER BY 之前插入
-                if (whereClause.length() > 0) {
-                    // 查找 WHERE 或 ORDER BY 的位置
-                    int whereIndex = sql.toUpperCase().indexOf(" WHERE ");
-                    int orderIndex = sql.toUpperCase().indexOf(" ORDER BY ");
-                    int insertIndex = -1;
-
-                    if (whereIndex != -1) {
-                        // 已有 WHERE 子句，需要在 WHERE 条件之后添加 AND 条件
-                        // 找到 ORDER BY 的位置，如果有的话
-                        int whereEndIndex = sql.length();
-                        if (orderIndex != -1 && orderIndex > whereIndex) {
-                            whereEndIndex = orderIndex;
-                        }
-                        insertIndex = whereEndIndex;
-                    } else if (orderIndex != -1) {
-                        // 没有 WHERE，但有 ORDER BY，在 ORDER BY 之前插入
-                        insertIndex = orderIndex;
-                    } else {
-                        // 既没有 WHERE 也没有 ORDER BY，在末尾添加
-                        insertIndex = sql.length();
-                    }
-
-                    if (insertIndex != -1) {
-                        if (whereIndex != -1) {
-                            // 已有 WHERE，添加 AND
-                            sql = sql.substring(0, insertIndex) + " AND " + whereClause.toString() + sql.substring(insertIndex);
-                        } else {
-                            // 没有 WHERE，添加 WHERE
-                            sql = sql.substring(0, insertIndex) + " WHERE " + whereClause.toString() + sql.substring(insertIndex);
-                        }
-                    }
-                }
-            }
-        } else {
-            sql = sql.replace("${params}", "");
-        }
-
-        return sql;
-    }
-
-    /**
      * 构建参数化动态 SQL（消除 SQL 注入）。
      * 返回 SqlWithParams：SQL 用 :wpN 占位符，值在 params Map 中。
      * 字段名经白名单校验，值全部参数化，杜绝拼接注入。
      *
-     * 语义与 buildDynamicSql 等价，仅执行方式不同（参数化 vs 拼接）。
-     * 逐分支对照：模糊查询 / IN 查询 / 范围查询 _start / 范围查询 _end / 精确查询。
+     * 支持分支：模糊查询 / IN 查询 / 范围查询 _start / 范围查询 _end / 精确查询。
      */
     private SqlWithParams buildDynamicSqlParametrized(String sqlTemplate, Map<String, Object> params) {
         String sql = sqlTemplate;
@@ -1621,10 +1501,8 @@ public class MenuService {
             return new SqlWithParams(sql, paramMap);
         }
 
-        // 复制 params：原 buildDynamicSql 在 _start 分支会调用 params.remove(_end)，
-        // 直接遍历会触发 ConcurrentModificationException，所以原方法其实依赖了
-        // LinkedHashMap 迭代序与 remove 时机。这里用 workingParams 副本避免修改入参，
-        // 并用 consumedKeys 显式标记已被 _start 消费过的 _end 键。
+        // 复制 params：避免修改入参，
+        // 并用 consumedKeys 显式标记已被 _start 消费过的 _end 键（等价于直接遍历时的 remove 语义）。
         Map<String, Object> workingParams = new LinkedHashMap<>(params);
 
         StringBuilder whereClause = new StringBuilder();
@@ -1742,8 +1620,8 @@ public class MenuService {
             index++;
         }
 
-        // ---- 处理 ${params} 占位符 / WHERE / ORDER BY 插入（与 buildDynamicSql 一致）----
-        // 注意：原方法此处无 GROUP BY 分支，仅 WHERE / ORDER BY / 末尾追加 三种情况。
+        // ---- 处理 ${params} 占位符 / WHERE / ORDER BY 插入 ----
+        // 注意：此处无 GROUP BY 分支，仅 WHERE / ORDER BY / 末尾追加 三种情况。
         if (sql.contains("${params}")) {
             if (whereClause.length() > 0) {
                 sql = sql.replace("${params}", "AND " + whereClause);
@@ -2419,8 +2297,11 @@ public class MenuService {
             }
 
             // 处理动态参数
+            Map<String, Object> masterParams = new HashMap<>();
             if (request.getParams() != null && !request.getParams().isEmpty()) {
-                finalMasterSql = buildDynamicSql(finalMasterSql, request.getParams());
+                SqlWithParams dynSwp = buildDynamicSqlParametrized(finalMasterSql, request.getParams());
+                finalMasterSql = dynSwp.getSql();
+                masterParams.putAll(dynSwp.getParams());
             }
 
             // 添加排序
@@ -2445,7 +2326,7 @@ public class MenuService {
             }
 
             // 查询主表数据
-            List<Map<String, Object>> masterData = jdbcTemplate.queryForList(finalMasterSql);
+            List<Map<String, Object>> masterData = namedParameterJdbcTemplate.queryForList(finalMasterSql, masterParams);
             response.setMasterData(masterData);
             response.setMasterTableName(menu.getPageName());
 
@@ -2514,16 +2395,18 @@ public class MenuService {
 
                         String key = String.valueOf(masterKeyValue);
 
-                        // 构建从表查询SQL
+                        // 构建从表查询SQL（字段名校验 + 参数化，杜绝 masterKeyValue 拼接注入）
                         String detailSql = detailTable.getSqlText();
                         String upperSql = detailSql.toUpperCase();
+                        validateFieldName(foreignKey);
                         String whereClause = upperSql.contains(" WHERE ")
-                            ? " AND " + foreignKey + " = " + masterKeyValue
-                            : " WHERE " + foreignKey + " = " + masterKeyValue;
+                            ? " AND " + foreignKey + " = :mkey"
+                            : " WHERE " + foreignKey + " = :mkey";
                         detailSql = detailSql + whereClause;
 
                         // 查询从表数据
-                        List<Map<String, Object>> detailRows = jdbcTemplate.queryForList(detailSql);
+                        List<Map<String, Object>> detailRows =
+                            namedParameterJdbcTemplate.queryForList(detailSql, Map.of("mkey", masterKeyValue));
                         if (!detailRows.isEmpty()) {
                             groupedData.put(key, detailRows);
                         }
@@ -2946,8 +2829,11 @@ public class MenuService {
             }
 
             // 处理动态参数
+            Map<String, Object> masterParams = new HashMap<>();
             if (request.getParams() != null && !request.getParams().isEmpty()) {
-                finalMasterSql = buildDynamicSql(finalMasterSql, request.getParams());
+                SqlWithParams dynSwp = buildDynamicSqlParametrized(finalMasterSql, request.getParams());
+                finalMasterSql = dynSwp.getSql();
+                masterParams.putAll(dynSwp.getParams());
             }
 
             // 添加排序
@@ -2977,7 +2863,7 @@ public class MenuService {
             // 使用 SXSSFWorkbook 进行流式写入
             try (org.apache.poi.xssf.streaming.SXSSFWorkbook workbook = new org.apache.poi.xssf.streaming.SXSSFWorkbook()) {
                 // 导出主表数据
-                exportMasterSheet(workbook, menu, config, finalMasterSql, i18nRoot);
+                exportMasterSheet(workbook, menu, config, finalMasterSql, masterParams, i18nRoot);
 
                 // 导出从表数据
                 if (request.getIncludeDetailTables() != null && request.getIncludeDetailTables()
@@ -3000,7 +2886,7 @@ public class MenuService {
      * 导出主表数据
      */
     private void exportMasterSheet(org.apache.poi.xssf.streaming.SXSSFWorkbook workbook, SysMenu menu,
-                                     MenuConfigDO config, String sql,
+                                     MenuConfigDO config, String sql, Map<String, Object> params,
                                      com.fasterxml.jackson.databind.JsonNode i18nRoot) {
         org.apache.poi.ss.usermodel.Sheet sheet = workbook.createSheet(menu.getPageName());
 
@@ -3043,7 +2929,7 @@ public class MenuService {
 
         while (true) {
             String limitSql = sql + " LIMIT " + batchSize + " OFFSET " + offset;
-            List<Map<String, Object>> batchData = jdbcTemplate.queryForList(limitSql);
+            List<Map<String, Object>> batchData = namedParameterJdbcTemplate.queryForList(limitSql, params);
 
             if (batchData.isEmpty()) {
                 break;
@@ -3143,12 +3029,14 @@ public class MenuService {
 
                     String detailSql = detailTable.getSqlText();
                     String upperSql = detailSql.toUpperCase();
+                    validateFieldName(detailTable.getForeignKey());
                     String whereClause = upperSql.contains(" WHERE ")
-                        ? " AND " + detailTable.getForeignKey() + " = " + masterKeyValue
-                        : " WHERE " + detailTable.getForeignKey() + " = " + masterKeyValue;
+                        ? " AND " + detailTable.getForeignKey() + " = :mkey"
+                        : " WHERE " + detailTable.getForeignKey() + " = :mkey";
                     detailSql = detailSql + whereClause;
 
-                    List<Map<String, Object>> detailRows = jdbcTemplate.queryForList(detailSql);
+                    List<Map<String, Object>> detailRows =
+                        namedParameterJdbcTemplate.queryForList(detailSql, Map.of("mkey", masterKeyValue));
 
                     for (Map<String, Object> row : detailRows) {
                         org.apache.poi.ss.usermodel.Row dataRow = sheet.createRow(sheet.getLastRowNum() + 1);
@@ -3251,12 +3139,15 @@ public class MenuService {
         }
 
         // 应用查询参数（可选）
+        Map<String, Object> queryParams = new HashMap<>();
         if (request.getParams() != null && !request.getParams().isEmpty()) {
-            sql = buildDynamicSql(sql, request.getParams());
+            SqlWithParams dynSwp = buildDynamicSqlParametrized(sql, request.getParams());
+            sql = dynSwp.getSql();
+            queryParams.putAll(dynSwp.getParams());
         }
 
         // 执行SQL查询
-        List<Map<String, Object>> rawData = jdbcTemplate.queryForList(sql);
+        List<Map<String, Object>> rawData = namedParameterJdbcTemplate.queryForList(sql, queryParams);
 
         // 构建树形结构 - 根据配置选择分组模式或父子关系模式
         if (treeTableConfig.isGroupMode()) {
@@ -3663,41 +3554,10 @@ public class MenuService {
     }
 
     /**
-     * 追加WHERE条件到SQL
-     * @param sql 原始SQL
-     * @param params WHERE条件参数
-     * @return 添加了WHERE条件的SQL
-     */
-    private String appendWhereConditions(String sql, Map<String, Object> params) {
-        if (params == null || params.isEmpty()) {
-            return sql;
-        }
-
-        String upperSql = sql.toUpperCase();
-        boolean hasWhere = upperSql.contains(" WHERE ");
-
-        StringBuilder conditions = new StringBuilder();
-        for (Map.Entry<String, Object> entry : params.entrySet()) {
-            if (conditions.length() > 0) {
-                conditions.append(" AND ");
-            }
-            conditions.append(entry.getKey()).append(" = '").append(entry.getValue()).append("'");
-        }
-
-        if (conditions.length() == 0) {
-            return sql;
-        }
-
-        String whereClause = hasWhere ? " AND " : " WHERE ";
-        return sql + whereClause + conditions;
-    }
-
-    /**
      * 参数化追加 WHERE 条件（主从表/树表关联用）。
      * 关联值作为命名参数传入，杜绝拼接注入。
      * 字段名经白名单校验。
      *
-     * 语义与 appendWhereConditions 等价，仅执行方式不同（参数化 vs 拼接）。
      * 返回 SqlWithParams：SQL 用 :rpN 占位符，值在 params Map 中。
      */
     private SqlWithParams appendWhereConditionsParametrized(String sql, Map<String, Object> params) {
