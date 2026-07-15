@@ -5,6 +5,7 @@ import com.example.wms.exception.BusinessException;
 import com.example.wms.modules.system.dto.config.ProcedureParamConfigDO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -146,77 +147,79 @@ public class ProcedureExecutor {
             String returnType,
             Set<String> passwordFields) {
 
-        Connection conn = null;
-        CallableStatement cs = null;
-        ResultSet rs = null;
+        final String finalCallStatement = callStatement;
 
-        try {
-            conn = Objects.requireNonNull(jdbcTemplate.getDataSource(), "DataSource cannot be null").getConnection();
-            cs = conn.prepareCall(callStatement);
+        // 使用 ConnectionCallback 让 Spring 事务管理器统一获取/释放连接，
+        // 确保存储过程执行参与 @Transactional 事务上下文与 HikariCP 连接代理，
+        // 避免直接 getDataSource().getConnection() 导致的连接泄漏与事务隔离问题。
+        return jdbcTemplate.execute((ConnectionCallback<com.baomidou.mybatisplus.extension.plugins.pagination.Page<Map<String, Object>>>) conn -> {
+            // cs 由 try-with-resources 自动关闭
+            // conn 由 ConnectionCallback 框架自动释放，不要手动 close
+            // rs 在循环内及时关闭，避免占用资源
+            try (CallableStatement cs = conn.prepareCall(finalCallStatement)) {
 
-            // 设置执行超时
-            cs.setQueryTimeout(DEFAULT_TIMEOUT);
+                // 设置执行超时
+                cs.setQueryTimeout(DEFAULT_TIMEOUT);
 
-            // 1. 设置IN参数
-            setInParameters(cs, paramConfigs, context, passwordFields);
+                // 1. 设置IN参数
+                setInParameters(cs, paramConfigs, context, passwordFields);
 
-            // 2. 注册OUT参数
-            registerOutParameters(cs, paramConfigs);
+                // 2. 注册OUT参数
+                registerOutParameters(cs, paramConfigs);
 
-            // 3. 执行存储过程
-            cs.execute();
+                // 3. 执行存储过程
+                cs.execute();
 
-            // 4. 处理返回结果
-            com.baomidou.mybatisplus.extension.plugins.pagination.Page<Map<String, Object>> resultPage =
-                new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 500);
+                // 4. 处理返回结果
+                com.baomidou.mybatisplus.extension.plugins.pagination.Page<Map<String, Object>> resultPage =
+                    new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 500);
 
-            if ("resultSet".equals(returnType) || "both".equals(returnType)) {
-                // 获取结果集
-                rs = cs.getResultSet();
-                if (rs != null) {
-                    List<Map<String, Object>> records = new ArrayList<>();
-                    while (rs.next()) {
-                        records.add(resultSetToMap(rs));
-                    }
-                    resultPage.setRecords(records);
-                    resultPage.setTotal(records.size());
-                }
-            }
-
-            if ("outParams".equals(returnType) || "both".equals(returnType)) {
-                // 获取OUT参数
-                Map<String, Object> outParams = extractOutParameters(cs, paramConfigs);
-
-                if ("outParams".equals(returnType)) {
-                    // 只有OUT参数时，将结果放在单条记录中
-                    List<Map<String, Object>> records = new ArrayList<>();
-                    records.add(outParams);
-                    resultPage.setRecords(records);
-                    resultPage.setTotal(1);
-                } else if ("both".equals(returnType) && !outParams.isEmpty()) {
-                    // 两者都有时，将OUT参数添加到每条记录中
-                    for (Map<String, Object> record : resultPage.getRecords()) {
-                        record.putAll(outParams);
+                if ("resultSet".equals(returnType) || "both".equals(returnType)) {
+                    // 获取结果集
+                    try (ResultSet rs = cs.getResultSet()) {
+                        if (rs != null) {
+                            List<Map<String, Object>> records = new ArrayList<>();
+                            while (rs.next()) {
+                                records.add(resultSetToMap(rs));
+                            }
+                            resultPage.setRecords(records);
+                            resultPage.setTotal(records.size());
+                        }
                     }
                 }
+
+                if ("outParams".equals(returnType) || "both".equals(returnType)) {
+                    // 获取OUT参数
+                    Map<String, Object> outParams = extractOutParameters(cs, paramConfigs);
+
+                    if ("outParams".equals(returnType)) {
+                        // 只有OUT参数时，将结果放在单条记录中
+                        List<Map<String, Object>> records = new ArrayList<>();
+                        records.add(outParams);
+                        resultPage.setRecords(records);
+                        resultPage.setTotal(1);
+                    } else if ("both".equals(returnType) && !outParams.isEmpty()) {
+                        // 两者都有时，将OUT参数添加到每条记录中
+                        for (Map<String, Object> record : resultPage.getRecords()) {
+                            record.putAll(outParams);
+                        }
+                    }
+                }
+
+                // 如果没有任何返回，返回空结果
+                if (resultPage.getRecords() == null || resultPage.getRecords().isEmpty()) {
+                    resultPage.setRecords(new ArrayList<>());
+                    resultPage.setTotal(0);
+                }
+
+                log.info("存储过程执行成功 - 返回记录数: {}", resultPage.getRecords().size());
+                return resultPage;
+
+            } catch (SQLException e) {
+                log.error("执行存储过程失败: {}", e.getMessage(), e);
+                throw new BusinessException("执行存储过程失败: " + e.getMessage());
             }
-
-            // 如果没有任何返回，返回空结果
-            if (resultPage.getRecords() == null || resultPage.getRecords().isEmpty()) {
-                resultPage.setRecords(new ArrayList<>());
-                resultPage.setTotal(0);
-            }
-
-            log.info("存储过程执行成功 - 返回记录数: {}", resultPage.getRecords().size());
-            return resultPage;
-
-        } catch (SQLException e) {
-            log.error("执行存储过程失败: {}", e.getMessage(), e);
-            throw new BusinessException("执行存储过程失败: " + e.getMessage());
-        } finally {
-            // 关闭资源
-            closeResources(rs, cs, conn);
-        }
+        });
     }
 
     /**
@@ -549,7 +552,12 @@ public class ProcedureExecutor {
 
     /**
      * 关闭数据库资源
+     *
+     * @deprecated 改用 ConnectionCallback + try-with-resources 后，连接由 Spring 事务管理器
+     *             统一获取/释放，CallableStatement 与 ResultSet 由 try-with-resources 自动关闭，
+     *             本方法当前无调用方，保留以兼容潜在的外部调用。
      */
+    @Deprecated
     private void closeResources(ResultSet rs, CallableStatement cs, Connection conn) {
         try {
             if (rs != null) {
