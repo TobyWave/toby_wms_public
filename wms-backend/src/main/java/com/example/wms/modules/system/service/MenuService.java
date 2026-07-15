@@ -72,6 +72,19 @@ public class MenuService {
     private ProcedureExecutor procedureExecutor;
 
     /**
+     * 动态查询字段名白名单正则：只允许字母/数字/下划线，杜绝字段名注入。
+     * 字段名来自前端 params 的 key，不能参数化（SQL 结构的一部分），必须校验。
+     */
+    private static final java.util.regex.Pattern FIELD_NAME_PATTERN =
+        java.util.regex.Pattern.compile("^[a-zA-Z_][a-zA-Z0-9_]*$");
+
+    private void validateFieldName(String fieldName) {
+        if (fieldName == null || !FIELD_NAME_PATTERN.matcher(fieldName).matches()) {
+            throw new BusinessException("非法查询字段名: " + fieldName);
+        }
+    }
+
+    /**
      * 获取当前登录用户名
      * @return 用户名，如果未登录返回null
      */
@@ -1587,6 +1600,191 @@ public class MenuService {
         }
 
         return sql;
+    }
+
+    /**
+     * 构建参数化动态 SQL（消除 SQL 注入）。
+     * 返回 SqlWithParams：SQL 用 :wpN 占位符，值在 params Map 中。
+     * 字段名经白名单校验，值全部参数化，杜绝拼接注入。
+     *
+     * 语义与 buildDynamicSql 等价，仅执行方式不同（参数化 vs 拼接）。
+     * 逐分支对照：模糊查询 / IN 查询 / 范围查询 _start / 范围查询 _end / 精确查询。
+     */
+    private SqlWithParams buildDynamicSqlParametrized(String sqlTemplate, Map<String, Object> params) {
+        String sql = sqlTemplate;
+        Map<String, Object> paramMap = new LinkedHashMap<>();
+
+        if (params == null || params.isEmpty()) {
+            if (sql.contains("${params}")) {
+                sql = sql.replace("${params}", "");
+            }
+            return new SqlWithParams(sql, paramMap);
+        }
+
+        // 复制 params：原 buildDynamicSql 在 _start 分支会调用 params.remove(_end)，
+        // 直接遍历会触发 ConcurrentModificationException，所以原方法其实依赖了
+        // LinkedHashMap 迭代序与 remove 时机。这里用 workingParams 副本避免修改入参，
+        // 并用 consumedKeys 显式标记已被 _start 消费过的 _end 键。
+        Map<String, Object> workingParams = new LinkedHashMap<>(params);
+
+        StringBuilder whereClause = new StringBuilder();
+        java.util.Set<String> consumedKeys = new java.util.HashSet<>();
+        int paramSeq = 0;
+        int index = 0;
+
+        for (Map.Entry<String, Object> entry : workingParams.entrySet()) {
+            Object value = entry.getValue();
+            String fieldName = entry.getKey();
+
+            if (consumedKeys.contains(fieldName)) {
+                continue;
+            }
+
+            // 跳过 null 值
+            if (value == null) {
+                continue;
+            }
+
+            // 跳过空集合
+            if (value instanceof java.util.Collection && ((java.util.Collection<?>) value).isEmpty()) {
+                continue;
+            }
+
+            // 跳过空数组
+            if (value.getClass().isArray() && java.lang.reflect.Array.getLength(value) == 0) {
+                continue;
+            }
+
+            // 转字符串并跳过空串 / "[]"
+            String strValue = String.valueOf(value);
+            if (strValue.isEmpty() || "[]".equals(strValue)) {
+                continue;
+            }
+
+            // 跳过下划线开头的内部参数
+            if (fieldName.startsWith("_")) {
+                continue;
+            }
+
+            if (index > 0) {
+                whereClause.append(" AND ");
+            }
+
+            // ---- 模糊查询（Fuzzy: 前缀）----
+            if (strValue.startsWith("Fuzzy:")) {
+                String actualValue = strValue.substring(6);
+                validateFieldName(fieldName);
+                String pName = "wp" + (paramSeq++);
+                whereClause.append(fieldName).append(" LIKE :").append(pName);
+                paramMap.put(pName, "%" + actualValue + "%");
+            }
+            // ---- IN 查询（IN: 前缀）----
+            else if (strValue.startsWith("IN:")) {
+                String actualValue = strValue.substring(3);
+                String[] values = actualValue.split(",");
+                validateFieldName(fieldName);
+                StringBuilder inPlaceholders = new StringBuilder();
+                for (int i = 0; i < values.length; i++) {
+                    if (i > 0) {
+                        inPlaceholders.append(",");
+                    }
+                    String pName = "wp" + (paramSeq++);
+                    inPlaceholders.append(":").append(pName);
+                    paramMap.put(pName, values[i].trim());
+                }
+                whereClause.append(fieldName).append(" IN (").append(inPlaceholders).append(")");
+            }
+            // ---- 范围查询起始（_start 后缀）----
+            else if (fieldName.endsWith("_start")) {
+                String baseFieldName = fieldName.substring(0, fieldName.length() - 6);
+                validateFieldName(baseFieldName);
+                Object endValue = workingParams.get(baseFieldName + "_end");
+
+                if (endValue != null && !"".equals(String.valueOf(endValue))) {
+                    // 同时有起始和结束值，构建范围查询
+                    String startP = "wp" + (paramSeq++);
+                    String endP = "wp" + (paramSeq++);
+                    paramMap.put(startP, strValue);
+                    paramMap.put(endP, String.valueOf(endValue));
+                    whereClause.append(baseFieldName).append(" >= :").append(startP)
+                               .append(" AND ").append(baseFieldName).append(" <= :").append(endP);
+                    // 标记 _end 已被消费（等价于原方法的 params.remove(_end)）
+                    consumedKeys.add(baseFieldName + "_end");
+                } else {
+                    // 只有起始值，使用 >=
+                    String startP = "wp" + (paramSeq++);
+                    paramMap.put(startP, strValue);
+                    whereClause.append(baseFieldName).append(" >= :").append(startP);
+                }
+            }
+            // ---- 范围查询结束（_end 后缀）----
+            else if (fieldName.endsWith("_end")) {
+                String baseFieldName = fieldName.substring(0, fieldName.length() - 4);
+                validateFieldName(baseFieldName);
+                Object startValue = workingParams.get(baseFieldName + "_start");
+
+                // 若有 _start，已被 _start 分支处理（通过 consumedKeys 跳过），这里只处理独立 _end
+                if (startValue == null || "".equals(String.valueOf(startValue))) {
+                    String pName = "wp" + (paramSeq++);
+                    paramMap.put(pName, strValue);
+                    whereClause.append(baseFieldName).append(" <= :").append(pName);
+                }
+                // 若有 _start，跳过（已被 _start 分支消费）
+            }
+            // ---- 精确查询 ----
+            else {
+                validateFieldName(fieldName);
+                String pName = "wp" + (paramSeq++);
+                whereClause.append(fieldName).append(" = :").append(pName);
+                paramMap.put(pName, strValue);
+            }
+
+            index++;
+        }
+
+        // ---- 处理 ${params} 占位符 / WHERE / ORDER BY 插入（与 buildDynamicSql 一致）----
+        // 注意：原方法此处无 GROUP BY 分支，仅 WHERE / ORDER BY / 末尾追加 三种情况。
+        if (sql.contains("${params}")) {
+            if (whereClause.length() > 0) {
+                sql = sql.replace("${params}", "AND " + whereClause);
+            } else {
+                sql = sql.replace("${params}", "");
+            }
+        } else {
+            // 无 ${params} 占位符，尝试在 WHERE 或 ORDER BY 处插入
+            if (whereClause.length() > 0) {
+                int whereIndex = sql.toUpperCase().indexOf(" WHERE ");
+                int orderIndex = sql.toUpperCase().indexOf(" ORDER BY ");
+                int insertIndex = -1;
+
+                if (whereIndex != -1) {
+                    // 已有 WHERE：插入点为 WHERE 子句结尾（若有 ORDER BY 且在 WHERE 之后，则为 ORDER BY 位置）
+                    int whereEndIndex = sql.length();
+                    if (orderIndex != -1 && orderIndex > whereIndex) {
+                        whereEndIndex = orderIndex;
+                    }
+                    insertIndex = whereEndIndex;
+                } else if (orderIndex != -1) {
+                    // 无 WHERE 但有 ORDER BY，在 ORDER BY 之前插入
+                    insertIndex = orderIndex;
+                } else {
+                    // 既无 WHERE 也无 ORDER BY，追加到末尾
+                    insertIndex = sql.length();
+                }
+
+                if (insertIndex != -1) {
+                    if (whereIndex != -1) {
+                        // 已有 WHERE，添加 AND
+                        sql = sql.substring(0, insertIndex) + " AND " + whereClause.toString() + sql.substring(insertIndex);
+                    } else {
+                        // 无 WHERE，添加 WHERE
+                        sql = sql.substring(0, insertIndex) + " WHERE " + whereClause.toString() + sql.substring(insertIndex);
+                    }
+                }
+            }
+        }
+
+        return new SqlWithParams(sql, paramMap);
     }
 
     /**
