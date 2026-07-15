@@ -252,6 +252,13 @@ npm run preview  # 预览构建产物
 - **IDEA/VSCode 个人配置不入库**：`.idea/workspace.xml`、`.vscode/settings.json` 等已在 `.gitignore`；每台机器各自配置 Project SDK（macOS 上装 JDK 21 即可，不要求固定 vendor 名）。
 - 前端代理 `/api`、`/uploads` → `localhost:8080`，跨平台一致；改后端端口去改 `wms-frontend/vite.config.ts`。
 
+### 环境变量与凭据（重要）
+- **本地开发零配置启动**：`application.yml` 的 dev profile 已给出默认值（`DB_PASSWORD=changeme`、`JWT_SECRET=dev-only-jwt-secret-...32b`）。IDEA 直接 Run / `mvn spring-boot:run` 即可，**不需要设任何环境变量**。
+- **`.env.example` 是文档不是配置**：项目未引入 dotenv 库，Spring **不会自动读取** `.env` 文件。它只是"项目依赖哪些环境变量"的清单。需要覆盖默认值时，在 IDEA Run Configuration → Environment Variables 手动填，或在操作系统层注入。
+- **生产部署必须注入真实凭据**：`config/application-prod.yml` 的 `JWT_SECRET`/`DB_PASSWORD` 默认值为空，`JwtUtils` 启动时会 fail-fast 校验（拒绝空值、示例值、<32 字节的密钥）。Docker 部署用 `-e JWT_SECRET=xxx -e DB_PASSWORD=xxx` 注入。
+- **凭据不进 jar**：`pom.xml` 配置了打包时排除 `application*.yml`，jar 内无任何配置文件；运行时通过 `--spring.config.additional-location=config/` 加载外置配置（`Dockerfile` 已处理）。
+- **本地覆盖示例**：要临时连别的库，在 IDEA Run Configuration → Environment variables 填 `DB_HOST=192.168.1.100`（覆盖 dev 默认 localhost），无需改代码。
+
 ### OS 产物忽略
 `.DS_Store`、`._*`、`.Spotlight-V100`、`.Trashes`（mac）、`Thumbs.db`、`Desktop.ini`（win）均已忽略。若发现新混入，扩 `.gitignore` 而非手动删。
 
