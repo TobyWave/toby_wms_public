@@ -3693,6 +3693,48 @@ public class MenuService {
     }
 
     /**
+     * 参数化追加 WHERE 条件（主从表/树表关联用）。
+     * 关联值作为命名参数传入，杜绝拼接注入。
+     * 字段名经白名单校验。
+     *
+     * 语义与 appendWhereConditions 等价，仅执行方式不同（参数化 vs 拼接）。
+     * 返回 SqlWithParams：SQL 用 :rpN 占位符，值在 params Map 中。
+     */
+    private SqlWithParams appendWhereConditionsParametrized(String sql, Map<String, Object> params) {
+        if (params == null || params.isEmpty()) {
+            return SqlWithParams.of(sql);
+        }
+
+        Map<String, Object> paramMap = new LinkedHashMap<>();
+        StringBuilder conditions = new StringBuilder();
+        int seq = 0;
+
+        for (Map.Entry<String, Object> entry : params.entrySet()) {
+            String fieldName = entry.getKey();
+            Object value = entry.getValue();
+            if (value == null) continue;
+
+            validateFieldName(fieldName);
+
+            if (conditions.length() > 0) {
+                conditions.append(" AND ");
+            }
+            String pName = "rp" + (seq++);
+            conditions.append(fieldName).append(" = :").append(pName);
+            paramMap.put(pName, value);
+        }
+
+        if (conditions.length() == 0) {
+            return SqlWithParams.of(sql);
+        }
+
+        String upperSql = sql.toUpperCase();
+        boolean hasWhere = upperSql.contains(" WHERE ");
+        String whereKeyword = hasWhere ? " AND " : " WHERE ";
+        return new SqlWithParams(sql + whereKeyword + conditions, paramMap);
+    }
+
+    /**
      * 解析存储过程参数配置JSON字符串
      * @param procedureParams JSON格式的参数配置字符串
      * @return 参数配置列表
