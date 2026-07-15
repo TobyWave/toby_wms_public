@@ -89,6 +89,16 @@ public class MenuService {
     private ProcedureExecutor procedureExecutor;
 
     /**
+     * 动态 SQL 事务执行器（独立 Bean）。
+     *
+     * <p>提取自本类的原 executeCustomSql 逻辑：后者是 private + 同类自调用，Spring AOP 代理不拦截，
+     * {@link Transactional} 完全失效（多条 SQL 中途失败不会回滚）。
+     * 改为注入此独立 Bean，通过代理对象调用其 public 方法，事务织入点才能正常工作。
+     */
+    @Autowired
+    private MenuDynamicSqlExecutor dynamicSqlExecutor;
+
+    /**
      * 动态查询字段名白名单正则：只允许字母/数字/下划线，杜绝字段名注入。
      * 字段名来自前端 params 的 key，不能参数化（SQL 结构的一部分），必须校验。
      */
@@ -900,39 +910,73 @@ public class MenuService {
     }
 
     /**
-     * 执行自定义SQL（增删改）
+     * 执行自定义SQL（增删改 / 查询）。
+     *
+     * <p>事务行为说明：写操作（delete/add/edit、非 SELECT 的 custom）经
+     * {@link MenuDynamicSqlExecutor#executeTransactionally(Long, List, String)} 在独立 Bean 中执行，
+     * 该方法标注 {@link Transactional}，跨 Bean 调用走 Spring AOP 代理，事务真正生效——多条 SQL 任一失败全部回滚。
+     *
+     * <p>历史问题：本方法原为 private + {@code @Transactional}，且被 {@code queryDynamicData} 同类自调用，
+     * Spring AOP 代理无法拦截，事务完全失效。事务现已下沉至 {@link MenuDynamicSqlExecutor}（独立 Bean）。
+     *
+     * <p>SELECT 查询（custom 以 SELECT 开头、export）无副作用，无需事务，直接通过
+     * {@link #namedParameterJdbcTemplate} 本地执行。
+     *
      * @param menuId 菜单ID
      * @param sql SQL语句
      * @param params 参数
      * @param action 操作类型
      * @return 执行结果
      */
-    @Transactional(rollbackFor = Exception.class)
     private IPage<Map<String, Object>> executeCustomSql(Long menuId, String sql, Map<String, Object> params, String action) {
         // 检测是否为多条SQL(通过分号数量判断)
         int semicolonCount = sql.length() - sql.replace(";", "").length();
 
         if (semicolonCount > 1) {
-            // 多条SQL,使用批量执行逻辑
-            return executeMultipleSql(menuId, sql, params, action);
+            // 多条SQL：构建参数化列表后统一交给 executor 在单事务内执行。
+            // 注意：多 SQL 仅支持写操作（多 SELECT 经此路径无意义——多结果集无法合并返回）。
+            List<SqlWithParams> sqlList = buildMultipleSqlWithParams(menuId, sql, params, action);
+            return dynamicSqlExecutor.executeTransactionally(menuId, sqlList, action);
         } else {
-            // 单条SQL,使用原有逻辑
-            return executeSingleSql(menuId, sql, params, action);
+            // 单条SQL：先构建参数化 SqlWithParams
+            SqlWithParams built = buildSingleSqlWithParams(menuId, sql, params, action);
+
+            // SELECT/custom-SELECT/export 路径：查询无副作用，不走事务 executor，直接本地执行。
+            if (("custom".equals(action) || "export".equals(action))
+                    && built.getSql().trim().toUpperCase().startsWith("SELECT")) {
+                return executeBuiltQuery(built);
+            }
+
+            // 其余写操作（delete/add/edit/非SELECT custom）：交给 executor 执行（单条也在事务中，行为与多条一致）。
+            return dynamicSqlExecutor.executeTransactionally(menuId, java.util.Collections.singletonList(built), action);
         }
     }
 
     /**
-     * 执行多条SQL语句
-     * 所有SQL在单个事务中执行,任何失败则全部回滚
+     * 本地执行单条已构建的查询 SQL（SELECT 路径，不走事务 executor）。
+     */
+    private IPage<Map<String, Object>> executeBuiltQuery(SqlWithParams built) {
+        List<Map<String, Object>> results = namedParameterJdbcTemplate.queryForList(built.getSql(), built.getParams());
+        Page<Map<String, Object>> page = new Page<>(1, results.size(), results.size());
+        page.setRecords(results);
+        return page;
+    }
+
+    /**
+     * 构建多条参数化 SQL（不执行）。
      *
-     * @param menuId 菜单ID
+     * <p>解析分号分隔的多条 SQL，逐条参数化为 {@link SqlWithParams}，返回列表交由
+     * {@link MenuDynamicSqlExecutor#executeTransactionally(Long, List, String)} 在单事务内执行。
+     * 执行时的逐条失败处理（日志、回滚）已下沉至 executor。
+     *
+     * @param menuId 菜单ID（仅日志）
      * @param sql SQL文本(包含多条用分号分隔的SQL)
      * @param params 参数
      * @param action 操作类型
-     * @return 执行结果
+     * @return 参数化后的 SQL 列表
      */
-    private IPage<Map<String, Object>> executeMultipleSql(Long menuId, String sql, Map<String, Object> params, String action) {
-        log.info("检测到多条SQL语句,开始批量执行");
+    private List<SqlWithParams> buildMultipleSqlWithParams(Long menuId, String sql, Map<String, Object> params, String action) {
+        log.info("检测到多条SQL语句，开始构建参数化列表");
 
         // 解析多条SQL
         List<String> sqlStatements;
@@ -951,97 +995,38 @@ public class MenuService {
             throw e;
         }
 
-        log.info("解析到{}条SQL语句,开始执行", sqlStatements.size());
+        log.info("解析到{}条SQL语句，开始参数化", sqlStatements.size());
 
-        // 记录执行结果
-        List<SqlExecutionResult> executionResults = new ArrayList<>();
-
-        try {
-            // 依次执行每条SQL
-            for (int i = 0; i < sqlStatements.size(); i++) {
-                String singleSql = sqlStatements.get(i);
-                long startTime = System.currentTimeMillis();
-
-                try {
-                    log.info("执行第{}/{}条SQL: {}", i + 1, sqlStatements.size(), singleSql);
-
-                    // 执行单条SQL
-                    IPage<Map<String, Object>> result = executeSingleSql(menuId, singleSql, params, action);
-
-                    long executionTime = System.currentTimeMillis() - startTime;
-
-                    // 记录成功结果
-                    SqlExecutionResult execResult = SqlExecutionResult.success(
-                            i + 1,
-                            singleSql,
-                            executionTime,
-                            null // 影响行数需要从JDBC中获取,这里简化处理
-                    );
-                    executionResults.add(execResult);
-
-                    log.info("第{}/{}条SQL执行成功,耗时{}ms", i + 1, sqlStatements.size(), executionTime);
-
-                } catch (Exception e) {
-                    long executionTime = System.currentTimeMillis() - startTime;
-
-                    // 记录失败结果
-                    SqlExecutionResult execResult = SqlExecutionResult.failure(
-                            i + 1,
-                            singleSql,
-                            e.getMessage(),
-                            executionTime
-                    );
-                    executionResults.add(execResult);
-
-                    // 抛出异常,触发事务回滚
-                    String errorMsg = String.format(
-                            "执行第%d/%d条SQL失败: %s。事务已回滚。",
-                            i + 1,
-                            sqlStatements.size(),
-                            e.getMessage()
-                    );
-                    log.error(errorMsg);
-                    log.error("失败的SQL: {}", singleSql);
-
-                    // 输出已执行的SQL结果
-                    if (!executionResults.isEmpty()) {
-                        log.error("已执行的SQL:");
-                        for (SqlExecutionResult result : executionResults) {
-                            log.error("  - {}", result.getDescription());
-                        }
-                    }
-
-                    throw new BusinessException(errorMsg, e);
-                }
-            }
-
-            // 所有SQL执行成功
-            log.info("所有{}条SQL执行成功", sqlStatements.size());
-
-            // 返回成功结果
-            Page<Map<String, Object>> page = new Page<>(1, 1, 0);
-            page.setRecords(new java.util.ArrayList<>());
-            return page;
-
-        } catch (BusinessException e) {
-            // 重新抛出业务异常
-            throw e;
-        } catch (Exception e) {
-            // 其他异常也抛出,触发回滚
-            throw new BusinessException("执行多条SQL时发生异常: " + e.getMessage(), e);
+        // 逐条构建参数化 SQL（不执行）
+        List<SqlWithParams> builtList = new ArrayList<>();
+        for (int i = 0; i < sqlStatements.size(); i++) {
+            String singleSql = sqlStatements.get(i);
+            SqlWithParams built = buildSingleSqlWithParams(menuId, singleSql, params, action);
+            builtList.add(built);
+            log.info("第 {}/{} 条 SQL 已构建: {}", i + 1, sqlStatements.size(), built.getSql());
         }
+
+        return builtList;
     }
 
     /**
-     * 执行单条SQL语句
+     * 构建单条参数化 SQL（不执行）。
+     *
+     * <p>把原始 SQL 模板中的 {@code #{fieldName}} 占位符替换为命名参数占位符（如 {@code :sp_fieldName}），
+     * 用户输入值入 {@code sqlParams} Map，交由 {@link NamedParameterJdbcTemplate} 绑定。
+     * 受控系统值（雪花ID、默认值、Boolean、__KEEP_ORIGINAL__）保持字面量替换。
+     *
+     * <p>本方法是纯构建逻辑，不接触 JDBC。执行（含事务）由
+     * {@link MenuDynamicSqlExecutor#executeTransactionally(Long, List, String)} 或本类的 {@link #executeBuiltQuery} 完成。
+     * 这样拆分是为了让事务边界从 private 自调用（失效）移到独立 Bean（生效）。
      *
      * @param menuId 菜单ID
      * @param sql SQL语句
      * @param params 参数
      * @param action 操作类型
-     * @return 执行结果
+     * @return 参数化 SQL + 参数 Map
      */
-    private IPage<Map<String, Object>> executeSingleSql(Long menuId, String sql, Map<String, Object> params, String action) {
+    private SqlWithParams buildSingleSqlWithParams(Long menuId, String sql, Map<String, Object> params, String action) {
         // 移除特殊参数
         Map<String, Object> cleanParams = new java.util.HashMap<>(params);
         cleanParams.remove("_action");
@@ -1234,64 +1219,20 @@ public class MenuService {
         // 将 password = '__KEEP_ORIGINAL__' 替换为 password = password
         processedSql = processedSql.replaceAll("(\\w+)\\s*=\\s*'__KEEP_ORIGINAL__'", "$1 = $1");
 
-        // 记录最终执行的SQL（用于调试）
-        log.info("执行SQL操作 - action: {}, SQL: {}", action, processedSql);
+        // 记录最终构建的 SQL（用于调试；执行日志在 executor / executeBuiltQuery 中输出）
+        log.info("构建SQL操作 - action: {}, SQL: {}", action, processedSql);
 
-        try {
-            if ("delete".equals(action)) {
-                // 删除操作：使用 namedParameterJdbcTemplate.update 带 sqlParams 绑定参数值。
-                // NamedParameterJdbcTemplate 无 execute(String, Map) 等价方法，update 对 DELETE 同样可用。
-                int affectedRows = namedParameterJdbcTemplate.update(processedSql, sqlParams);
-                log.info("delete 操作影响了 {} 行", affectedRows);
-                // 返回空结果
-                Page<Map<String, Object>> page = new Page<>(1, 1, 0);
-                page.setRecords(new java.util.ArrayList<>());
-                return page;
-            } else if ("add".equals(action) || "edit".equals(action)) {
-                // 新增或修改操作 - 使用 update() 方法获取受影响的行数
-                int affectedRows = namedParameterJdbcTemplate.update(processedSql, sqlParams);
-                log.info("{} 操作影响了 {} 行", action, affectedRows);
-                // 返回包含受影响行数的结果
-                Page<Map<String, Object>> page = new Page<>(1, 1, affectedRows > 0 ? 1 : 0);
-                page.setRecords(new java.util.ArrayList<>());
-                // 将受影响行数放在 total 字段中，便于前端判断
-                page.setTotal(affectedRows);
-                return page;
-            }
-            else if ("custom".equals(action)) {
-                // 自定义操作 - 执行 SQL 并返回查询结果
-                // 如果 SQL 是 SELECT 查询，返回结果
-                if (processedSql.trim().toUpperCase().startsWith("SELECT")) {
-                    List<Map<String, Object>> results = namedParameterJdbcTemplate.queryForList(processedSql, sqlParams);
-                    Page<Map<String, Object>> page = new Page<>(1, results.size(), results.size());
-                    page.setRecords(results);
-                    return page;
-                } else {
-                    // 非查询SQL，执行后返回空结果
-                    int affectedRows = namedParameterJdbcTemplate.update(processedSql, sqlParams);
-                    log.info("custom 非 SELECT 操作影响了 {} 行", affectedRows);
-                    Page<Map<String, Object>> page = new Page<>(1, 1, 0);
-                    page.setRecords(new java.util.ArrayList<>());
-                    return page;
-                }
-            }
-            else if ("export".equals(action)) {
-                // 导出操作 - 执行 SQL 并返回查询结果
-                if (processedSql.trim().toUpperCase().startsWith("SELECT")) {
-                    List<Map<String, Object>> results = namedParameterJdbcTemplate.queryForList(processedSql, sqlParams);
-                    Page<Map<String, Object>> page = new Page<>(1, results.size(), results.size());
-                    page.setRecords(results);
-                    return page;
-                } else {
-                    throw new BusinessException("导出操作只支持SELECT查询");
-                }
-            }
-            else {
-                throw new BusinessException("不支持的操作类型: " + action);
-            }
-        } catch (Exception e) {
-            throw new BusinessException("执行SQL失败: " + e.getMessage());
+        // 校验：export 必须是 SELECT（保持原行为，提前抛错避免误入写路径）
+        if ("export".equals(action) && !processedSql.trim().toUpperCase().startsWith("SELECT")) {
+            throw new BusinessException("导出操作只支持SELECT查询");
         }
+        // 校验：未知 action 提前抛错（保持原行为）
+        if (!"delete".equals(action) && !"add".equals(action) && !"edit".equals(action)
+                && !"custom".equals(action) && !"export".equals(action)) {
+            throw new BusinessException("不支持的操作类型: " + action);
+        }
+
+        return new SqlWithParams(processedSql, sqlParams);
     }
 
     /**
