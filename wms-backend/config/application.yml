@@ -21,7 +21,8 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3308}/${DB_NAME:bj1_hc_a}?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
     username: ${DB_USER:root}
-    password: ${DB_PASSWORD:}
+    # 开发环境默认值（仅 dev profile 用，生产必须用环境变量注入）
+    password: ${DB_PASSWORD:changeme}
 
   jackson:
     date-format: yyyy-MM-dd HH:mm:ss
@@ -40,7 +41,9 @@ mybatis-plus:
   mapper-locations: classpath:mapper/*.xml
 
 jwt:
-  secret: ${JWT_SECRET:}
+  # 开发环境默认密钥（仅 dev profile 用，32+ 字节满足 HS256 要求）
+  # 生产环境必须用环境变量 JWT_SECRET 注入真实密钥
+  secret: ${JWT_SECRET:dev-only-jwt-secret-do-not-use-in-production-32b}
   expiration: ${JWT_EXPIRATION:86400000}
 
 # Knife4j配置
