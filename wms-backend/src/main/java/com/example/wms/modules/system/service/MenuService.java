@@ -1102,6 +1102,11 @@ public class MenuService {
         String currentUser = getCurrentUsername();
         String currentTime = java.time.LocalDateTime.now().toString();
 
+        // 参数化占位符值累积 Map：String/List 分支的值统一入此 Map，
+        // 由 NamedParameterJdbcTemplate 绑定，杜绝字符串拼接注入。
+        // snowflakeId / 默认值 / Boolean / __KEEP_ORIGINAL__ 仍为字面量替换（受控值，不在此 Map 中）。
+        Map<String, Object> sqlParams = new LinkedHashMap<>();
+
         // 替换SQL中的参数占位符 #{fieldName}
         String processedSql = sql;
         if (cleanParams != null && !cleanParams.isEmpty()) {
@@ -1186,7 +1191,11 @@ public class MenuService {
                             value = PasswordUtil.encode(value);
                         }
 
-                        processedSql = processedSql.replace(placeholder, "'" + value + "'");
+                        // 参数化：值不再拼入 SQL 字符串，改由 NamedParameterJdbcTemplate 绑定。
+                        // 参数名加 sp_ 前缀（sp=single param）避免与字段名冲突。
+                        String paramName = "sp_" + entry.getKey();
+                        processedSql = processedSql.replace(placeholder, ":" + paramName);
+                        sqlParams.put(paramName, value);
                     }
                 } else if (valueObj instanceof List) {
                     // 数组/列表类型 - 支持 IN 子句批量操作
@@ -1198,24 +1207,21 @@ public class MenuService {
                         processedSql = processedSql.replace(placeholder, "NULL");
                         log.debug("批量操作参数 {} 的列表为空，替换为 NULL", entry.getKey());
                     } else {
-                        // 构建逗号分隔的值列表
-                        StringBuilder inValues = new StringBuilder();
+                        // 参数化：每个列表元素生成独立的命名占位符，值入 sqlParams。
+                        // NamedParameterJdbcTemplate 会按类型绑定，无需手工加引号或转义。
+                        StringBuilder inPlaceholders = new StringBuilder();
                         for (int i = 0; i < valueList.size(); i++) {
                             Object item = valueList.get(i);
                             if (i > 0) {
-                                inValues.append(",");
+                                inPlaceholders.append(",");
                             }
-
-                            if (item instanceof String) {
-                                // 字符串需要加引号
-                                inValues.append("'").append(item.toString().replace("'", "''")).append("'");
-                            } else {
-                                // 数字类型直接转换
-                                inValues.append(item != null ? item.toString() : "NULL");
-                            }
+                            String pName = "sp_" + entry.getKey() + "_" + i;
+                            inPlaceholders.append(":").append(pName);
+                            // String 类型 trim 后原样存（与原字符串处理保持一致）
+                            sqlParams.put(pName, item instanceof String ? ((String) item).trim() : item);
                         }
-                        processedSql = processedSql.replace(placeholder, inValues.toString());
-                        log.debug("批量操作参数 {} 展开: {} -> {}", entry.getKey(), placeholder, inValues);
+                        processedSql = processedSql.replace(placeholder, inPlaceholders.toString());
+                        log.debug("批量操作参数 {} 参数化展开: {} -> {}", entry.getKey(), placeholder, inPlaceholders);
                     }
                 } else {
                     // 其他类型直接转换为字符串（不加引号，用于数字类型）
@@ -1233,15 +1239,17 @@ public class MenuService {
 
         try {
             if ("delete".equals(action)) {
-                // 删除操作
-                jdbcTemplate.execute(processedSql);
+                // 删除操作：使用 namedParameterJdbcTemplate.update 带 sqlParams 绑定参数值。
+                // NamedParameterJdbcTemplate 无 execute(String, Map) 等价方法，update 对 DELETE 同样可用。
+                int affectedRows = namedParameterJdbcTemplate.update(processedSql, sqlParams);
+                log.info("delete 操作影响了 {} 行", affectedRows);
                 // 返回空结果
                 Page<Map<String, Object>> page = new Page<>(1, 1, 0);
                 page.setRecords(new java.util.ArrayList<>());
                 return page;
             } else if ("add".equals(action) || "edit".equals(action)) {
                 // 新增或修改操作 - 使用 update() 方法获取受影响的行数
-                int affectedRows = jdbcTemplate.update(processedSql);
+                int affectedRows = namedParameterJdbcTemplate.update(processedSql, sqlParams);
                 log.info("{} 操作影响了 {} 行", action, affectedRows);
                 // 返回包含受影响行数的结果
                 Page<Map<String, Object>> page = new Page<>(1, 1, affectedRows > 0 ? 1 : 0);
@@ -1254,13 +1262,14 @@ public class MenuService {
                 // 自定义操作 - 执行 SQL 并返回查询结果
                 // 如果 SQL 是 SELECT 查询，返回结果
                 if (processedSql.trim().toUpperCase().startsWith("SELECT")) {
-                    List<Map<String, Object>> results = jdbcTemplate.queryForList(processedSql);
+                    List<Map<String, Object>> results = namedParameterJdbcTemplate.queryForList(processedSql, sqlParams);
                     Page<Map<String, Object>> page = new Page<>(1, results.size(), results.size());
                     page.setRecords(results);
                     return page;
                 } else {
                     // 非查询SQL，执行后返回空结果
-                    jdbcTemplate.execute(processedSql);
+                    int affectedRows = namedParameterJdbcTemplate.update(processedSql, sqlParams);
+                    log.info("custom 非 SELECT 操作影响了 {} 行", affectedRows);
                     Page<Map<String, Object>> page = new Page<>(1, 1, 0);
                     page.setRecords(new java.util.ArrayList<>());
                     return page;
@@ -1269,7 +1278,7 @@ public class MenuService {
             else if ("export".equals(action)) {
                 // 导出操作 - 执行 SQL 并返回查询结果
                 if (processedSql.trim().toUpperCase().startsWith("SELECT")) {
-                    List<Map<String, Object>> results = jdbcTemplate.queryForList(processedSql);
+                    List<Map<String, Object>> results = namedParameterJdbcTemplate.queryForList(processedSql, sqlParams);
                     Page<Map<String, Object>> page = new Page<>(1, results.size(), results.size());
                     page.setRecords(results);
                     return page;
