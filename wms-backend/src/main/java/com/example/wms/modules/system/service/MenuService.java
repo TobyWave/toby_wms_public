@@ -2254,7 +2254,11 @@ public class MenuService {
                 masterParams.putAll(dynSwp.getParams());
             }
 
-            // 添加排序
+            // 添加排序（追加前去除配置 SQL 末尾可能存在的分号/空白，避免出现 "... DESC; ORDER BY ..."）
+            finalMasterSql = finalMasterSql.trim();
+            while (finalMasterSql.endsWith(";")) {
+                finalMasterSql = finalMasterSql.substring(0, finalMasterSql.length() - 1).trim();
+            }
             if (StringUtils.hasText(request.getSortField())) {
                 // 验证排序字段是否在配置中
                 boolean isValidSortField = false;
@@ -2786,7 +2790,11 @@ public class MenuService {
                 masterParams.putAll(dynSwp.getParams());
             }
 
-            // 添加排序
+            // 添加排序（追加前去除配置 SQL 末尾可能存在的分号/空白，避免出现 "... DESC; ORDER BY ..."）
+            finalMasterSql = finalMasterSql.trim();
+            while (finalMasterSql.endsWith(";")) {
+                finalMasterSql = finalMasterSql.substring(0, finalMasterSql.length() - 1).trim();
+            }
             if (StringUtils.hasText(request.getSortField())) {
                 boolean isValidSortField = false;
                 if (config != null && config.getColumnList() != null) {
