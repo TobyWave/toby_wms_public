@@ -112,6 +112,31 @@ public class MenuService {
     }
 
     /**
+     * 规范化 SQL 末尾，用于追加排序前的清理：
+     * 1. 去除末尾分号与空白（避免出现 "... DESC; ORDER BY ..."）
+     * 2. 剥离已存在的 ORDER BY 子句（避免追加排序后出现 "... ORDER BY x ORDER BY y"）
+     *
+     * <p>剥离 ORDER BY 时采用大写不区分匹配，只处理 SQL 末尾的 ORDER BY（最常见形态），
+     * 不影响子查询里的 ORDER BY（子查询里的 ORDER BY 通常需要 LIMIT 才合法，位于中间，不会被误删）。
+     */
+    private String stripTrailingOrderBy(String sql) {
+        String trimmed = sql.trim();
+        while (trimmed.endsWith(";")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1).trim();
+        }
+        // 不区分大小写匹配末尾的 ORDER BY ... 子句
+        int orderIdx = trimmed.toUpperCase().lastIndexOf(" ORDER BY ");
+        if (orderIdx >= 0) {
+            // 确认 ORDER BY 之后没有括号包裹（即不是子查询内部），简单启发：ORDER BY 到末尾无 "(" 即视为顶层
+            String tail = trimmed.substring(orderIdx);
+            if (!tail.contains("(")) {
+                trimmed = trimmed.substring(0, orderIdx).trim();
+            }
+        }
+        return trimmed;
+    }
+
+    /**
      * 获取当前登录用户名
      * @return 用户名，如果未登录返回null
      */
@@ -2097,7 +2122,10 @@ public class MenuService {
                 .tableName(menu.getTableName())
                 .pageType(menu.getPageType())
                 .status(menu.getStatus())
-                // 注意：不 set sqlText / configJson / i18nJson（@JsonInclude.NON_NULL 会自动省略 null 字段）
+                // 保留 configJson / i18nJson：前端渲染列、按钮、多语言翻译都需要
+                // 仅不下发 sqlText：这是真正的业务查询 SQL，前端不需要（查询由后端按 menuId 反查执行）
+                .configJson(menu.getConfigJson())
+                .i18nJson(menu.getI18nJson())
                 .build();
     }
 
@@ -2344,11 +2372,8 @@ public class MenuService {
                 masterParams.putAll(dynSwp.getParams());
             }
 
-            // 添加排序（追加前去除配置 SQL 末尾可能存在的分号/空白，避免出现 "... DESC; ORDER BY ..."）
-            finalMasterSql = finalMasterSql.trim();
-            while (finalMasterSql.endsWith(";")) {
-                finalMasterSql = finalMasterSql.substring(0, finalMasterSql.length() - 1).trim();
-            }
+            // 添加排序：先剥离配置 SQL 里已有的 ORDER BY 和末尾分号，再追加本次排序，避免出现 "... DESC; ORDER BY ..." 或 "... ORDER BY x ORDER BY y"
+            finalMasterSql = stripTrailingOrderBy(finalMasterSql);
             if (StringUtils.hasText(request.getSortField())) {
                 // 验证排序字段是否在配置中
                 boolean isValidSortField = false;
@@ -2880,11 +2905,8 @@ public class MenuService {
                 masterParams.putAll(dynSwp.getParams());
             }
 
-            // 添加排序（追加前去除配置 SQL 末尾可能存在的分号/空白，避免出现 "... DESC; ORDER BY ..."）
-            finalMasterSql = finalMasterSql.trim();
-            while (finalMasterSql.endsWith(";")) {
-                finalMasterSql = finalMasterSql.substring(0, finalMasterSql.length() - 1).trim();
-            }
+            // 添加排序：先剥离配置 SQL 里已有的 ORDER BY 和末尾分号，再追加本次排序
+            finalMasterSql = stripTrailingOrderBy(finalMasterSql);
             if (StringUtils.hasText(request.getSortField())) {
                 boolean isValidSortField = false;
                 if (config != null && config.getColumnList() != null) {
