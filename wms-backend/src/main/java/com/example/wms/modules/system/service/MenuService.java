@@ -128,7 +128,8 @@ public class MenuService {
      */
     public List<MenuResponse> getUserMenuTree(Long userId, String locale) {
         List<SysMenu> menus = menuMapper.selectMenusByUserId(userId);
-        return buildMenuTree(menus, 0L, locale);
+        // 安全版构建：不下发 sqlText / configJson / i18nJson，防止业务 SQL 暴露给最终用户
+        return buildMenuTreeSafe(menus, 0L, locale);
     }
 
     /**
@@ -138,7 +139,9 @@ public class MenuService {
      */
     public List<MenuResponse> getAllMenuTree(String locale) {
         List<SysMenu> menus = menuMapper.selectAllMenus();
-        return buildMenuTree(menus, 0L, locale);
+        // 安全版构建：不下发 sqlText / configJson / i18nJson，防止业务 SQL 暴露给最终用户
+        // 注意：此方法仅被 /user/tree（超管）和 /tree/i18n 调用；菜单管理页用 getAllMenuTreeForManagement（保留 SQL）
+        return buildMenuTreeSafe(menus, 0L, locale);
     }
 
     /**
@@ -1662,6 +1665,46 @@ public class MenuService {
     }
 
     /**
+     * 构建菜单树（安全版，不含 sqlText / configJson / i18nJson）。
+     * 用于最终用户菜单树接口（/user/tree、/tree/i18n），递归时使用 {@link #buildMenuItemSafe}。
+     * 菜单名仍按 locale 进行多语言渲染。
+     * @param menus 菜单列表
+     * @param parentId 父菜单ID
+     * @param locale 语言代码
+     * @return 菜单树（安全版）
+     */
+    private List<MenuResponse> buildMenuTreeSafe(List<SysMenu> menus, Long parentId, String locale) {
+        return buildMenuTreeSafe(menus, parentId, locale, true);
+    }
+
+    private List<MenuResponse> buildMenuTreeSafe(List<SysMenu> menus, Long parentId, String locale, boolean useI18n) {
+        return menus.stream()
+                .filter(menu -> {
+                    Long menuParentId = menu.getParentId();
+                    // 处理 parentId 为 0 的情况（根菜单）
+                    if (parentId == 0L) {
+                        return menuParentId == null || menuParentId == 0L;
+                    }
+                    // 处理子菜单的情况
+                    return parentId.equals(menuParentId);
+                })
+                .map(menu -> {
+                    MenuResponse response = buildMenuItemSafe(menu, locale, useI18n);
+                    List<MenuResponse> children = buildMenuTreeSafe(menus, menu.getId(), locale, useI18n);
+                    if (!children.isEmpty()) {
+                        response.setChildren(children);
+                    }
+                    return response;
+                })
+                .sorted((a, b) -> {
+                    if (a.getSortNumber() == null) return 1;
+                    if (b.getSortNumber() == null) return -1;
+                    return a.getSortNumber().compareTo(b.getSortNumber());
+                })
+                .collect(Collectors.toList());
+    }
+
+    /**
      * 构建菜单树（不使用多语言，用于菜单管理）
      * @param menus 菜单列表
      * @param parentId 父菜单ID
@@ -2009,6 +2052,53 @@ public class MenuService {
      */
     private MenuResponse buildMenuResponse(SysMenu menu) {
         return buildMenuResponse(menu, "zh-CN");
+    }
+
+    /**
+     * 构建菜单响应（安全版，不含 sqlText / configJson / i18nJson）。
+     * 用于最终用户菜单树接口（/user/tree、/tree/i18n），防止业务 SQL 暴露给前端。
+     * 菜单管理页（A 类接口）仍使用 {@link #buildMenuResponse(SysMenu, String, boolean)}（含完整配置）。
+     * @param menu 菜单实体
+     * @param locale 语言代码
+     * @param useI18n 是否使用多语言
+     * @return 菜单响应（不含 sqlText / configJson / i18nJson）
+     */
+    private MenuResponse buildMenuItemSafe(SysMenu menu, String locale, boolean useI18n) {
+        String localizedName = menu.getPageName(); // 默认使用 pageName
+
+        // 多语言菜单名仍需保留（菜单树渲染需要），但不下发原始 i18nJson
+        if (useI18n && StringUtils.hasText(menu.getI18nJson())) {
+            try {
+                com.fasterxml.jackson.databind.JsonNode i18nRoot = objectMapper.readTree(menu.getI18nJson());
+                if (i18nRoot.has("menuName")) {
+                    com.fasterxml.jackson.databind.JsonNode menuNameNode = i18nRoot.get("menuName");
+                    if (menuNameNode.has(locale)) {
+                        localizedName = menuNameNode.get(locale).asText();
+                    } else if (menuNameNode.has("zh-CN")) {
+                        // 如果指定的语言不存在，使用中文作为fallback
+                        localizedName = menuNameNode.get("zh-CN").asText();
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Failed to parse i18nJson for menu: {}", menu.getId(), e);
+            }
+        }
+
+        return MenuResponse.builder()
+                .id(menu.getId())
+                .pageName(localizedName) // 使用本地化后的名称
+                .icon(menu.getIcon())
+                .typeCode(menu.getTypeCode())
+                .menuPositionCode(menu.getMenuPositionCode())
+                .sortNumber(menu.getSortNumber())
+                .parentId(menu.getParentId())
+                .url(menu.getUrl())
+                .linkType(menu.getLinkType())
+                .tableName(menu.getTableName())
+                .pageType(menu.getPageType())
+                .status(menu.getStatus())
+                // 注意：不 set sqlText / configJson / i18nJson（@JsonInclude.NON_NULL 会自动省略 null 字段）
+                .build();
     }
 
     /**
