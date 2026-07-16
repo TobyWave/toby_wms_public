@@ -114,24 +114,38 @@ public class MenuService {
     /**
      * 规范化 SQL 末尾，用于追加排序前的清理：
      * 1. 去除末尾分号与空白（避免出现 "... DESC; ORDER BY ..."）
-     * 2. 剥离已存在的 ORDER BY 子句（避免追加排序后出现 "... ORDER BY x ORDER BY y"）
+     * 2. 剥离末尾已存在的顶层 ORDER BY 子句（避免追加排序后出现 "... ORDER BY x ORDER BY y"）
      *
-     * <p>剥离 ORDER BY 时采用大写不区分匹配，只处理 SQL 末尾的 ORDER BY（最常见形态），
-     * 不影响子查询里的 ORDER BY（子查询里的 ORDER BY 通常需要 LIMIT 才合法，位于中间，不会被误删）。
+     * <p>从右往左扫描，跳过括号内（深度 > 0）的内容，找到第一个位于顶层的 ORDER BY 关键字。
+     * 兼容多行 SQL（ORDER BY 前可能是换行符）、大小写混合、子查询内的 ORDER BY（不误删）。
      */
     private String stripTrailingOrderBy(String sql) {
         String trimmed = sql.trim();
         while (trimmed.endsWith(";")) {
             trimmed = trimmed.substring(0, trimmed.length() - 1).trim();
         }
-        // 不区分大小写匹配末尾的 ORDER BY ... 子句
-        int orderIdx = trimmed.toUpperCase().lastIndexOf(" ORDER BY ");
-        if (orderIdx >= 0) {
-            // 确认 ORDER BY 之后没有括号包裹（即不是子查询内部），简单启发：ORDER BY 到末尾无 "(" 即视为顶层
-            String tail = trimmed.substring(orderIdx);
-            if (!tail.contains("(")) {
-                trimmed = trimmed.substring(0, orderIdx).trim();
+        // 从右往左扫描，跟踪括号深度，找顶层的 ORDER BY
+        String upper = trimmed.toUpperCase();
+        int depth = 0;
+        int orderByIdx = -1;
+        for (int i = upper.length() - 1; i >= 0; i--) {
+            char c = upper.charAt(i);
+            if (c == ')') depth++;
+            else if (c == '(') depth--;
+            // 只在深度 0（顶层）时识别 ORDER BY
+            if (depth == 0 && i >= 8) {
+                // 检查 i 位置是否是 " ORDER BY" 的开始（前面是空白）
+                if (upper.startsWith("ORDER BY", i)) {
+                    // 前一个字符必须是空白（空格/换行/制表符）
+                    if (i > 0 && Character.isWhitespace(trimmed.charAt(i - 1))) {
+                        orderByIdx = i;
+                        break; // 找到最右侧的顶层 ORDER BY
+                    }
+                }
             }
+        }
+        if (orderByIdx >= 0) {
+            trimmed = trimmed.substring(0, orderByIdx).trim();
         }
         return trimmed;
     }
