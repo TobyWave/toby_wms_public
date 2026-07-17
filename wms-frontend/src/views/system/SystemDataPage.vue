@@ -915,7 +915,7 @@
         label-width="120px"
       >
         <el-form-item
-          v-for="col in getCurrentDetailTableColumns()"
+          v-for="col in getCurrentDetailTableColumns"
           :key="col.field"
           :label="(col.isHidden || col.hiddenInForm) ? '' : getDetailTableColumnLabel(col, currentDetailTableIndex)"
           :prop="col.field"
@@ -3822,16 +3822,25 @@ const buildButtonSqlParams = (formData: any, detailParams?: any) => {
 
   let params: Record<string, any> = {}
 
+  // 规范化输入：行数据数组（如从表删除/批量操作传入 [row] 或多行）时，
+  // 取首行作为字段来源，避免对数组展开导致 params 的 key 变成下标（0/1...）
+  // 而行字段（id 等）丢失，后端 #{id} 等占位符无法替换。
+  // 注意：批量删除的 ${ids} 占位符在 executeButtonAction 中基于原始 data 单独处理，不依赖此处。
+  let input: any = formData
+  if (Array.isArray(formData)) {
+    input = formData.length > 0 ? formData[0] : {}
+  }
+
   // 如果 formData 包含 formData 字段（来自按钮表单），则展开它
-  if (formData && formData.formData && typeof formData.formData === 'object') {
+  if (input && input.formData && typeof input.formData === 'object') {
     // 表单模式：将 formData 字段展开到 params 中
-    params = { ...formData.formData }
+    params = { ...input.formData }
     // 同时保留其他字段（如 selectedIds, selectedData）
-    if (formData.selectedIds) params.selectedIds = formData.selectedIds
-    if (formData.selectedData) params.selectedData = formData.selectedData
+    if (input.selectedIds) params.selectedIds = input.selectedIds
+    if (input.selectedData) params.selectedData = input.selectedData
   } else {
     // 非表单模式：直接使用 formData
-    params = { ...formData }
+    params = { ...input }
   }
 
   console.log('[SystemDataPage buildButtonSqlParams] 展开后的 params:', params)
@@ -3839,7 +3848,7 @@ const buildButtonSqlParams = (formData: any, detailParams?: any) => {
   // 获取父数据：优先使用树节点数据，其次使用主表行数据
   let parentData = selectedTreeNode.value
   if (!parentData) {
-    parentData = selectedMasterRow.value
+    parentData = currentMasterRow.value
   }
   console.log('[SystemDataPage buildButtonSqlParams] 使用的父数据:', parentData)
   console.log('[SystemDataPage buildButtonSqlParams] 父数据完整内容:', JSON.parse(JSON.stringify(parentData)))
@@ -4062,6 +4071,32 @@ const executeButtonAction = async (btn: any, data: any | any[] | null, menuId?: 
       } else {
         console.warn('[SystemDataPage executeButtonAction] 警告: SQL 中包含 ${ids} 占位符，但没有找到 ids 数据')
       }
+    }
+
+    // 从表新增：根据 dataMapping 自动补全 INSERT 中缺失的关联字段。
+    // 低代码配置的从表 INSERT SQL 经常遗漏外键字段（如 order_id），而该字段在数据库是 NOT NULL 无默认值，
+    // 导致即使前端通过 dataMapping 把主表关联值放进 params，SQL 不引用该占位符也会报错。
+    // 这里在提交前扫描 INSERT 语句，将 dataMapping 中未出现的 targetField 自动追加到字段列表与 VALUES 列表。
+    if (detailParams?.dataMapping && Array.isArray(detailParams.dataMapping)
+        && detailParams.dataMapping.length > 0
+        && /^\s*INSERT\s+INTO/i.test(processedSql)) {
+      detailParams.dataMapping.forEach((mapping: any) => {
+        const targetField = mapping.targetField
+        if (!targetField) return
+        // SQL 中既没有该字段名、也没有对应占位符时才补全（避免重复）
+        const placeholder = `#{${targetField}}`
+        const fieldAlreadyInSql = new RegExp(`\\b${targetField.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(processedSql)
+        if (fieldAlreadyInSql || processedSql.includes(placeholder)) return
+
+        // 匹配 INSERT INTO ... (字段列表) ... VALUES (值列表)
+        // 分别向两个字段列表末尾追加（去掉末尾的右括号再补回）
+        const insertMatch = processedSql.match(/^(\s*INSERT\s+INTO\s+\S+\s*)\(([^)]*)\)([\s\S]*?VALUES\s*)\(([^)]*)\)([\s\S]*)$/i)
+        if (insertMatch) {
+          const [, prefix, colList, middle, valList, suffix] = insertMatch
+          processedSql = `${prefix}(${colList}, ${targetField})${middle}(${valList}, ${placeholder})${suffix}`
+          console.log(`[SystemDataPage executeButtonAction] 自动补全从表 INSERT 关联字段: ${targetField}`)
+        }
+      })
     }
 
     console.log('[SystemDataPage executeButtonAction] 处理后的 SQL:', processedSql)
@@ -4746,7 +4781,31 @@ const handleSaveDetailEdit = async () => {
       })
     }
 
-    await executeButtonAction(currentBtn, submitData, menuId, undefined)
+    // 提交前校验：数字类型字段（ControlType_Number）不能为空，否则后端会把空字符串绑给
+    // decimal/int 列导致 "Incorrect decimal value: ''" 报错。这里在提交前拦截并提示用户。
+    if (detailTable.columnList) {
+      for (const col of detailTable.columnList) {
+        if (col.controlTypeCode !== 'ControlType_Number') continue
+        // 跳过隐藏字段（隐藏的数字字段通常由系统自动处理，如雪花ID等不在此列）
+        if (col.isHidden || col.hiddenInForm) continue
+        const val = submitData[col.field]
+        const isEmpty = val === '' || val === null || val === undefined
+        if (isEmpty) {
+          const fieldLabel = getDetailTableColumnLabel(col, dtIndex)
+          ElMessage.warning(`${fieldLabel} 不能为空，请填写数字`)
+          return
+        }
+      }
+    }
+
+    // 传递从表参数（含 dataMapping），供 executeButtonAction / buildButtonSqlParams
+    // 自动补全 INSERT 中缺失的关联字段（如 order_id），避免后端收到参数但 SQL 未引用导致
+    // NOT NULL 字段无默认值报错。
+    const detailParams = {
+      detailTableIndex: dtIndex,
+      dataMapping: detailTable.dataMapping || []
+    }
+    await executeButtonAction(currentBtn, submitData, menuId, detailParams)
 
     ElMessage.success(t('message.saveSuccess'))
     detailEditDialogVisible.value = false

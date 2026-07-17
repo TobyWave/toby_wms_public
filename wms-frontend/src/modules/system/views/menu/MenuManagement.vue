@@ -298,7 +298,7 @@
                           v-model="menuForm.sqlText"
                           type="textarea"
                           :rows="2"
-                          placeholder="输入SQL语句，例如: SELECT * FROM sys_table WHERE deleted = 0"
+                          placeholder="输入SQL语句，例如: SELECT * FROM sys_table WHERE 1=1"
                         />
                         <div class="sql-actions">
                           <el-button type="primary" link @click="generateColumnsFromSql">
@@ -1302,7 +1302,7 @@
               v-model="dataSourceForm.sql"
               type="textarea"
               :rows="5"
-              placeholder="请输入SQL查询语句，如: SELECT id AS value, name AS label FROM sys_table WHERE deleted = 0"
+              placeholder="请输入SQL查询语句，如: SELECT id AS value, name AS label FROM sys_table WHERE 1=1"
             />
             <div class="form-tip">
               <p>说明: SQL查询需要返回两列:</p>
@@ -1454,6 +1454,10 @@ DELETE FROM main_table WHERE id = #{id};"
               <el-button type="primary" link @click="validateSqlText">
                 <el-icon><CircleCheck /></el-icon>
                 验证SQL
+              </el-button>
+              <el-button type="warning" link @click="regenerateSqlFromFields">
+                <el-icon><RefreshRight /></el-icon>
+                从字段生成SQL
               </el-button>
               <el-button type="info" link @click="showSqlHelp">
                 <el-icon><QuestionFilled /></el-icon>
@@ -1803,7 +1807,7 @@ DELETE FROM main_table WHERE id = #{id};"
                     v-model="currentButtonConfig.pageConfig.sqlText"
                     type="textarea"
                     :rows="2"
-                    placeholder="输入SQL查询语句，例如: SELECT * FROM sys_table WHERE deleted = 0"
+                    placeholder="输入SQL查询语句，例如: SELECT * FROM sys_table WHERE 1=1"
                   />
                   <div class="sql-actions">
                     <el-button type="primary" link @click="generateColumnsFromButtonPageSql">
@@ -2349,7 +2353,7 @@ DELETE FROM main_table WHERE id = #{id};"
                           v-model="currentButtonConfig.pageConfig.sqlText"
                           type="textarea"
                           :rows="2"
-                          placeholder="输入SQL查询语句，例如: SELECT * FROM sys_table WHERE deleted = 0"
+                          placeholder="输入SQL查询语句，例如: SELECT * FROM sys_table WHERE 1=1"
                         />
                         <div class="sql-actions">
                           <el-button type="primary" link @click="generateColumnsFromButtonPageSql">
@@ -3055,7 +3059,7 @@ DELETE FROM main_table WHERE id = #{id};"
                           v-model="detailTable.sqlText"
                           type="textarea"
                           :rows="2"
-                          placeholder="输入SQL查询语句，例如: SELECT * FROM sys_detail WHERE deleted = 0"
+                          placeholder="输入SQL查询语句，例如: SELECT * FROM sys_detail WHERE 1=1"
                         />
                         <div class="sql-actions">
                           <el-button type="primary" link @click="generateButtonPageDetailColumnsFromSql(detailIndex)">
@@ -3427,6 +3431,14 @@ DELETE FROM main_table WHERE id = #{id};"
               placeholder="请输入SQL语句"
               style="font-family: 'Courier New', monospace;"
             />
+
+            <!-- SQL操作按钮 -->
+            <div class="sql-actions">
+              <el-button type="warning" link @click="regenerateNestedSqlFromFields">
+                <el-icon><RefreshRight /></el-icon>
+                从字段生成SQL
+              </el-button>
+            </div>
           </el-form-item>
 
           <!-- 表单字段配置：只在需要表单输入的按钮类型中显示 -->
@@ -3735,7 +3747,7 @@ DELETE FROM main_table WHERE id = #{id};"
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed, watch } from 'vue'
+import { ref, reactive, onMounted, computed, watch, nextTick } from 'vue'
 import { ElMessage, ElMessageBox, ElLoading, type FormInstance, type FormRules } from 'element-plus'
 import { Check, Switch, DocumentCopy, Setting, Clock, View, RefreshLeft, MoreFilled, Upload, Download, MagicStick, InfoFilled, Plus, Delete, Crop, FullScreen, Top, Bottom, Operation, Files, Grid, Link, DataLine } from '@element-plus/icons-vue'
 import {
@@ -3861,6 +3873,9 @@ const buttonConfigFullscreen = ref(true) // 默认全屏
 const buttonConfigType = ref<'sql' | 'api' | 'page' | 'procedure'>('sql')
 const currentButtonConfig = ref<any>(null)
 const currentDetailTableIndex = ref<number>(-1) // 当前操作的从表索引，-1表示主表
+// 标志位：打开按钮配置对话框加载已有配置期间为 true，阻止 formFields 的 watch
+// 用自动重新生成的 SQL 覆盖用户手动修改并保存过的 sqlText（见下方 watch）。
+const isLoadingButtonConfig = ref(false)
 
 // 存储过程配置相关
 const procedureConfigMode = ref<'simple' | 'advanced'>('simple')
@@ -5866,6 +5881,9 @@ const openDetailButtonConfigDialog = (tableIndex: number, buttonIndex: number) =
   const button = table.buttonList[buttonIndex]
   if (!button) return
 
+  // 加载期间禁止 formFields 的 watch 自动重新生成 SQL，避免覆盖已有 sqlText
+  isLoadingButtonConfig.value = true
+
   currentButtonConfig.value = button
   currentDetailTableIndex.value = tableIndex
 
@@ -5939,6 +5957,11 @@ const openDetailButtonConfigDialog = (tableIndex: number, buttonIndex: number) =
   editableButtonApiParams.value = button.apiParams || ''
 
   buttonConfigDialogVisible.value = true
+
+  // 加载完成：延迟解除禁用（同主表 openButtonConfigDialog）
+  nextTick(() => {
+    isLoadingButtonConfig.value = false
+  })
 }
 
 // 生成从表按钮SQL语句
@@ -7519,23 +7542,14 @@ watch(() => nestedButtonConfig.value?.typeCode, (newTypeCode) => {
   }
 })
 
-// 监听按钮的 formFields 变化，自动更新 SQL
-watch(() => currentButtonConfig.value?.formFields, (newFormFields) => {
-  if (newFormFields !== undefined && buttonConfigType.value === 'sql') {
-    // 表单字段发生变化，重新生成 SQL
-    const newSql = generateButtonSql(currentButtonConfig.value)
-    editableButtonSql.value = newSql
-  }
-}, { deep: true })
+// 说明：按钮的 formFields 变化不再自动重新生成 SQL。
+// 原因：自动生成会覆盖用户在 SQL 里手动添加的内容（如 WHERE 后的额外条件、复杂表达式）。
+// 改为用户主动点击"从字段生成SQL"按钮（regenerateSqlFromFields）触发，避免静默丢失手动修改。
+// isLoadingButtonConfig 标志位仍保留，供打开对话框加载时使用。
 
-// 监听弹窗页面按钮的 formFields 变化，自动更新 SQL
-watch(() => nestedButtonConfig.value?.formFields, (newFormFields) => {
-  if (newFormFields !== undefined && nestedButtonConfigType.value === 'sql') {
-    // 表单字段发生变化，重新生成 SQL
-    const newSql = generateNestedButtonSql(nestedButtonConfig.value)
-    editableNestedButtonSql.value = newSql
-  }
-}, { deep: true })
+// 说明：弹窗页面按钮（nestedButton）的 formFields 变化同样不再自动重新生成 SQL，
+// 原因同主表/从表按钮（避免覆盖用户手动修改的 SQL，如 WHERE 后的额外条件、复杂表达式）。
+// 改为用户主动点击"从字段生成SQL"按钮（regenerateNestedSqlFromFields）触发。
 
 // 生成按钮SQL语句
 const generateButtonSql = (button: any) => {
@@ -7731,12 +7745,44 @@ WHERE ${primaryKeyField} IN (\${ids});`
       return `-- 导出${exportPageName}数据
 SELECT *
 FROM ${tableName}
-WHERE deleted = 0
+WHERE 1 = 1
 ORDER BY ${primaryKeyField} DESC;`
 
     default:
       return `-- ${button.buttonCode || '自定义操作'}的自定义SQL语句
 -- 请根据实际需求编写`
+  }
+}
+
+/**
+ * 用户主动触发：根据当前表单字段配置重新生成 SQL，覆盖 editableButtonSql。
+ * 会弹出确认框，因为此操作会覆盖用户手动修改过的 SQL 内容（如 WHERE 后的额外条件）。
+ * 取代原先 formFields 变化时自动重新生成的 watch，避免静默丢失手动修改。
+ */
+const regenerateSqlFromFields = async () => {
+  if (!currentButtonConfig.value) {
+    ElMessage.warning('请先选择按钮')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      '将根据当前表单字段配置重新生成 SQL，这会覆盖现有的 SQL 内容（包括你手动添加的 WHERE 条件等）。是否继续？',
+      '从字段生成SQL',
+      {
+        confirmButtonText: '确定生成',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    const newSql = generateButtonSql(currentButtonConfig.value)
+    if (!newSql || newSql.startsWith('--')) {
+      ElMessage.warning(newSql || '无法生成SQL，请检查字段配置')
+      return
+    }
+    editableButtonSql.value = newSql
+    ElMessage.success('已根据字段配置生成SQL')
+  } catch {
+    // 用户取消，不做任何操作
   }
 }
 
@@ -7898,6 +7944,8 @@ const hasButtonConfig = (button: any) => {
 
 // 打开按钮配置对话框
 const openButtonConfigDialog = (button: any) => {
+  // 加载期间禁止 formFields 的 watch 自动重新生成 SQL，避免覆盖已有 sqlText
+  isLoadingButtonConfig.value = true
   // 使用深拷贝确保 pageConfig 等嵌套对象被正确复制
   currentButtonConfig.value = JSON.parse(JSON.stringify(button))
   currentDetailTableIndex.value = -1 // 标记为主表按钮
@@ -7999,6 +8047,12 @@ const openButtonConfigDialog = (button: any) => {
   }
 
   buttonConfigDialogVisible.value = true
+
+  // 加载完成：延迟到下一个事件循环解除禁用，确保本轮同步赋值 + 异步 watch flush
+  // 不会用自动生成的 SQL 覆盖刚加载的 sqlText。之后用户编辑 formFields 才触发重新生成。
+  nextTick(() => {
+    isLoadingButtonConfig.value = false
+  })
 }
 
 // 监听 pageType 变化，当选择 configPage 时自动初始化 pageConfig
@@ -8594,6 +8648,38 @@ const clearNestedButtonConfig = () => {
 }
 
 // 复制嵌套对话框按钮SQL
+/**
+ * 用户主动触发：根据当前表单字段配置重新生成弹窗页面按钮的 SQL，覆盖 editableNestedButtonSql。
+ * 会弹出确认框，因为此操作会覆盖用户手动修改过的 SQL 内容（如 WHERE 后的额外条件）。
+ * 与主表/从表按钮的 regenerateSqlFromFields 行为一致。
+ */
+const regenerateNestedSqlFromFields = async () => {
+  if (!nestedButtonConfig.value) {
+    ElMessage.warning('请先选择按钮')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      '将根据当前表单字段配置重新生成 SQL，这会覆盖现有的 SQL 内容（包括你手动添加的 WHERE 条件等）。是否继续？',
+      '从字段生成SQL',
+      {
+        confirmButtonText: '确定生成',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    const newSql = generateNestedButtonSql(nestedButtonConfig.value)
+    if (!newSql || newSql.startsWith('--')) {
+      ElMessage.warning(newSql || '无法生成SQL，请检查字段配置')
+      return
+    }
+    editableNestedButtonSql.value = newSql
+    ElMessage.success('已根据字段配置生成SQL')
+  } catch {
+    // 用户取消，不做任何操作
+  }
+}
+
 const copyNestedButtonSql = async () => {
   if (!editableNestedButtonSql.value) return
 
