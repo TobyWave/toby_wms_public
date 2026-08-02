@@ -1,3 +1,11 @@
 
 # Git worktrees
 .worktrees/
+
+# 运行时日志（误提交过一次，防止再生）
+*.log
+backend.log
+
+# 文件上传产物（运行时生成，不应入库）
+uploads/
+!uploads/.gitkeep
