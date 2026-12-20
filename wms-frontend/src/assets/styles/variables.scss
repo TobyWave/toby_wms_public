@@ -1,0 +1,50 @@
+$primary-color: #409EFF;
+$success-color: #67C23A;
+$warning-color: #E6A23C;
+$danger-color: #F56C6C;
+$info-color: #909399;
+
+$text-primary: #303133;
+$text-regular: #606266;
+$text-secondary: #909399;
+$text-placeholder: #C0C4CC;
+
+$border-color-base: #DCDFE6;
+$border-color-light: #E4E7ED;
+$border-color-lighter: #EBEEF5;
+$border-color-extra-light: #F2F6FC;
+
+$background-color-base: #F5F7FA;
+
+// ========== 默认主题配色 ==========
+// 主色系
+$energy-dark: #0A1628;        // 深空蓝 - 背景主色
+$energy-blue: #1E3A5F;        // 科技蓝 - 渐变辅助
+$energy-cyan: #00F0FF;        // 荧光青 - 强调色、光效
+$energy-green: #00D9A5;       // 能量绿 - 成功状态
+$energy-orange: #FF6B35;      // 警告橙 - 警告状态
+
+// 渐变
+$energy-gradient: linear-gradient(135deg, #0A1628 0%, #1E3A5F 50%, #0F2744 100%);
+$btn-gradient: linear-gradient(135deg, #00D9A5 0%, #00F0FF 100%);
+$btn-hover-gradient: linear-gradient(135deg, #00E8B8 0%, #20FAFF 100%);
+
+// 玻璃态效果
+$glass-bg: rgba(255, 255, 255, 0.05);
+$glass-border: rgba(255, 255, 255, 0.1);
+$glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+
+// 光效
+$glow-cyan: 0 0 20px rgba(0, 240, 255, 0.3);
+$glow-green: 0 0 20px rgba(0, 217, 165, 0.3);
+
+// 响应式断点
+$breakpoint-mobile: 767px;
+$breakpoint-tablet: 768px;
+$breakpoint-desktop: 1200px;
+
+// ========== 表单布局变量 ==========
+$form-label-width: 100px;                    // 表单标签宽度
+$form-item-content-width: 280px;             // 表单项内容宽度（统一）
+$form-dialog-max-width: 650px;               // 对话框表单最大宽度
+$form-item-margin-bottom: 18px;              // 表单项垂直间距

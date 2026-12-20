@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <springProperty name="defaultDir" source="logging.file.path" defaultValue="./logs"/>
+    <springProperty name="customDir" source="wms.log-dir"/>
+    <property name="dir" value="${customDir:-${defaultDir}}"/>
+    <conversionRule conversionWord="safe" converterClass="com.example.wms.logging.SafeLogConverter"/>
+    <property name="format" value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{40} %safe%n%nopex"/>
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder><charset>UTF-8</charset><pattern>${format}</pattern></encoder>
+    </appender>
+    <appender name="fts" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${dir}/fts.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${dir}/archive/%d{yyyy-MM-dd}/fts.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>2GB</totalSizeCap>
+            <cleanHistoryOnStart>true</cleanHistoryOnStart>
+        </rollingPolicy>
+        <encoder><charset>UTF-8</charset><pattern>${format}</pattern></encoder>
+    </appender>
+    <appender name="error" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <filter class="ch.qos.logback.classic.filter.LevelFilter">
+            <level>ERROR</level><onMatch>ACCEPT</onMatch><onMismatch>DENY</onMismatch>
+        </filter>
+        <file>${dir}/error.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${dir}/archive/%d{yyyy-MM-dd}/error.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>90</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
+            <cleanHistoryOnStart>true</cleanHistoryOnStart>
+        </rollingPolicy>
+        <encoder><charset>UTF-8</charset><pattern>${format}</pattern></encoder>
+    </appender>
+    <appender name="warn" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <filter class="ch.qos.logback.classic.filter.LevelFilter">
+            <level>WARN</level><onMatch>ACCEPT</onMatch><onMismatch>DENY</onMismatch>
+        </filter>
+        <file>${dir}/warn.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${dir}/archive/%d{yyyy-MM-dd}/warn.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>500MB</totalSizeCap>
+            <cleanHistoryOnStart>true</cleanHistoryOnStart>
+        </rollingPolicy>
+        <encoder><charset>UTF-8</charset><pattern>${format}</pattern></encoder>
+    </appender>
+    <appender name="sql-slow" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${dir}/sql-slow.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${dir}/archive/%d{yyyy-MM-dd}/sql-slow.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>15</maxHistory>
+            <totalSizeCap>500MB</totalSizeCap>
+            <cleanHistoryOnStart>true</cleanHistoryOnStart>
+        </rollingPolicy>
+        <encoder><charset>UTF-8</charset><pattern>${format}</pattern></encoder>
+    </appender>
+    <appender name="scheduler" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${dir}/scheduler.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${dir}/archive/%d{yyyy-MM-dd}/scheduler.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>500MB</totalSizeCap>
+            <cleanHistoryOnStart>true</cleanHistoryOnStart>
+        </rollingPolicy>
+        <encoder><charset>UTF-8</charset><pattern>${format}</pattern></encoder>
+    </appender>
+    <appender name="frontend-error" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${dir}/frontend-error.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${dir}/archive/%d{yyyy-MM-dd}/frontend-error.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>500MB</totalSizeCap>
+            <cleanHistoryOnStart>true</cleanHistoryOnStart>
+        </rollingPolicy>
+        <encoder><charset>UTF-8</charset><pattern>${format}</pattern></encoder>
+    </appender>
+    <logger name="wms.frontend" level="ERROR" additivity="false">
+        <appender-ref ref="frontend-error"/>
+    </logger>
+    <logger name="wms.slowSql" level="INFO"><appender-ref ref="sql-slow"/></logger>
+    <logger name="com.example.wms.modules.system.scheduler"><appender-ref ref="scheduler"/></logger>
+    <logger name="com.example.wms.modules.system.service.ScheduledTaskService"><appender-ref ref="scheduler"/></logger>
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="fts"/>
+        <appender-ref ref="error"/>
+        <appender-ref ref="warn"/>
+    </root>
+</configuration>

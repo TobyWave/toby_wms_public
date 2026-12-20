@@ -1,0 +1,132 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: wms-backend
+
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:toby_framework}?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:}
+
+  # Redis 配置（暂时禁用，需要使用时请启动 Redis 服务）
+#  data:
+#    redis:
+#      host: localhost
+#      port: 6379
+#      password:
+#      database: 0
+#      timeout: 3000ms
+#      jedis:
+#        pool:
+#          max-active: 8
+#          max-wait: -1ms
+#          max-idle: 8
+#          min-idle: 0
+#      # 缓存配置
+#      cache:
+#        type: redis
+#        redis:
+#          time-to-live: 3600000 # 1小时（毫秒）
+#          cache-null-values: false
+#          use-key-prefix: true
+#          key-prefix: "wms:cache:"
+
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+
+  # 缓存配置（暂时禁用 Redis）
+#  cache:
+#    type: redis
+#    redis:
+#      time-to-live: 3600000
+#      cache-null-values: false
+#      use-key-prefix: true
+#      key-prefix: "wms:"
+
+  profiles:
+    active: ${SPRING_PROFILE:dev}
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    db-config:
+      id-type: assign_id
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  mapper-locations: classpath:mapper/*.xml
+
+jwt:
+  # 生产环境必须用环境变量 JWT_SECRET 注入真实密钥，否则启动校验会拒绝示例值
+  secret: ${JWT_SECRET:}
+  expiration: ${JWT_EXPIRATION:86400000}
+
+# Knife4j配置
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  group-config:
+    group-by: tag
+    order-by: method
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+
+knife4j:
+  enable-aggregation: true
+  setting:
+    language: zh_cn
+    swagger-model-name: 实体类列表
+  production: false
+  basic:
+    enable: false
+    username: admin
+    password: ${DOC_PASSWORD:}
+
+# 导出配置
+export:
+  # 导出文件存储目录
+  file-dir: ./export
+  # 单次导出最大行数（超过此数量使用异步导出）
+  max-sync-rows: 10000
+  # 异步导出分批大小
+  async-batch-size: 5000
+  # 导出文件保留天数
+  file-retention-days: 7
+
+# 文件上传配置
+file:
+  upload:
+    upload-dir: ./uploads
+    allowed-formats: jpg,jpeg,png,gif,webp
+    max-file-size: 5242880  # 5MB in bytes
+    url-prefix: /uploads
+
+# actuator 配置（仅暴露 health 给 Docker HEALTHCHECK 用）
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  file:
+    path: ${WMS_LOG_DIR:./logs}
