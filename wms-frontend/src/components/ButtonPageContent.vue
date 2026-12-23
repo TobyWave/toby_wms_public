@@ -23,13 +23,17 @@
       <!-- 工具栏按钮 -->
     <PageToolbar v-if="rowActionButtons(toolbarButtons).length > 0" class="toolbar-actions" bar-class="toolbar-actions"
       :buttons="rowActionButtons(toolbarButtons)" :label="getButtonLabel"
+      :button-disabled="inlineAddButtonDisabled(-1)"
       @action="handleButtonClick" />
 
     <div class="button-page-data">
     <!-- 简单页面布局 -->
     <template v-if="pageType === 'simple'">
-      <el-form :ref="(form: any) => inlineForms[-1] = form" :model="inline?.draft"
-        :rules="inlineIndex === -1 ? inline?.rules : undefined" :validate-on-rule-change="false" @submit.prevent>
+      <el-form :ref="(form: any) => inlineForms[-1] = form" :model="inlineIndex === -1 ? inlineFormModelFor(inline) : undefined"
+        :rules="inlineIndex === -1 ? inlineFormRulesFor(inline) : undefined" :validate-on-rule-change="false" @submit.prevent>
+      <InlineAddBar v-if="inline?.adding && inlineIndex === -1" :count="inline.entries?.length || 1"
+        :filled-count="filledInlineEntries(inline).length" :saving="inlineSaving"
+        @add="addInlineRow" @save="saveInline" @cancel="cancelInline" />
       <el-table
         :data="inlineRows(tableData, -1)" @sort-change="sortMaster"
         :cell-style="cellColorStyle(columns)"
@@ -59,8 +63,10 @@
           show-overflow-tooltip
         >
           <template #default="{ row }">
-            <InlineEditCell v-if="inline && inline.row === row && inlineIndex === -1 && inline.editable.has(col.field)"
-              v-model="inline.draft[col.field]" :col="col" :remark="inline.remarks[col.field]"
+            <InlineEditCell v-if="inlineEditing(row, -1) && inline!.editable.has(col.field)"
+              v-model="inlineEntry(row)!.draft[col.field]" :col="col" :remark="inline!.remarks[col.field]"
+              :prop="inlineCellProp(inline, inlineEntry(row), col.field)"
+              :rules="inlineCellRules(inline, inlineEntry(row), col.field)"
               :options="getDictionaryData(col.field)" />
             <ColorValue v-else-if="col.controlTypeCode === 'ControlType_Color'" :value="row[col.field]" />
             <span v-else>{{ formatCellValue(row, col) }}</span>
@@ -77,9 +83,12 @@
           fixed="right"
         >
           <template #default="{ row }">
-            <template v-if="inline?.row === row">
-              <el-button link type="primary" :loading="inlineSaving" @click.stop="saveInline">保存</el-button>
-              <el-button link :disabled="inlineSaving" @click.stop="inline = undefined">取消</el-button>
+            <template v-if="inlineEditing(row, -1)">
+              <template v-if="showInlineSaveCancel()">
+                <el-button link type="primary" :loading="inlineSaving" @click.stop="saveInline">保存</el-button>
+                <el-button link :disabled="inlineSaving" @click.stop="cancelInline">取消</el-button>
+              </template>
+              <el-button v-else link type="danger" :disabled="inlineSaving" @click.stop="removeInlineRow(row)">移除</el-button>
             </template>
             <el-button v-else :disabled="!!inline"
               v-for="btn in visibleRowButtons"
@@ -113,8 +122,11 @@
     <!-- 主从表页面布局 -->
     <template v-if="pageType === 'master_detail' && detailTablesConfig.length > 0">
       <!-- 主表区域 -->
-      <el-form :ref="(form: any) => inlineForms[-1] = form" :model="inline?.draft"
-        :rules="inlineIndex === -1 ? inline?.rules : undefined" :validate-on-rule-change="false" @submit.prevent>
+      <el-form :ref="(form: any) => inlineForms[-1] = form" :model="inlineIndex === -1 ? inlineFormModelFor(inline) : undefined"
+        :rules="inlineIndex === -1 ? inlineFormRulesFor(inline) : undefined" :validate-on-rule-change="false" @submit.prevent>
+      <InlineAddBar v-if="inline?.adding && inlineIndex === -1" :count="inline.entries?.length || 1"
+        :filled-count="filledInlineEntries(inline).length" :saving="inlineSaving"
+        @add="addInlineRow" @save="saveInline" @cancel="cancelInline" />
       <el-table
         :data="inlineRows(tableData, -1)" @sort-change="sortMaster"
         :cell-style="cellColorStyle(columns)"
@@ -145,8 +157,10 @@
           show-overflow-tooltip
         >
           <template #default="{ row }">
-            <InlineEditCell v-if="inline && inline.row === row && inlineIndex === -1 && inline.editable.has(col.field)"
-              v-model="inline.draft[col.field]" :col="col" :remark="inline.remarks[col.field]"
+            <InlineEditCell v-if="inlineEditing(row, -1) && inline!.editable.has(col.field)"
+              v-model="inlineEntry(row)!.draft[col.field]" :col="col" :remark="inline!.remarks[col.field]"
+              :prop="inlineCellProp(inline, inlineEntry(row), col.field)"
+              :rules="inlineCellRules(inline, inlineEntry(row), col.field)"
               :options="getDictionaryData(col.field)" />
             <ColorValue v-else-if="col.controlTypeCode === 'ControlType_Color'" :value="row[col.field]" />
             <span v-else>{{ formatCellValue(row, col) }}</span>
@@ -163,9 +177,12 @@
           fixed="right"
         >
           <template #default="{ row }">
-            <template v-if="inline?.row === row">
-              <el-button link type="primary" :loading="inlineSaving" @click.stop="saveInline">保存</el-button>
-              <el-button link :disabled="inlineSaving" @click.stop="inline = undefined">取消</el-button>
+            <template v-if="inlineEditing(row, -1)">
+              <template v-if="showInlineSaveCancel()">
+                <el-button link type="primary" :loading="inlineSaving" @click.stop="saveInline">保存</el-button>
+                <el-button link :disabled="inlineSaving" @click.stop="cancelInline">取消</el-button>
+              </template>
+              <el-button v-else link type="danger" :disabled="inlineSaving" @click.stop="removeInlineRow(row)">移除</el-button>
             </template>
             <el-button v-else :disabled="!!inline"
               v-for="btn in visibleRowButtons"
@@ -220,11 +237,15 @@
             :buttons="rowActionButtons(getDetailTableButtonBarButtons(detailTable))"
             :label="btn => getDetailTableButtonLabel(btn, Number(dtIndex))"
             :disabled="!hasMasterRowSelection"
+            :button-disabled="inlineAddButtonDisabled(Number(dtIndex), !hasMasterRowSelection)"
             @action="btn => handleDetailTableButtonClick(detailTable, btn, Number(dtIndex))" />
 
           <!-- 从表数据 -->
-          <el-form :ref="(form: any) => inlineForms[Number(dtIndex)] = form" :model="inline?.draft"
-            :rules="inlineIndex === Number(dtIndex) ? inline?.rules : undefined" :validate-on-rule-change="false" @submit.prevent>
+          <el-form :ref="(form: any) => inlineForms[Number(dtIndex)] = form" :model="inlineIndex === Number(dtIndex) ? inlineFormModelFor(inline) : undefined"
+            :rules="inlineIndex === Number(dtIndex) ? inlineFormRulesFor(inline) : undefined" :validate-on-rule-change="false" @submit.prevent>
+          <InlineAddBar v-if="inline?.adding && inlineIndex === Number(dtIndex)" :count="inline.entries?.length || 1"
+            :filled-count="filledInlineEntries(inline).length" :saving="inlineSaving"
+            @add="addInlineRow" @save="saveInline" @cancel="cancelInline" />
           <el-table
             :data="inlineRows(getDetailTableData(detailTable), Number(dtIndex))" @sort-change="sortDetail(Number(dtIndex), $event)"
             :cell-style="cellColorStyle(detailTable.columnList)"
@@ -248,8 +269,10 @@
               align="center"
             >
               <template #default="{ row }">
-                <InlineEditCell v-if="inline && inline.row === row && inlineIndex === Number(dtIndex) && inline.editable.has(col.field)"
-                  v-model="inline.draft[col.field]" :col="col" :remark="inline.remarks[col.field]"
+                <InlineEditCell v-if="inlineEditing(row, Number(dtIndex)) && inline!.editable.has(col.field)"
+                  v-model="inlineEntry(row)!.draft[col.field]" :col="col" :remark="inline!.remarks[col.field]"
+                  :prop="inlineCellProp(inline, inlineEntry(row), col.field)"
+                  :rules="inlineCellRules(inline, inlineEntry(row), col.field)"
                   :options="getDictionaryData(col.field, Number(dtIndex))" />
                 <span v-else-if="col.controlTypeCode === 'ControlType_Boolean' ">
                   <el-tag :type="row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? 'success' : 'info'">
@@ -262,9 +285,12 @@
             </el-table-column>
             <el-table-column label="操作" class-name="dialog-row-actions" width="240" fixed="right" align="center" v-if="visibleDetailRowButtons(detailTable).length > 0 || inlineIndex === Number(dtIndex)">
               <template #default="{ row }">
-                <template v-if="inline?.row === row">
-                  <el-button link type="primary" :loading="inlineSaving" @click.stop="saveInline">保存</el-button>
-                  <el-button link :disabled="inlineSaving" @click.stop="inline = undefined">取消</el-button>
+                <template v-if="inlineEditing(row, Number(dtIndex))">
+                  <template v-if="showInlineSaveCancel()">
+                    <el-button link type="primary" :loading="inlineSaving" @click.stop="saveInline">保存</el-button>
+                    <el-button link :disabled="inlineSaving" @click.stop="cancelInline">取消</el-button>
+                  </template>
+                  <el-button v-else link type="danger" :disabled="inlineSaving" @click.stop="removeInlineRow(row)">移除</el-button>
                 </template>
                 <el-button v-else :disabled="!!inline"
                   v-for="btn in visibleDetailRowButtons(detailTable)"
@@ -335,11 +361,16 @@
             class="detail-table-button-bar" bar-class="detail-table-button-bar"
             :buttons="rowActionButtons(getDetailTableButtonBarButtons(detailTablesConfig[0]))"
             :label="btn => getDetailTableButtonLabel(btn, 0)"
+            :disabled="!hasMasterRowSelection"
+            :button-disabled="inlineAddButtonDisabled(0, !hasMasterRowSelection)"
             @action="btn => handleDetailTableButtonClick(detailTablesConfig[0], btn, 0)" />
 
           <!-- 右侧数据表格 -->
-          <el-form :ref="(form: any) => inlineForms[0] = form" :model="inline?.draft"
-            :rules="inlineIndex === 0 ? inline?.rules : undefined" :validate-on-rule-change="false" @submit.prevent>
+          <el-form :ref="(form: any) => inlineForms[0] = form" :model="inlineIndex === 0 ? inlineFormModelFor(inline) : undefined"
+            :rules="inlineIndex === 0 ? inlineFormRulesFor(inline) : undefined" :validate-on-rule-change="false" @submit.prevent>
+          <InlineAddBar v-if="inline?.adding && inlineIndex === 0" :count="inline.entries?.length || 1"
+            :filled-count="filledInlineEntries(inline).length" :saving="inlineSaving"
+            @add="addInlineRow" @save="saveInline" @cancel="cancelInline" />
           <el-table
             :data="inlineRows(getDetailTableData(detailTablesConfig[0]), 0)" @sort-change="sortDetail(0, $event)"
             :cell-style="cellColorStyle(detailTablesConfig[0]?.columnList)"
@@ -363,8 +394,10 @@
               align="center"
             >
               <template #default="{ row }">
-                <InlineEditCell v-if="inline && inline.row === row && inlineIndex === 0 && inline.editable.has(col.field)"
-                  v-model="inline.draft[col.field]" :col="col" :remark="inline.remarks[col.field]"
+                <InlineEditCell v-if="inlineEditing(row, 0) && inline!.editable.has(col.field)"
+                  v-model="inlineEntry(row)!.draft[col.field]" :col="col" :remark="inline!.remarks[col.field]"
+                  :prop="inlineCellProp(inline, inlineEntry(row), col.field)"
+                  :rules="inlineCellRules(inline, inlineEntry(row), col.field)"
                   :options="getDictionaryData(col.field, 0)" />
                 <span v-else-if="col.controlTypeCode === 'ControlType_Boolean' ">
                   <el-tag :type="row[col.field] === 1 || row[col.field] === '1' || row[col.field] === true ? 'success' : 'info'">
@@ -377,9 +410,12 @@
             </el-table-column>
             <el-table-column label="操作" class-name="dialog-row-actions" width="240" fixed="right" align="center" v-if="visibleDetailRowButtons(detailTablesConfig[0]).length > 0 || inlineIndex === 0">
               <template #default="{ row }">
-                <template v-if="inline?.row === row">
-                  <el-button link type="primary" :loading="inlineSaving" @click.stop="saveInline">保存</el-button>
-                  <el-button link :disabled="inlineSaving" @click.stop="inline = undefined">取消</el-button>
+                <template v-if="inlineEditing(row, 0)">
+                  <template v-if="showInlineSaveCancel()">
+                    <el-button link type="primary" :loading="inlineSaving" @click.stop="saveInline">保存</el-button>
+                    <el-button link :disabled="inlineSaving" @click.stop="cancelInline">取消</el-button>
+                  </template>
+                  <el-button v-else link type="danger" :disabled="inlineSaving" @click.stop="removeInlineRow(row)">移除</el-button>
                 </template>
                 <el-button v-else :disabled="!!inline"
                   v-for="btn in visibleDetailRowButtons(detailTablesConfig[0])"
@@ -508,11 +544,12 @@
 </template>
 
 <script setup lang="ts">
-import { showFailure } from '@/utils/requestError'
+import { inlineFailure, showFailure } from '@/utils/requestError'
 import PageSearchFields from '@/modules/system/components/PageSearchFields.vue'
 import DialogFormFields from '@/modules/system/components/DialogFormFields.vue'
 import { dialogEditRow, dialogFormRules } from '@/modules/system/composables/dialogForm'
 import InlineEditCell from '@/modules/system/components/InlineEditCell.vue'
+import InlineAddBar from '@/modules/system/components/InlineAddBar.vue'
 import ColorValue from '@/modules/system/components/ColorValue.vue'
 import { validateColumn } from '@/modules/system/composables/columnValidation'
 import { cellColorStyle } from '@/modules/system/cellColor'
@@ -525,7 +562,7 @@ import PageExportDialog from '@/modules/system/components/PageExportDialog.vue'
 import { detailScope, exportKey } from '@/modules/system/composables/exportScope'
 import { queryPage } from '@/modules/system/composables/pageData'
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from '@/modules/system/composables/pageSize'
-import { canLeaveInlineEdit, createInlineBusyNotice, createInlineEdit, inlineParams, isInlineDraftChanged, resolveInlineDblClick, resolveInlineRowClick, rowActionButtons } from '@/modules/system/composables/inlineEdit'
+import { appendInlineAddRow, canLeaveInlineEdit, createInlineBusyNotice, createInlineEdit, filledInlineEntries, findInlineEntry, inlineCellProp, inlineCellRules, inlineEditRows, inlineFormModelFor, inlineFormRulesFor, inlineParams, isInlineDraftChanged, removeInlineAddEntry, resolveInlineDblClick, resolveInlineRowClick, rowActionButtons, saveInlineAddEntries } from '@/modules/system/composables/inlineEdit'
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useUserStore } from '@/store/modules/user'
@@ -1103,7 +1140,7 @@ function inlineLeaveOptions(row: any, column: any) {
   const edit = inline.value
   return {
     editing: !!edit,
-    editingRow: edit?.row,
+    editingRow: edit ? (findInlineEntry(edit, row)?.row ?? edit.row) : undefined,
     row,
     column,
     dirty: edit ? isInlineDraftChanged(edit) : false,
@@ -1113,6 +1150,79 @@ function inlineLeaveOptions(row: any, column: any) {
   }
 }
 
+function inlineEntry(row: any) {
+  return inline.value ? findInlineEntry(inline.value, row) : null
+}
+
+function inlineEditing(row: any, index: number) {
+  return !!inline.value && inlineIndex.value === index && !!inlineEntry(row)
+}
+
+function showInlineSaveCancel() {
+  return !inline.value?.adding || (inline.value.entries?.length ?? 1) <= 1
+}
+
+function inlineAddButtonDisabled(index: number, extraDisabled = false) {
+  if (!inline.value?.adding) return extraDisabled ? () => true : undefined
+  return (btn: ButtonConfig) => extraDisabled || !(inlineIndex.value === index
+    && btn.typeCode === 'ButtonType_AddButton' && btn.inlineEdit && inline.value?.button.buttonCode === btn.buttonCode)
+}
+
+function inlineAddCheckZeroTotal(button: ButtonConfig) {
+  const sql = button.sqlText?.trim().replace(/;$/, '')
+  return !hasButtonApi(button) && !hasButtonStoredProcedure(button) && !!sql && !sql.includes(';')
+}
+
+async function reloadInlineTable(detail?: { detailTableIndex: number }) {
+  if (detail) await loadDetailTableData(detail.detailTableIndex)
+  else {
+    selectedMasterRow.value = null
+    resetDetailRows()
+    await loadData()
+  }
+}
+
+async function cancelInline() {
+  const edit = inline.value
+  if (!edit || inlineSaving.value) return
+  const needReload = !!edit.partialSaved
+  const detail = edit.detail
+  inline.value = undefined
+  if (needReload) await reloadInlineTable(detail)
+}
+
+function addInlineRow() {
+  if (!inline.value?.adding || inlineSaving.value) return
+  appendInlineAddRow(inline.value)
+}
+
+function removeInlineRow(row: any) {
+  const edit = inline.value
+  if (!edit?.adding || inlineSaving.value) return
+  if (removeInlineAddEntry(edit, row)) {
+    cancelInline()
+    return
+  }
+  inlineForms[inlineIndex.value!]?.clearValidate()
+}
+
+async function validateFilledInline(form: import('element-plus').FormInstance, edit: NonNullable<typeof inline.value>) {
+  form.clearValidate()
+  const filled = filledInlineEntries(edit)
+  if (!filled.length) {
+    ElMessage.warning('没有可保存的数据，请至少填写一行')
+    return null
+  }
+  const paths = filled.flatMap(entry => [...edit.editable].map(field => inlineCellProp(edit, entry, field)))
+  try {
+    const result = await form.validateField(paths)
+    if (result === false) return null
+  } catch {
+    return null
+  }
+  return filled
+}
+
 function settleInlineRowClick(row: any, column: any) {
   const result = resolveInlineRowClick(inlineLeaveOptions(row, column))
   if (result.action === 'busy') {
@@ -1120,7 +1230,7 @@ function settleInlineRowClick(row: any, column: any) {
     return false
   }
   if (result.action === 'keep') return false
-  if (result.action === 'cancel') inline.value = undefined
+  if (result.action === 'cancel') cancelInline()
   return true
 }
 
@@ -1139,11 +1249,11 @@ function handleInlineRowClick(row: any, column: any) {
 }
 
 function inlineRows(rows: any[], index: number) {
-  return inline.value?.adding && inlineIndex.value === index ? [inline.value.row, ...rows] : rows
+  return inline.value?.adding && inlineIndex.value === index ? [...inlineEditRows(inline.value), ...rows] : rows
 }
 
 function inlineRowClass({ row }: { row: any }) {
-  return inline.value?.row === row ? 'inline-editing-row' : ''
+  return inline.value && findInlineEntry(inline.value, row) ? 'inline-editing-row' : ''
 }
 
 function handleInlineDblClick(row: any, column: any, index?: number) {
@@ -1154,7 +1264,7 @@ function handleInlineDblClick(row: any, column: any, index?: number) {
     : [...rowButtons.value, ...toolbarButtons.value]
   const edit = inline.value
   const result = resolveInlineDblClick({
-    buttons, column, row, editing: !!edit, editingRow: edit?.row,
+    buttons, column, row, editing: !!edit, editingRow: edit ? (findInlineEntry(edit, row)?.row ?? edit.row) : undefined,
     loading: loading.value || (index != null && detailTableLoadingMap.value[index]),
     canUse: id => userStore.hasButtonPermission(id),
     dirty: edit ? isInlineDraftChanged(edit) : false,
@@ -1169,6 +1279,11 @@ function handleInlineDblClick(row: any, column: any, index?: number) {
 }
 
 function startInline(btn: ButtonConfig, row?: any, index?: number) {
+  if (inline.value?.adding && btn.typeCode === 'ButtonType_AddButton' && btn.inlineEdit
+      && inline.value.button.buttonCode === btn.buttonCode && (inline.value.detail?.detailTableIndex ?? -1) === (index ?? -1)) {
+    appendInlineAddRow(inline.value)
+    return true
+  }
   if (inline.value && inline.value.row !== row) {
     if (!leaveInlineEditIfClean()) return true
   }
@@ -1197,16 +1312,44 @@ async function saveInline() {
   inlineSaving.value = true
   try {
     const form = inlineForms[inlineIndex.value!]
-    if (!form || !await form.validate().catch(() => false)) return
+    if (!form) return
+    if (edit.adding) {
+      if (!await validateFilledInline(form, edit) || inline.value !== edit) return
+      const result = await saveInlineAddEntries({
+        edit,
+        execute: params => executeButtonAction(edit.button, params, edit.menuId, edit.detail),
+        checkZeroTotal: inlineAddCheckZeroTotal(edit.button),
+        isStillActive: () => inline.value === edit,
+        errorText: error => (error as Error)?.message || '保存失败'
+      })
+      if (result.status === 'stale' || inline.value !== edit) return
+      if (result.status === 'empty') {
+        ElMessage.warning('没有可保存的数据，请至少填写一行')
+        return
+      }
+      if (result.status === 'success') {
+        inline.value = undefined
+        ElMessage.success(result.saved === 1 && result.skipped === 0 ? '保存成功'
+          : result.skipped > 0 ? `已保存 ${result.saved} 条，跳过 ${result.skipped} 条空行`
+          : `已保存 ${result.saved} 条`)
+        await reloadInlineTable(edit.detail)
+        return
+      }
+      if (result.error instanceof Error) inlineFailure(result.error)
+      ElMessage.error({
+        message: result.saved > 0
+          ? `已保存 ${result.saved} 条，第 ${result.failedRow} 行保存失败：${result.message}`
+          : `第 ${result.failedRow} 行保存失败：${result.message}`,
+        showClose: true,
+        duration: 5000
+      })
+      return
+    }
+    if (!await form.validate().catch(() => false)) return
     await executeButtonAction(edit.button, inlineParams(edit), edit.menuId, edit.detail)
     inline.value = undefined
     ElMessage.success('保存成功')
-    if (edit.detail) await loadDetailTableData(edit.detail.detailTableIndex)
-    else {
-      selectedMasterRow.value = null
-      resetDetailRows()
-      await loadData()
-    }
+    await reloadInlineTable(edit.detail)
   } catch (error) {
     ElMessage.error((error as Error).message || '保存失败')
   } finally {

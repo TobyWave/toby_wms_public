@@ -8,8 +8,10 @@
       :width="columnSize(col).width" :min-width="columnSize(col).minWidth"
       :show-overflow-tooltip="!detail || !!truncate">
       <template #default="{ row }">
-        <InlineEditCell v-if="edit && edit.row === row && editable(col)"
-          v-model="edit.draft[col.field]" :col="col" :remark="edit.remarks[col.field]"
+        <InlineEditCell v-if="editingEntry(row) && editable(col)"
+          v-model="editingEntry(row)!.draft[col.field]" :col="col" :remark="edit?.remarks[col.field]"
+          :prop="inlineCellProp(edit, editingEntry(row), col.field)"
+          :rules="inlineCellRules(edit, editingEntry(row), col.field)"
           :options="options(col.field, detail ? index : undefined)" />
         <template v-else-if="col.controlTypeCode === 'ControlType_Boolean'">
           <el-tag v-if="col.useEnabledLabels && row[col.field] != null && row[col.field] !== ''"
@@ -33,9 +35,13 @@
     <el-table-column v-if="actionButtons.length || (edit && (index == null || edit.detail?.detailTableIndex === index))"
       :label="t('common.operation')" :width="Math.min(400, Math.max(240, actionButtons.length * 80))" fixed="right" align="center">
       <template #default="{ row }">
-        <template v-if="edit?.row === row">
-          <el-button icon="Check" type="primary" size="small" :loading="saving" @click.stop="emit('save')">{{ t('common.save') }}</el-button>
-          <el-button icon="Close" size="small" :disabled="saving" @click.stop="emit('cancel')">{{ t('common.cancel') }}</el-button>
+        <template v-if="editingEntry(row)">
+          <template v-if="!edit?.adding || (edit.entries?.length ?? 1) <= 1">
+            <el-button icon="Check" type="primary" size="small" :loading="saving" @click.stop="emit('save')">{{ t('common.save') }}</el-button>
+            <el-button icon="Close" size="small" :disabled="saving" @click.stop="emit('cancel')">{{ t('common.cancel') }}</el-button>
+          </template>
+          <el-button v-else icon="Delete" type="danger" link size="small" :disabled="saving"
+            @click.stop="emit('remove', row)">{{ sysText('移除') }}</el-button>
         </template>
         <template v-else>
           <el-button v-for="btn in actionButtons" :key="btn.id || btn.buttonCode"
@@ -53,10 +59,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { sysText } from '@/locales/systemText'
 import { displayDateTime } from '@/utils/displayDateTime'
 import type { ButtonConfig, ColumnConfig } from '../types/menuConfig'
 import type { createInlineEdit } from '../composables/inlineEdit'
-import { rowActionButtons } from '../composables/inlineEdit'
+import { findInlineEntry, inlineCellProp, inlineCellRules, rowActionButtons } from '../composables/inlineEdit'
 import { cellColorStyle } from '../cellColor'
 import { columnSize as resolveColumnSize } from '../columnHeaderWidth'
 import { menuButtonIcon, menuButtonProps } from '../menuButtonStyle'
@@ -82,13 +89,16 @@ const props = defineProps<{
   options: (field: string, index?: number) => any[]
   dictionaryLabel?: (field: string, value: any) => string
 }>()
-const emit = defineEmits<{ action: [button: ButtonConfig, row: any]; save: []; cancel: [] }>()
+const emit = defineEmits<{ action: [button: ButtonConfig, row: any]; save: []; cancel: []; remove: [row: any] }>()
 const { t } = useI18n()
 const isEnabled = (value: unknown) => value === true || value === 1 || value === '1' || value === 'true'
 const editable = (col: ColumnConfig) => props.edit?.editable.has(col.field)
 const actionButtons = computed(() => rowActionButtons(props.buttons))
+function editingEntry(row: any) {
+  return props.edit ? findInlineEntry(props.edit, row) : null
+}
 function inlineRowClass({ row }: { row: any }) {
-  return props.edit?.row === row ? 'inline-editing-row' : ''
+  return editingEntry(row) ? 'inline-editing-row' : ''
 }
 function columnSize(col: ColumnConfig) {
   return resolveColumnSize({

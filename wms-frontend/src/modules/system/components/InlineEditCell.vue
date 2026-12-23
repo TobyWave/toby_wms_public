@@ -1,7 +1,8 @@
 <template>
   <el-form-item
     class="inline-edit-cell"
-    :prop="col.field"
+    :prop="prop ?? col.field"
+    :rules="rules"
     :title="remark || col.remark || undefined"
     @click.stop
     @dblclick.stop
@@ -39,7 +40,7 @@ import type { ColumnConfig } from '../api/menu'
 import ColorFieldInput from './ColorFieldInput.vue'
 import TreeSelectInput from './TreeSelectInput.vue'
 
-defineProps<{ col: ColumnConfig; remark?: string; options: { id: any; text: string; parentValue?: any; disabled?: boolean }[] }>()
+defineProps<{ col: ColumnConfig; remark?: string; options: { id: any; text: string; parentValue?: any; disabled?: boolean }[]; prop?: string; rules?: any }>()
 const value = defineModel<any>()
 </script>
 

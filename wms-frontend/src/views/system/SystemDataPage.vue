@@ -86,6 +86,7 @@
         <!-- 按钮栏（显示在查询条件下方） -->
         <PageToolbar v-if="rowActionButtons(buttonBarButtons).length > 0" class="button-bar" bar-class="button-bar"
           :buttons="rowActionButtons(buttonBarButtons)" :label="getButtonLabel" :disabled="!!inlineEdit"
+          :button-disabled="inlineAddButtonDisabled()"
           @action="handleButtonClick" />
       </el-card>
 
@@ -110,15 +111,18 @@
     <RuleSummary v-if="agentEnabled && !loading && menuConfig.pageType === 'simple'" :columns="menuConfig.columnList || []"
       :rows="tableData" :selected="selectedRows" />
     <el-card v-if="!isTreePage" shadow="never" class="table-card">
-      <el-form class="table-region" ref="inlineForm" :model="inlineEdit?.draft" :rules="inlineEdit?.rules" :disabled="inlineSaving" @submit.prevent>
+      <el-form class="table-region" ref="inlineForm" :model="inlineFormModel(undefined)" :rules="inlineFormRules(undefined)" :disabled="inlineSaving" @submit.prevent>
+      <InlineAddBar v-if="inlineEdit?.adding && !inlineEdit.detail" :count="inlineEdit.entries?.length || 1"
+        :filled-count="filledInlineEntries(inlineEdit).length" :saving="inlineSaving"
+        @add="addInlineRow" @save="saveInlineEdit" @cancel="cancelInlineEdit" />
       <PageDataTable @sort-change="sortMaster" :rows="addingRows && addingRows.index === undefined ? addingRows.rows : tableData"
         :columns="displayColumns" :color-columns="menuConfig.columnList" :buttons="rowButtons" :loading="loading"
         :checkbox="hasBatchOperation" :selectable="canSelectRow"
         :column-label="getColumnLabel" :button-label="getButtonLabel"
         :options="getDictionaryData" :dictionary-label="getDictionaryLabel"
-        :edit="inlineEdit" :saving="inlineSaving" @save="saveInlineEdit" @cancel="inlineEdit = null"
+        :edit="inlineEdit" :saving="inlineSaving" @save="saveInlineEdit" @cancel="cancelInlineEdit" @remove="removeInlineRow"
         @action="handleRowButtonClick"
-        :row-key="isGrid ? menuConfig.layout?.idField || 'id' : undefined"
+        :row-key="isGrid ? gridRowKey : undefined"
         :tree-props="isGrid ? { children: '__gridChildren' } : undefined"
         :default-expand-all="isGrid && menuConfig.layout?.expandAll"
         @row-click="handleRowClick"
@@ -212,6 +216,7 @@
           <!-- 按钮栏（显示在查询条件下方） -->
           <PageToolbar v-if="isFlowPage || rowActionButtons(rightButtonBarButtons).length > 0" class="button-bar" bar-class="button-bar"
             :buttons="rowActionButtons(rightButtonBarButtons)" :label="getButtonLabel" :disabled="!!inlineEdit"
+            :button-disabled="inlineAddButtonDisabled(0)"
             @action="handleRightButtonClick">
             <template #prefix>
               <el-radio-group v-if="isFlowPage" :model-value="showFlow" @change="toggleFlow"
@@ -227,13 +232,16 @@
             :rows="rightTableData" :config="menuConfig.flowConfig" :columns="rightTreeConfig?.columnList || []"
             :column-label="col => getDetailTableColumnLabel(col, 0)" :format-value="(row, col) => detailDisplayValue(row, col, 0)"
             :saving="savingFlow" :can-save="!!flowButton" @select="selectFlowNode" @save="saveFlow" />
-          <el-form v-else class="right-table-form" :ref="(el: any) => setDetailForm(0, el)" :model="inlineEdit?.draft" :rules="inlineEdit?.rules" :disabled="inlineSaving" @submit.prevent>
+          <el-form v-else class="right-table-form" :ref="(el: any) => setDetailForm(0, el)" :model="inlineFormModel(0)" :rules="inlineFormRules(0)" :disabled="inlineSaving" @submit.prevent>
+          <InlineAddBar v-if="inlineEdit?.adding && inlineEdit.detail?.detailTableIndex === 0" :count="inlineEdit.entries?.length || 1"
+            :filled-count="filledInlineEntries(inlineEdit).length" :saving="inlineSaving"
+            @add="addInlineRow" @save="saveInlineEdit" @cancel="cancelInlineEdit" />
           <PageDataTable @sort-change="sortRight" :index="0" :rows="addingRows?.index === 0 ? addingRows.rows : rightTableData"
             :columns="rightDisplayColumns" :color-columns="rightTreeConfig?.columnList" :buttons="rightRowButtons" :loading="rightTableLoading"
             :checkbox="hasRightBatchOperation" :selectable="canSelectRow"
             :column-label="getColumnLabel" :button-label="getButtonLabel"
             :options="getDictionaryData" :dictionary-label="getDictionaryLabel"
-            :edit="inlineEdit" :saving="inlineSaving" @save="saveInlineEdit" @cancel="inlineEdit = null"
+            :edit="inlineEdit" :saving="inlineSaving" @save="saveInlineEdit" @cancel="cancelInlineEdit" @remove="removeInlineRow"
             @action="handleRightRowButtonClick" @row-click="handleRightRowClick"
             @row-dblclick="handleRightTableRowDblClick" @selection-change="handleRightSelectionChange" />
           </el-form>
@@ -279,10 +287,14 @@
           :buttons="rowActionButtons(getDetailTableButtonBarButtons(detailTable))"
           :label="btn => getDetailTableButtonLabel(btn, Number(dtIndex))"
           :disabled="!!inlineEdit"
+          :button-disabled="inlineAddButtonDisabled(Number(dtIndex))"
           @action="btn => handleDetailTableButtonClick(detailTable, btn, Number(dtIndex))" />
 
         <!-- 从表数据 -->
-        <el-form class="table-region" :ref="(el: any) => setDetailForm(Number(dtIndex), el)" :model="inlineEdit?.draft" :rules="inlineEdit?.rules" :disabled="inlineSaving" @submit.prevent>
+        <el-form class="table-region" :ref="(el: any) => setDetailForm(Number(dtIndex), el)" :model="inlineFormModel(Number(dtIndex))" :rules="inlineFormRules(Number(dtIndex))" :disabled="inlineSaving" @submit.prevent>
+        <InlineAddBar v-if="inlineEdit?.adding && inlineEdit.detail?.detailTableIndex === Number(dtIndex)" :count="inlineEdit.entries?.length || 1"
+          :filled-count="filledInlineEntries(inlineEdit).length" :saving="inlineSaving"
+          @add="addInlineRow" @save="saveInlineEdit" @cancel="cancelInlineEdit" />
         <PageDataTable @sort-change="sortDetail(Number(dtIndex), $event)" class="detail-table" detail :truncate="detailTable.buttonList?.some((btn: any) => btn.inlineEdit)" :index="Number(dtIndex)"
           :rows="addingRows?.index === Number(dtIndex) ? addingRows.rows : getDetailTableData(detailTable)"
           :columns="getDetailTableDisplayColumns(detailTable)" :color-columns="detailTable.columnList"
@@ -291,7 +303,7 @@
           :column-label="col => getDetailTableColumnLabel(col, Number(dtIndex))"
           :button-label="btn => getDetailTableButtonLabel(btn, Number(dtIndex))"
           :options="getDictionaryData" :selectable="canSelectRow" :edit="inlineEdit" :saving="inlineSaving"
-          @save="saveInlineEdit" @cancel="inlineEdit = null"
+          @save="saveInlineEdit" @cancel="cancelInlineEdit" @remove="removeInlineRow"
           @action="(btn, row) => handleDetailTableRowButtonClick(detailTable, btn, row, Number(dtIndex))"
           @current-change="(row: any) => detailCurrentRows[Number(dtIndex)] = row"
           @selection-change="(rows: any[]) => handleDetailTableSelectionChange(Number(dtIndex), rows)"
@@ -579,11 +591,12 @@
 
 <script setup lang="ts">
 import { sysText } from '@/locales/systemText'
-import { showFailure } from '@/utils/requestError'
+import { inlineFailure, showFailure } from '@/utils/requestError'
 import { displayDateTime } from '@/utils/displayDateTime'
 import PageEditFields from '@/modules/system/components/PageEditFields.vue'
 import PageSearchFields from '@/modules/system/components/PageSearchFields.vue'
 import PageDataTable from '@/modules/system/components/PageDataTable.vue'
+import InlineAddBar from '@/modules/system/components/InlineAddBar.vue'
 import PageTreePanel from '@/modules/system/components/PageTreePanel.vue'
 import PageContextMenu from '@/modules/system/components/PageContextMenu.vue'
 import { agentEnabled } from '@/modules/agent/enabled'
@@ -614,7 +627,7 @@ import PageExportDialog from '@/modules/system/components/PageExportDialog.vue'
 import { menuApi, type Menu, type ColumnConfig, type DynamicQueryParams } from '@/modules/system/api/menu'
 import { detailActionRows } from '@/utils/detailOptions'
 import { buildParentData, pageFilters } from '@/modules/system/composables/pageFilters'
-import { canLeaveInlineEdit, createInlineBusyNotice, createInlineEdit, inlineParams, isInlineDraftChanged, resolveInlineDblClick, resolveInlineRowClick, rowActionButtons } from '@/modules/system/composables/inlineEdit'
+import { appendInlineAddRow, canLeaveInlineEdit, createInlineBusyNotice, createInlineEdit, filledInlineEntries, findInlineEntry, inlineCellProp, inlineEditRows, inlineFormModelFor, inlineFormRulesFor, inlineParams, isInlineDraftChanged, removeInlineAddEntry, resolveInlineDblClick, resolveInlineRowClick, rowActionButtons, saveInlineAddEntries } from '@/modules/system/composables/inlineEdit'
 import { parseFormFields, useDetailTable } from '@/modules/system/composables/useDetailTable'
 import { usePageOptions } from '@/modules/system/composables/usePageOptions'
 import { tableSort, type SortChange } from '@/modules/system/composables/tableSort'
@@ -678,7 +691,7 @@ function inlineLeaveOptions(row: any, column: any) {
   const edit = inlineEdit.value
   return {
     editing: !!edit,
-    editingRow: edit?.row,
+    editingRow: edit ? (findInlineEntry(edit, row)?.row ?? edit.row) : undefined,
     row,
     column,
     dirty: edit ? isInlineDraftChanged(edit) : false,
@@ -688,6 +701,56 @@ function inlineLeaveOptions(row: any, column: any) {
   }
 }
 
+function inlineTableIndex(index?: number) {
+  return inlineEdit.value?.detail?.detailTableIndex === index
+}
+
+function inlineFormModel(index?: number) {
+  return inlineTableIndex(index) ? inlineFormModelFor(inlineEdit.value) : undefined
+}
+
+function inlineFormRules(index?: number) {
+  return inlineTableIndex(index) ? inlineFormRulesFor(inlineEdit.value) : undefined
+}
+
+function inlineAddButtonDisabled(index?: number) {
+  if (!inlineEdit.value?.adding) return undefined
+  return (btn: { typeCode?: string; inlineEdit?: boolean; buttonCode?: string }) =>
+    !(inlineTableIndex(index) && btn.typeCode === 'ButtonType_AddButton' && btn.inlineEdit && inlineEdit.value?.button.buttonCode === btn.buttonCode)
+}
+
+function gridRowKey(row: any) {
+  return row.__inlineKey || row[menuConfig.value?.layout?.idField || 'id']
+}
+
+function inlineAddCheckZeroTotal(button: { sqlText?: string }) {
+  const sql = button.sqlText?.trim().replace(/;$/, '')
+  return !hasButtonApi(button as any) && !hasButtonStoredProcedure(button as any) && !!sql && !sql.includes(';')
+}
+
+async function reloadInlineTable(detail?: { detailTableIndex: number }) {
+  if (!detail) await getPageData()
+  else if (isTreePage.value && detail.detailTableIndex === 0) await loadRightTableData()
+  else await loadDetailTableData()
+}
+
+async function validateFilledInline(form: FormInstance, edit: NonNullable<typeof inlineEdit.value>) {
+  form.clearValidate()
+  const filled = filledInlineEntries(edit)
+  if (!filled.length) {
+    ElMessage.warning(sysText('没有可保存的数据，请至少填写一行'))
+    return null
+  }
+  const paths = filled.flatMap(entry => [...edit.editable].map(field => inlineCellProp(edit, entry, field)!).filter(Boolean))
+  try {
+    const result = await form.validateField(paths)
+    if (result === false) return null
+  } catch {
+    return null
+  }
+  return filled
+}
+
 function settleInlineRowClick(row: any, column: any) {
   const result = resolveInlineRowClick(inlineLeaveOptions(row, column))
   if (result.action === 'busy') {
@@ -695,7 +758,7 @@ function settleInlineRowClick(row: any, column: any) {
     return false
   }
   if (result.action === 'keep') return false
-  if (result.action === 'cancel') inlineEdit.value = null
+  if (result.action === 'cancel') cancelInlineEdit()
   return true
 }
 
@@ -709,6 +772,31 @@ function leaveInlineEditIfClean() {
   return true
 }
 
+async function cancelInlineEdit() {
+  const edit = inlineEdit.value
+  if (!edit || inlineSaving.value) return
+  const needReload = !!edit.partialSaved
+  const detail = edit.detail
+  inlineEdit.value = null
+  if (needReload) await reloadInlineTable(detail)
+}
+
+function addInlineRow() {
+  if (!inlineEdit.value?.adding || inlineSaving.value) return
+  appendInlineAddRow(inlineEdit.value)
+}
+
+function removeInlineRow(row: any) {
+  const edit = inlineEdit.value
+  if (!edit?.adding || inlineSaving.value) return
+  if (removeInlineAddEntry(edit, row)) {
+    cancelInlineEdit()
+    return
+  }
+  const form = edit.detail ? detailForms.get(edit.detail.detailTableIndex) : inlineForm.value
+  form?.clearValidate()
+}
+
 // 临时行只参与当前表格的渲染，不进入查询结果、分页或导出数据。
 const addingRows = computed(() => {
   const edit = inlineEdit.value
@@ -716,15 +804,20 @@ const addingRows = computed(() => {
   const index = edit.detail?.detailTableIndex
   const records = index === undefined ? tableData.value
     : isTreePage.value && index === 0 ? rightTableData.value : detailTablesData.value[index] || []
-  return { index, rows: [edit.row, ...records] }
+  return { index, rows: [...inlineEditRows(edit), ...records] }
 })
 
-const canSelectRow = (row: any) => !inlineEdit.value?.adding || inlineEdit.value.row !== row
+const canSelectRow = (row: any) => !inlineEdit.value?.adding || !inlineEditRows(inlineEdit.value).includes(row)
 
 function startInlineEdit(btn: any, row: any, index?: number) {
   const menuId = getMenuId() || findMenuByUrl(userStore.menusList || [], route.path)?.id
   if (!menuId) return ElMessage.error(t('message.loadDataFailed'))
   if (loading.value) return
+  if (inlineEdit.value?.adding && btn.typeCode === 'ButtonType_AddButton' && btn.inlineEdit
+      && inlineEdit.value.button.buttonCode === btn.buttonCode && inlineEdit.value.detail?.detailTableIndex === index) {
+    appendInlineAddRow(inlineEdit.value)
+    return
+  }
   if (inlineEdit.value && inlineEdit.value.row !== row && !leaveInlineEditIfClean()) return
   if (inlineEdit.value) return
   try {
@@ -745,9 +838,41 @@ async function saveInlineEdit() {
   if (!form) return
   inlineSaving.value = true
   try {
+    if (edit.adding) {
+      if (!await validateFilledInline(form, edit) || inlineEdit.value !== edit) return
+      const result = await saveInlineAddEntries({
+        edit,
+        execute: params => executeButtonAction(edit.button, params, edit.menuId, edit.detail),
+        checkZeroTotal: inlineAddCheckZeroTotal(edit.button),
+        isStillActive: () => inlineEdit.value === edit,
+        errorText: error => error instanceof Error ? error.message : String(error?.message || error || t('message.operationFailed'))
+      })
+      if (result.status === 'stale' || inlineEdit.value !== edit) return
+      if (result.status === 'empty') {
+        ElMessage.warning(sysText('没有可保存的数据，请至少填写一行'))
+        return
+      }
+      if (result.status === 'success') {
+        inlineEdit.value = null
+        if (result.saved === 1 && result.skipped === 0) ElMessage.success(t('message.saveSuccess'))
+        else if (result.skipped > 0) ElMessage.success(sysText('已保存 {0} 条，跳过 {1} 条空行', result.saved, result.skipped))
+        else ElMessage.success(sysText('已保存 {0} 条', result.saved))
+        await reloadInlineTable(edit.detail)
+        return
+      }
+      if (result.error instanceof Error) inlineFailure(result.error)
+      ElMessage.error({
+        message: result.saved > 0
+          ? sysText('已保存 {0} 条，第 {1} 行保存失败：{2}', result.saved, result.failedRow, result.message)
+          : sysText('第 {0} 行保存失败：{1}', result.failedRow, result.message),
+        showClose: true,
+        duration: 5000
+      })
+      return
+    }
     if (!await form.validate().catch(() => false) || inlineEdit.value !== edit) return
     const params = inlineParams(edit)
-    if (!edit.adding && ![...edit.editable].some(name => params[name] !== edit.original[name])) {
+    if (![...edit.editable].some(name => params[name] !== edit.original[name])) {
       inlineEdit.value = null
       return
     }
@@ -756,14 +881,12 @@ async function saveInlineEdit() {
     // 多语句脚本和存储过程返回的 total 并非更新行数。
     const sql = edit.button.sqlText?.trim().replace(/;$/, '')
     if (!hasButtonApi(edit.button) && !hasButtonStoredProcedure(edit.button) && sql && !sql.includes(';') && Number(result?.total) === 0) {
-      ElMessage.warning(edit.adding ? sysText('未新增数据，请检查新增配置') : sysText('未更新数据，请检查记录是否已变更'))
+      ElMessage.warning(sysText('未更新数据，请检查记录是否已变更'))
       return
     }
     inlineEdit.value = null
     ElMessage.success(t('message.saveSuccess'))
-    if (!edit.detail) await getPageData()
-    else if (isTreePage.value && edit.detail.detailTableIndex === 0) await loadRightTableData()
-    else await loadDetailTableData()
+    await reloadInlineTable(edit.detail)
   } catch (error: any) {
     showFailure(error, t('message.operationFailed'))
   } finally {
@@ -1480,7 +1603,7 @@ const handleRowClick = (row: any, column?: any) => {
 function startInlineFromDblClick(row: any, column: any, buttons: any[], index?: number) {
   const edit = inlineEdit.value
   const result = resolveInlineDblClick({
-    buttons, column, row, editing: !!edit, editingRow: edit?.row,
+    buttons, column, row, editing: !!edit, editingRow: edit ? (findInlineEntry(edit, row)?.row ?? edit.row) : undefined,
     loading: loading.value || (index !== undefined && (rightTableLoading.value || !!detailTableLoading.value[index])),
     canUse: canUseButton,
     dirty: edit ? isInlineDraftChanged(edit) : false,

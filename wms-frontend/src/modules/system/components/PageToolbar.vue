@@ -7,7 +7,7 @@
         :key="btn.id || btn.buttonCode"
         v-bind="menuToolbarButtonProps(btn)"
         :icon="menuButtonIcon(btn)"
-        :disabled="disabled"
+        :disabled="isDisabled(btn)"
         @click="emit('action', btn)"
       >
         {{ label(btn) }}
@@ -17,7 +17,7 @@
         :key="btn.id || btn.buttonCode"
         v-bind="menuToolbarButtonProps(btn)"
         :icon="menuButtonIcon(btn)"
-        :disabled="disabled"
+        :disabled="isDisabled(btn)"
         @click="emit('action', btn)"
       >
         {{ label(btn) }}
@@ -28,7 +28,7 @@
         :key="btn.id || btn.buttonCode"
         v-bind="menuToolbarButtonProps(btn)"
         :icon="menuButtonIcon(btn)"
-        :disabled="disabled"
+        :disabled="isDisabled(btn)"
         @click="emit('action', btn)"
       >
         {{ label(btn) }}
@@ -40,7 +40,7 @@
         :key="btn.id || btn.buttonCode"
         v-bind="menuToolbarButtonProps(btn)"
         :icon="menuButtonIcon(btn)"
-        :disabled="disabled"
+        :disabled="isDisabled(btn)"
         @click="emit('action', btn)"
       >
         {{ label(btn) }}
@@ -58,6 +58,7 @@ const props = defineProps<{
   buttons: ButtonConfig[]
   label: (button: ButtonConfig) => string
   disabled?: boolean
+  buttonDisabled?: (button: ButtonConfig) => boolean
   barClass?: string
 }>()
 const emit = defineEmits<{ action: [button: ButtonConfig] }>()
@@ -65,4 +66,5 @@ const groups = computed(() => groupToolbarButtons(props.buttons))
 const showSplit = computed(() =>
   (groups.value.add.length + groups.value.edit.length) > 0 && groups.value.business.length > 0
 )
+const isDisabled = (btn: ButtonConfig) => props.buttonDisabled ? props.buttonDisabled(btn) : !!props.disabled
 </script>
