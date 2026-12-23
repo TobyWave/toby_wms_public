@@ -14,6 +14,8 @@
         <button type="button" class="tool-btn" :title="t('workbench.searchMenu') + ' (Ctrl + K)'" :aria-label="t('workbench.searchMenu')" @click="menuSearch?.show()">
           <el-icon :size="18"><Search /></el-icon>
         </button>
+        <button v-if="agentEnabled && features.copilot" type="button" class="tool-btn" title="业务副驾驶" aria-label="业务副驾驶"
+          @click="panel ? panel = null : openAssistant('')"><el-icon :size="18"><ChatDotRound /></el-icon></button>
         <i class="rule" />
         <button type="button" class="tool-btn" :title="t('workbench.exports')" :aria-label="t('workbench.exports')" @click="showExports = true">
           <el-badge :value="exportCount" :hidden="!exportCount" :max="99" color="#007c91">
@@ -28,6 +30,11 @@
           </el-badge>
         </button>
         <ExportTasks v-model="showExports" track @count="exportCount = $event" />
+        <button type="button" class="tool-btn" data-help-center :title="helpLabels.center" :aria-label="helpLabels.center" @click="helpCenter?.open()">
+          <el-badge :value="unread.size" :hidden="!unread.size" :max="99">
+            <el-icon :size="19"><QuestionFilled /></el-icon>
+          </el-badge>
+        </button>
         <NotificationCenter ref="noticeCenter" />
         <i class="rule" />
         <LanguageSwitcher compact />
@@ -68,16 +75,20 @@
         @toggle="toggleCollapse"
       />
       <el-main class="main-content">
-        <MainView ref="mainViewRef" :open-export-tasks="() => showExports = true" @active="activate" />
+        <MainView ref="mainViewRef" :open-help="() => helpCenter?.open(activeMenu)" :open-export-tasks="() => showExports = true" @active="activate" />
       </el-main>
+      <CopilotPanel v-if="agentEnabled && panel" :actions="actions" :target="queryTargets.get(activeMenu)" :key="panel.id" :page="searchItems.find(item => item.id === activeMenu)?.name || '工作台'"
+        :initial="panel.question" :summary="panel.summary" @close="panel = null" />
     </el-container>
-    <MenuSearch ref="menuSearch" :items="searchItems" :module-id="activeModuleId" @open="openSearchHit" />
+    <MenuSearch ref="menuSearch" :copilot="features.copilot" @ask="openAssistant" :items="searchItems" :module-id="activeModuleId" @open="openSearchHit" />
     <MenuMap ref="menuMap" :menus="localizedMenuList" @open="openMapped" />
+    <HelpCenter ref="helpCenter" :items="searchItems" :unread="unread" @read="markRead" @refresh="refreshHelp" @tour="helpTour?.start()" />
+    <HelpTour ref="helpTour" />
     <PasswordDialog v-if="showPasswordDialog" @close="showPasswordDialog = false" />
   </el-container>
 </template>
 <script setup lang="ts">
-import { provide, ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { provide, shallowReactive, ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useWorkbenchNames } from '@/modules/dashboard/useWorkbenchNames'
 import { useRouter } from 'vue-router'
@@ -87,6 +98,11 @@ import { THEME_OPTIONS, useThemeStore, type ThemeId } from '@/store/modules/them
 import { systemImageUrl, useSystemConfigStore } from '@/store/modules/systemConfig'
 import { useNotificationStore } from '@/store/modules/notification'
 import { createWorkspace, workspaceKey } from '@/modules/dashboard/workspace'
+import { agentEnabled } from '@/modules/agent/enabled'
+import { useActions } from '@/modules/agent/actionTarget'
+import { queryTargetsKey, type QueryTarget } from '@/modules/agent/queryAssistant'
+import CopilotPanel from '@/modules/agent/CopilotPanel.vue'
+import { agentKey, capabilities } from '@/modules/agent/agent'
 import MainView from '@/components/MainView.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import ExportTasks from '@/modules/system/components/ExportTasks.vue'
@@ -97,6 +113,10 @@ import ModuleNav from './ModuleNav.vue'
 import SideNav from './SideNav.vue'
 import MenuSearch from './MenuSearch.vue'
 import MenuMap from './MenuMap.vue'
+import HelpTour from '@/modules/system/help/HelpTour.vue'
+import { helpText } from '@/modules/system/help/helpText'
+import { useHelpUpdates } from '@/modules/system/help/useHelpUpdates'
+import HelpCenter from '@/modules/system/help/HelpCenter.vue'
 import { collectSearchMenus, composeSideItems, convertNavMenus, findRoot, isTopPosition, resolveBrowseTopId, splitNavRoots, type NavMenu, type SearchMenu } from './navTree'
 import type { Entry } from '@/modules/dashboard/workspace'
 import { DEFAULT_LOGO } from '@/utils/browserConfig'
@@ -104,10 +124,13 @@ import { useAuthedSrc } from '@/utils/authedMedia'
 import { ElMessageBox } from 'element-plus'
 import { Lock, Search, SwitchButton, User } from '@element-plus/icons-vue'
 
-const { t } = useI18n()
+const { t, locale: helpLocale } = useI18n()
+const helpLabels = computed(() => helpText(helpLocale.value))
+const helpTour = ref<InstanceType<typeof HelpTour>>()
 const { systemName } = useWorkbenchNames()
 const router = useRouter()
 const userStore = useUserStore()
+const { unread, markRead, refresh: refreshHelp } = useHelpUpdates()
 const localeStore = useLocaleStore()
 const themeStore = useThemeStore()
 watch(() => userStore.username, name => themeStore.loadFor(name), { immediate: true })
@@ -120,6 +143,7 @@ const mainViewRef = ref()
 const moduleNav = ref<InstanceType<typeof ModuleNav>>()
 const menuSearch = ref<InstanceType<typeof MenuSearch>>()
 const menuMap = ref<InstanceType<typeof MenuMap>>()
+const helpCenter = ref<InstanceType<typeof HelpCenter>>()
 
 const showPasswordDialog = ref(false)
 const showExports = ref(false)
@@ -166,6 +190,38 @@ onUnmounted(() => {
 
 const isCollapse = ref(false)
 const activeMenu = ref('Home')
+const features = ref({ version: 0, personal: false, designer: false, copilot: false })
+const panel = ref<{ id: number; question: string; summary: string } | null>(null)
+let panelId = 0
+function openAssistant(question: string, summary = '') {
+  if (features.value.copilot) panel.value = { id: ++panelId, question, summary }
+}
+const actions = agentEnabled ? useActions(activeMenu, panel) : undefined
+const queryTargets = shallowReactive(new Map<string, QueryTarget>())
+if (agentEnabled) {
+  provide(queryTargetsKey, queryTargets)
+  provide(agentKey, { features, open: openAssistant })
+}
+watch(activeMenu, () => { panel.value = null })
+let featureRequest = 0
+function refreshAgent() {
+  const id = ++featureRequest
+  capabilities().then(value => {
+    if (id !== featureRequest) return
+    features.value = value
+    if (!value.copilot) panel.value = null
+  }).catch(() => { /* 未部署助手时继续离线工作 */ })
+}
+onMounted(() => {
+  if (!agentEnabled) return
+  refreshAgent()
+  window.addEventListener('agent-settings-changed', refreshAgent)
+  window.addEventListener('focus', refreshAgent)
+})
+onUnmounted(() => {
+  window.removeEventListener('agent-settings-changed', refreshAgent)
+  window.removeEventListener('focus', refreshAgent)
+})
 const activeModuleId = ref('')
 
 const toggleCollapse = () => {

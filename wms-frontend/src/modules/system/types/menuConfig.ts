@@ -4,6 +4,7 @@
 export type MenuPageType = 'simple' | 'master_detail' | 'directory' | 'tree_table' | 'tree_flow' | 'tree_grid' | 'tabs' | 'form' | 'document'
 
 export interface PageLayout {
+  assistant?: import('../../agent/queryAssistant').MenuAssistantConfig
   direction?: 'vertical' | 'horizontal'
   splitRatio?: number
   idField?: string

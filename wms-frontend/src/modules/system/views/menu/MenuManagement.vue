@@ -12,6 +12,7 @@
               </div>
             </div>
           </template>
+          <HelpTransfer @changed="notifyHelpChanged" />
           <el-tree
             ref="menuTreeRef"
             :data="menuTreeData"
@@ -72,6 +73,7 @@
 
                 <!-- 编辑模式：显示导出和导入覆盖按钮 -->
                 <template v-else>
+                  <HelpSettings v-if="menuForm.pageType !== 'directory'" :key="String(menuForm.id)" :menu-id="String(menuForm.id)" />
                   <el-button class="wms-btn wms-btn--outline" @click="handleExportConfig" :icon="Download">{{ sysText('导出配置') }}</el-button>
                   <el-button class="wms-btn wms-btn--business" @click="handleImportOverwrite" :icon="Upload">{{ sysText('导入覆盖') }}</el-button>
                 </template>
@@ -251,7 +253,20 @@
                           v-model="menuForm.sqlText"
                           :placeholder="sysText('输入SQL语句，例如: SELECT * FROM sys_table WHERE 1=1')"
                         />
-                        <div class="sql-actions">
+                        <div class="sql-actions assistant-actions">
+                          <template v-if="agentEnabled">
+                            <DraftAssistant v-if="agent?.features.value.designer" :key="'draft-' + menuForm.id" :sql="menuForm.sqlText"
+                              :columns="assistantColumns" @apply="applyAssistantDraft" />
+                            <el-button v-else type="primary" link @click="showAssistantStatus = true">✦ 配置助手</el-button>
+                            <DesignerProfile v-if="agent?.features.value.personal" />
+                            <el-button v-else type="primary" link @click="showAssistantStatus = true">个人模型</el-button>
+                            <MenuAssistantEditor v-if="menuForm.pageType === 'simple'" :key="'filters-' + menuForm.id"
+                              v-model="layout.assistant" :columns="assistantColumns" />
+                            <el-button link @click="showAssistantStatus = true">
+                              AI 状态 · {{ agent?.features.value.copilot ? '副驾驶已启用' : '副驾驶未启用' }}
+                            </el-button>
+                            <AssistantStatus v-if="showAssistantStatus" @close="showAssistantStatus = false" />
+                          </template>
                           <el-button type="primary" link @click="generateColumnsFromSql">
                             <el-icon><MagicStick /></el-icon>
                             {{ sysText('根据SQL生成配置') }}
@@ -1448,7 +1463,7 @@ DELETE FROM main_table WHERE id = #{id};`"
                   <div style="display: flex; align-items: center; gap: 12px;">
                     <el-input
                       v-model="currentButtonConfig.pageConfig.tableName"
-                      :placeholder="sysText('如: technologyroute')"
+                      :placeholder="sysText('如: demo_record')"
                       clearable
                       style="width: 300px;"
                     >
@@ -1531,7 +1546,7 @@ DELETE FROM main_table WHERE id = #{id};`"
                               </label>
                               <el-input
                                 v-model="mapping.sourceField"
-                                :placeholder="sysText('如: technologyprojectid')"
+                                :placeholder="sysText('如: project_id')"
                                 size="small"
                                 clearable
                               >
@@ -1550,7 +1565,7 @@ DELETE FROM main_table WHERE id = #{id};`"
                               </label>
                               <el-input
                                 v-model="mapping.targetField"
-                                :placeholder="sysText('如: technologyprojectid')"
+                                :placeholder="sysText('如: project_id')"
                                 size="small"
                                 clearable
                               >
@@ -1688,7 +1703,7 @@ DELETE FROM main_table WHERE id = #{id};`"
                       <el-input
                         v-if="row.valueType === 'field'"
                         v-model="row.sourceField"
-                        :placeholder="sysText('如: TECHNOLOGYZONEID')"
+                        :placeholder="sysText('如: PROJECT_ID')"
                         size="small"
                       />
                       <span v-else style="color: #909399; font-size: 12px;">-</span>
@@ -1699,7 +1714,7 @@ DELETE FROM main_table WHERE id = #{id};`"
                     <template #default="{ row }">
                       <el-input
                         v-model="row.targetParam"
-                        :placeholder="sysText('如: TECHNOLOGYZONEID')"
+                        :placeholder="sysText('如: PROJECT_ID')"
                         size="small"
                       />
                       <div style="color: #909399; font-size: 11px; margin-top: 2px;">
@@ -1807,7 +1822,7 @@ DELETE FROM main_table WHERE id = #{id};`"
                         <div style="display: flex; align-items: center; gap: 12px;">
                           <el-input
                             v-model="currentButtonConfig.pageConfig.tableName"
-                            :placeholder="sysText('如: technologyroute')"
+                            :placeholder="sysText('如: demo_record')"
                             clearable
                             style="width: 300px;"
                           >
@@ -2052,7 +2067,7 @@ DELETE FROM main_table WHERE id = #{id};`"
                             <li><strong>{{ sysText('字段映射') }}</strong>{{ sysText('：从父页面获取字段值，填充到SQL占位符中') }}</li>
                             <li><strong>{{ sysText('固定常量') }}</strong>{{ sysText('：使用固定的常量值填充到SQL占位符中') }}</li>
                           </ul>
-                          <p style="margin-top: 8px;">{{ sysText('例如：SQL中的') }} <code>#{TECHNOLOGYZONEID}</code> {{ sysText('可以从父页面的') }} <code>TECHNOLOGYZONEID</code> {{ sysText('字段获取值，或使用配置的固定常量。') }}</p>
+                          <p style="margin-top: 8px;">{{ sysText('例如：SQL中的') }} <code>#{PROJECT_ID}</code> {{ sysText('可以从父页面的') }} <code>PROJECT_ID</code> {{ sysText('字段获取值，或使用配置的固定常量。') }}</p>
                         </template>
                       </el-alert>
 
@@ -2086,7 +2101,7 @@ DELETE FROM main_table WHERE id = #{id};`"
                             <el-input
                               v-if="row.valueType === 'field'"
                               v-model="row.sourceField"
-                              :placeholder="sysText('如: TECHNOLOGYZONEID')"
+                              :placeholder="sysText('如: PROJECT_ID')"
                               size="small"
                             />
                             <span v-else style="color: #909399; font-size: 12px;">-</span>
@@ -2097,7 +2112,7 @@ DELETE FROM main_table WHERE id = #{id};`"
                           <template #default="{ row }">
                             <el-input
                               v-model="row.targetParam"
-                              :placeholder="sysText('如: TECHNOLOGYZONEID')"
+                              :placeholder="sysText('如: PROJECT_ID')"
                               size="small"
                             />
                             <div style="color: #909399; font-size: 11px; margin-top: 2px;">
@@ -2322,7 +2337,7 @@ DELETE FROM main_table WHERE id = #{id};`"
                         <div style="display: flex; align-items: center; gap: 12px;">
                           <el-input
                             v-model="detailTable.tableName"
-                            :placeholder="sysText('如: technologyroute_detail')"
+                            :placeholder="sysText('如: demo_detail')"
                             clearable
                             style="width: 300px;"
                           >
@@ -2911,6 +2926,9 @@ DELETE FROM orders WHERE id IN (${ids});</pre>
 import GuideHint from '@/modules/system/views/menu/editor/GuideHint.vue'
 import i18n from '@/locales'
 import GuideLink from './editor/GuideLink.vue'
+import HelpTransfer from '../../help/HelpTransfer.vue'
+import { notifyHelpChanged } from '../../help/helpApi'
+import HelpSettings from '../../help/HelpSettings.vue'
 import MenuGuide from './editor/MenuGuide.vue'
 import { guideKey, hints } from './editor/menuGuide'
 import ButtonSqlResult from './editor/ButtonSqlResult.vue'
@@ -2919,6 +2937,7 @@ import { showFailure } from '@/utils/requestError'
 import { displayDateTime } from '@/utils/displayDateTime'
 import type { MenuPageType, PageLayout } from '@/modules/system/api/menu'
 import { tabMenus } from '@/modules/system/composables/pageLayout'
+import { DEFAULT_PAGE_SIZE } from '@/modules/system/composables/pageSize'
 import { suggestedMenuCode } from './menuCode'
 import { provide, defineAsyncComponent, ref, reactive, onBeforeUnmount, onMounted, computed, watch, nextTick } from 'vue'
 import { ElMessage, ElMessageBox, ElLoading, type FormInstance, type FormRules } from 'element-plus'
@@ -3057,6 +3076,16 @@ function suggestCode(name: string) {
   if (!menuForm.id && !codeEdited.value) menuForm.menuCode = suggestedMenuCode(name, otherMenuCodes())
 }
 
+import { agentEnabled, visibleMenus } from '@/modules/agent/enabled'
+import { useAgent } from '@/modules/agent/agent'
+import type { ColumnConfig } from '../../types/menuConfig'
+import { normalizeColumn } from './editor/menuEditorNormalize'
+const agent = useAgent()
+const showAssistantStatus = ref(false)
+const AssistantStatus = defineAsyncComponent(() => import('@/modules/agent/AssistantStatus.vue'))
+const MenuAssistantEditor = defineAsyncComponent(() => import('@/modules/agent/MenuAssistantEditor.vue'))
+const DesignerProfile = defineAsyncComponent(() => import('@/modules/agent/DesignerProfile.vue'))
+const DraftAssistant = defineAsyncComponent(() => import('@/modules/agent/DraftAssistant.vue'))
 const SqlEditor = defineAsyncComponent(() => import('../../components/SqlEditor.vue'))
 const isTreeMenu = computed(() => ['tree_table','tree_flow'].includes(menuForm.pageType))
 const defaultLayout = (): PageLayout => ({
@@ -3143,6 +3172,17 @@ const urlPlaceholder = computed(() => {
 
 // 列配置
 const columnList = ref<any[]>([])
+const assistantColumns = computed<ColumnConfig[]>(() => editorSnapshot.value.visited.masterColumns
+  ? columnList.value : (editorSnapshot.value.rawConfig.columnList || []).map(normalizeColumn))
+
+function applyAssistantDraft(draft: { sql: string; columns: ColumnConfig[] }) {
+  menuForm.sqlText = draft.sql
+  if (draft.columns !== assistantColumns.value) {
+    ensureMasterColumns()
+    columnList.value = draft.columns
+  }
+}
+
 const treeLabelColumn = computed(() =>
   columnList.value.find(col => col.field && col.field === menuForm.treeConfig?.labelField)
 )
@@ -3283,7 +3323,7 @@ const tableSettingsDetailIndex = ref<number>(-1)
 const masterTableSettings = ref<any>({
   enableCheckbox: 0,
   enablePagination: 1,
-  defaultPageSize: 10,
+  defaultPageSize: DEFAULT_PAGE_SIZE,
   sortField: '',
   sortOrder: 'ASC'
 })
@@ -3291,7 +3331,7 @@ const masterTableSettings = ref<any>({
 const currentTableSettings = ref<any>({
   enableCheckbox: 0,
   enablePagination: 1,
-  defaultPageSize: 10,
+  defaultPageSize: DEFAULT_PAGE_SIZE,
   sortField: '',
   sortOrder: 'ASC'
 })
@@ -3310,7 +3350,7 @@ const openTableSettingsDialog = (target: 'master' | 'detail', detailIndex?: numb
     currentTableSettings.value = {
       enableCheckbox: detailTable.enableCheckbox || 0,
       enablePagination: detailTable.enablePagination ?? 1,
-      defaultPageSize: detailTable.defaultPageSize || 10,
+      defaultPageSize: detailTable.defaultPageSize || DEFAULT_PAGE_SIZE,
       sortField: detailTable.sortField || '',
       sortOrder: detailTable.sortOrder || 'ASC'
     }
@@ -3738,7 +3778,7 @@ const menuFormRules: FormRules = {
 const getMenuTree = async () => {
   try {
     const res = await menuApi.getAllMenuTree()
-    menuTreeData.value = res.data || res
+    menuTreeData.value = visibleMenus((res.data || res) as Menu[])
   } catch (error) {
     showFailure(error, sysText('获取菜单树失败'))
   }
@@ -3814,7 +3854,7 @@ const parseColumnConfig = (configJson: string | undefined) => {
   masterTableSettings.value = {
     enableCheckbox: 0,
     enablePagination: 1,
-    defaultPageSize: 10,
+    defaultPageSize: DEFAULT_PAGE_SIZE,
     sortField: '',
     sortOrder: 'ASC'
   }
@@ -4415,7 +4455,7 @@ const addDetailTable = () => {
     buttonList: [],
     enableCheckbox: 0,
     enablePagination: 1,
-    defaultPageSize: 10,
+    defaultPageSize: DEFAULT_PAGE_SIZE,
     sortField: '',
     sortOrder: 'ASC',
     // 树配置（用于树表关联页面的第一个从表）
@@ -6992,7 +7032,7 @@ watch(() => currentButtonConfig.value?.pageType, (newPageType) => {
         drawerDirection: 'rtl',
         enableCheckbox: 0,
         enablePagination: 1,
-        defaultPageSize: 20,
+        defaultPageSize: DEFAULT_PAGE_SIZE,
         columnList: [],
         buttonList: [],
         detailTables: [], // 从表配置
@@ -7022,7 +7062,7 @@ watch(() => currentButtonConfig.value?.pageType, (newPageType) => {
         currentButtonConfig.value.pageConfig.enablePagination = 1
       }
       if (!currentButtonConfig.value.pageConfig.defaultPageSize) {
-        currentButtonConfig.value.pageConfig.defaultPageSize = 20
+        currentButtonConfig.value.pageConfig.defaultPageSize = DEFAULT_PAGE_SIZE
       }
       if (!currentButtonConfig.value.pageConfig.columnList) {
         currentButtonConfig.value.pageConfig.columnList = []
@@ -7793,7 +7833,7 @@ const openButtonPageTableSettings = () => {
   currentTableSettings.value = {
     enableCheckbox: currentButtonConfig.value.pageConfig.enableCheckbox ?? 0,
     enablePagination: currentButtonConfig.value.pageConfig.enablePagination ?? 1,
-    defaultPageSize: currentButtonConfig.value.pageConfig.defaultPageSize || 20,
+    defaultPageSize: currentButtonConfig.value.pageConfig.defaultPageSize || DEFAULT_PAGE_SIZE,
     sortField: currentButtonConfig.value.pageConfig.sortField || '',
     sortOrder: currentButtonConfig.value.pageConfig.sortOrder || 'ASC'
   }
@@ -8680,7 +8720,7 @@ const openButtonPageDetailTableSettingsDialog = (detailIndex: number) => {
     currentTableSettings.value = {
       enableCheckbox: detailTable.enableCheckbox || 0,
       enablePagination: detailTable.enablePagination ?? 1,
-      defaultPageSize: detailTable.defaultPageSize || 10,
+      defaultPageSize: detailTable.defaultPageSize || DEFAULT_PAGE_SIZE,
       sortField: detailTable.sortField || '',
       sortOrder: detailTable.sortOrder || 'ASC'
     }
@@ -9233,6 +9273,13 @@ onMounted(() => {
           }
         }
       }
+    }
+
+    .assistant-actions {
+      width: 100%;
+      flex-wrap: wrap;
+      align-items: center;
+      > .el-button { margin-left: 0; }
     }
 
     .sql-actions {

@@ -6,7 +6,7 @@ export function normalizePath(value = '') {
 }
 
 const fixedPages = new Set([
-  '/system/menu', '/system/dict', '/system/config', '/system/homepage-config',
+  '/system/ai-model', '/system/menu', '/system/dict', '/system/config', '/system/homepage-config',
   '/notifications', '/notifications/manage'
 ])
 

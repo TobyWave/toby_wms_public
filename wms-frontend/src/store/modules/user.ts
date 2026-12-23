@@ -1,3 +1,4 @@
+import { visibleMenus } from '@/modules/agent/enabled'
 import { createMenuConfigCache } from './menuConfigCache'
 import { menuEditorCache } from '@/modules/system/views/menu/editor/menuEditorCache'
 import { defineStore } from 'pinia'
@@ -134,7 +135,7 @@ export const useUserStore = defineStore('user', () => {
       const localeStore = useLocaleStore()
       const menuList = await menuApi.getUserMenuTree(localeStore.locale)
       if (version !== treeVersion || !stillCurrent(reqGeneration, reqToken)) return
-      const next = menuList as unknown as Menu[]
+      const next = visibleMenus(menuList as unknown as Menu[])
       const revisions = new Map<string, string | undefined>()
       const visit = (nodes: Menu[], action: (menu: Menu) => void) => {
         for (const menu of nodes) {

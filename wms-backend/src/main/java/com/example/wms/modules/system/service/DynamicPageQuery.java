@@ -168,12 +168,12 @@ final class DynamicPageQuery {
 
     static int[] normalizePage(Integer pageNum, Integer pageSize) {
         int num = pageNum == null ? 1 : pageNum;
-        int size = pageSize == null ? 20 : pageSize;
+        int size = pageSize == null ? 50 : pageSize;
         if (num < 1) {
             throw new BusinessException("页码必须大于等于1");
         }
-        if (size < 1 || size > 200) {
-            throw new BusinessException("每页条数不能超过200");
+        if (size < 1 || size > 1000) {
+            throw new BusinessException("每页条数不能超过1000");
         }
         return new int[]{num, size};
     }

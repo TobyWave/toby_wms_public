@@ -1,5 +1,6 @@
 import { menuApi, type DynamicQueryParams, type LargeDataExportRequest, type PageResult } from '../api/menu'
 import { downloadWorkbook } from '../api/exportTask'
+import { DEFAULT_PAGE_SIZE } from './pageSize'
 
 export async function queryPage(params: DynamicQueryParams) {
   const response = await menuApi.queryDynamicData(params)
@@ -9,7 +10,7 @@ export async function queryPage(params: DynamicQueryParams) {
     records: page.records || [],
     total: Number(page.total || 0),
     current: Number(page.current || 1),
-    size: Number(page.size || 10)
+    size: Number(page.size || DEFAULT_PAGE_SIZE)
   }
 }
 

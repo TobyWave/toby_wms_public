@@ -101,7 +101,7 @@
         <el-pagination :disabled="!!inline"
           v-model:current-page="currentPage"
           v-model:page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
+          :page-sizes="PAGE_SIZES"
           :total="total"
           layout="total, sizes, prev, pager, next, jumper"
           @size-change="handleSizeChange"
@@ -187,7 +187,7 @@
         v-show="pageConfig.enablePagination === 1"
         v-model:current-page="currentPage"
         v-model:page-size="pageSize"
-        :page-sizes="[10, 20, 50, 100]"
+        :page-sizes="PAGE_SIZES"
         :total="total"
         layout="sizes, prev, pager, next, total"
         @size-change="handleSizeChange"
@@ -287,7 +287,7 @@
             v-model:current-page="detailTablePagination[Number(dtIndex)].current"
             v-model:page-size="detailTablePagination[Number(dtIndex)].size"
             :total="detailTablePagination[Number(dtIndex)].total || 0"
-            :page-sizes="[10, 20, 50, 100]"
+            :page-sizes="PAGE_SIZES"
             layout="sizes, prev, pager, next, total"
             @size-change="(size: number) => handleDetailSizeChange(Number(dtIndex), size)"
             @current-change="(page: number) => handleDetailPageChange(Number(dtIndex), page)"
@@ -402,7 +402,7 @@
             v-model:current-page="detailTablePagination[0].current"
             v-model:page-size="detailTablePagination[0].size"
             :total="detailTablePagination[0].total || 0"
-            :page-sizes="[10, 20, 50, 100]"
+            :page-sizes="PAGE_SIZES"
             layout="sizes, prev, pager, next, total"
             @size-change="(size: number) => handleDetailSizeChange(0, size)"
             @current-change="(page: number) => handleDetailPageChange(0, page)"
@@ -524,6 +524,7 @@ import { hasButtonApi, hasButtonSql, hasButtonStoredProcedure } from '@/modules/
 import PageExportDialog from '@/modules/system/components/PageExportDialog.vue'
 import { detailScope, exportKey } from '@/modules/system/composables/exportScope'
 import { queryPage } from '@/modules/system/composables/pageData'
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from '@/modules/system/composables/pageSize'
 import { canLeaveInlineEdit, createInlineBusyNotice, createInlineEdit, inlineParams, isInlineDraftChanged, resolveInlineDblClick, resolveInlineRowClick, rowActionButtons } from '@/modules/system/composables/inlineEdit'
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -566,7 +567,7 @@ const { getI18nText } = localeStore
 const loading = ref(false)
 const tableData = ref<any[]>([])
 const currentPage = ref(1)
-const pageSize = ref(props.pageConfig.defaultPageSize || 20)
+const pageSize = ref(props.pageConfig.defaultPageSize || DEFAULT_PAGE_SIZE)
 const total = ref(0)
 const selectedRows = ref<any[]>([])
 
@@ -871,7 +872,7 @@ const loadData = async () => {
       menuId: getCurrentMenuId(),
       parentButtonCode: props.buttonCode,
       pageNum: currentPage.value,
-      pageSize: Math.min(pageSize.value || 20, 200),
+      pageSize: pageSize.value || DEFAULT_PAGE_SIZE,
       params: params, // 使用数据映射构建的参数
       sortField: masterSort.value?.sortField || props.pageConfig.sortField,
       sortOrder: masterSort.value?.sortOrder || (props.pageConfig.sortOrder || 'asc').toUpperCase() as any,
@@ -1491,7 +1492,7 @@ function handleDetailTableExport(table: any, index: number, btn: any, row?: any)
   exportDialog.value?.open(btn, detailScope(table, index, detailParent(), {
     menuId: getCurrentMenuId(), parentButtonCode: props.buttonCode,
     rows: detailTableDataMap.value[index] || [], selected: row ? [row] : detailTableSelection.value[index] || [],
-    current: page?.current || 1, size: page?.size || 20, ...detailSorts.value[index]
+    current: page?.current || 1, size: page?.size || DEFAULT_PAGE_SIZE, ...detailSorts.value[index]
   }))
 }
 

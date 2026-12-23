@@ -3,7 +3,7 @@ import type { CellColorRule, ColumnConfig } from './api/menu'
 
 type Row = Record<string, unknown>
 
-function matches(row: Row, rule: CellColorRule) {
+export function matches(row: Row, rule: CellColorRule) {
   const left = row[rule.field]
   const right = rule.valueType === 'field' ? row[rule.value] : rule.value
   if (left == null || right == null || !String(left).trim() || !String(right).trim()) return false

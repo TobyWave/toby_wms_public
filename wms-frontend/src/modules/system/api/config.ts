@@ -54,6 +54,12 @@ export const configApi = {
     request.put<SysConfig>('/sys/config/update', data),
 
   /**
+   * 同一事务批量更新配置
+   */
+  updateConfigs: (data: { items: SysConfigUpdateRequest[] }) =>
+    request.put<SysConfig[]>('/sys/config/update-batch', data),
+
+  /**
    * 上传系统Logo
    */
   uploadLogo: (file: File) => {

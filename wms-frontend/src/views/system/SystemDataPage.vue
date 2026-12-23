@@ -60,7 +60,7 @@
           <!-- 右侧按钮组 -->
           <div class="search-actions">
             <!-- 查询和刷新按钮 -->
-            <el-button class="wms-btn wms-btn--outline" @click="handleRefresh">
+            <el-button data-agent-refresh class="wms-btn wms-btn--outline" @click="handleRefresh">
               <el-icon><Refresh /></el-icon>
               {{ t('common.refresh') }}
             </el-button>
@@ -107,6 +107,8 @@
       </el-drawer>
 
     <!-- 数据表格（树表关联页面不显示） -->
+    <RuleSummary v-if="agentEnabled && !loading && menuConfig.pageType === 'simple'" :columns="menuConfig.columnList || []"
+      :rows="tableData" :selected="selectedRows" />
     <el-card v-if="!isTreePage" shadow="never" class="table-card">
       <el-form class="table-region" ref="inlineForm" :model="inlineEdit?.draft" :rules="inlineEdit?.rules" :disabled="inlineSaving" @submit.prevent>
       <PageDataTable @sort-change="sortMaster" :rows="addingRows && addingRows.index === undefined ? addingRows.rows : tableData"
@@ -161,7 +163,7 @@
         v-model:current-page="pagination.current"
         v-model:page-size="pagination.size"
         :total="pagination.total"
-        :page-sizes="[10, 20, 50, 100]"
+        :page-sizes="PAGE_SIZES"
         layout="sizes, prev, pager, next, total"
         @size-change="handleSizeChange"
         @current-change="handleCurrentChange"
@@ -242,7 +244,7 @@
             v-model:current-page="rightPagination.current"
             v-model:page-size="rightPagination.size"
             :total="rightPagination.total"
-            :page-sizes="[10, 20, 50, 100]"
+            :page-sizes="PAGE_SIZES"
             layout="sizes, prev, pager, next, total"
             @size-change="handleRightSizeChange"
             @current-change="handleRightCurrentChange"
@@ -305,7 +307,7 @@
           v-model:current-page="detailTablePagination[Number(dtIndex)].current"
           v-model:page-size="detailTablePagination[Number(dtIndex)].size"
           :total="detailTablePagination[Number(dtIndex)].total || 0"
-          :page-sizes="[10, 20, 50, 100]"
+          :page-sizes="PAGE_SIZES"
           layout="sizes, prev, pager, next, total"
           @size-change="(size: number) => handleDetailSizeChange(Number(dtIndex), size)"
           @current-change="(page: number) => handleDetailPageChange(Number(dtIndex), page)"
@@ -584,6 +586,11 @@ import PageSearchFields from '@/modules/system/components/PageSearchFields.vue'
 import PageDataTable from '@/modules/system/components/PageDataTable.vue'
 import PageTreePanel from '@/modules/system/components/PageTreePanel.vue'
 import PageContextMenu from '@/modules/system/components/PageContextMenu.vue'
+import { agentEnabled } from '@/modules/agent/enabled'
+import { registerActionPage } from '@/modules/agent/actionTarget'
+import { queryTargetsKey, createQueryTarget } from '@/modules/agent/queryAssistant'
+import { proposeFilters } from '@/modules/agent/agent'
+import RuleSummary from '@/modules/agent/RuleSummary.vue'
 import PageToolbar from '@/modules/system/components/PageToolbar.vue'
 import RecordEditor from '@/modules/system/components/RecordEditor.vue'
 import { collectGridRows, gridTree } from '@/modules/system/composables/pageLayout'
@@ -595,10 +602,11 @@ import { buttonFormRules } from '@/modules/system/composables/buttonFormRules'
 import { createButtonAction } from '@/modules/system/composables/buttonAction'
 import { hasButtonApi, hasButtonSql, hasButtonStoredProcedure } from '@/modules/system/composables/buttonApi'
 import { queryPage } from '@/modules/system/composables/pageData'
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from '@/modules/system/composables/pageSize'
 import { usePageTableConfig } from '@/modules/system/composables/usePageTableConfig'
 import { usePageLayout } from '@/modules/system/composables/usePageLayout'
 import { useTreeFlow } from '@/modules/system/composables/useTreeFlow'
-import { ref, reactive, onMounted, onUnmounted, computed, watch } from 'vue'
+import { inject, provide, ref, reactive, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { detailScope, exportKey } from '@/modules/system/composables/exportScope'
@@ -783,7 +791,7 @@ const toggleAdvancedSearch = () => {
 // 分页
 const pagination = reactive({
   current: 1,
-  size: 10, // 初始值，会在 getPageConfig 中根据配置更新
+  size: DEFAULT_PAGE_SIZE, // 初始值，会在 getPageConfig 中根据配置更新
   total: 0,
   sortField: '',
   sortOrder: undefined as 'ASC' | 'DESC' | undefined
@@ -887,7 +895,7 @@ const rightSelectedRows = ref<any[]>([])
 const rightCurrentRow = ref<any>(null)
 const rightPagination = reactive({
   current: 1,
-  size: 10,
+  size: DEFAULT_PAGE_SIZE,
   total: 0,
   sortField: '',
   sortOrder: undefined as 'ASC' | 'DESC' | undefined
@@ -1273,6 +1281,7 @@ const getPageData = async (loadDictFirst: boolean = false) => {
     // 同步更新当前页和每页大小（确保与后端返回的一致）
     pagination.current = current
     pagination.size = size
+    return true
   } catch (error) {
     if (version === pageVersion) showFailure(error, (menuConfig.value?.pageName ? '「' + menuConfig.value.pageName + '」' : '') + t('message.loadDataFailed'))
   } finally {
@@ -1365,6 +1374,57 @@ const handleSearch = () => {
 
   pagination.current = 1
   getPageData()
+}
+
+// 组合页内的子菜单不与独立页签共享筛选目标。
+if (agentEnabled) registerActionPage(() => menuConfig.value?.pageType === 'simple' && hasBatchOperation.value && props.menuId
+  ? String(props.menuId) : undefined, {
+  selection() {
+    if (loading.value || inlineEdit.value || selectedRows.value.length !== 1) return ''
+    const row = selectedRows.value[0]
+    if (!tableData.value.includes(row) || (typeof row.id === 'number' && !Number.isSafeInteger(row.id))) return ''
+    return /^[1-9]\d*$/.test(String(row.id)) ? String(row.id) : ''
+  },
+  async refresh() {
+    clearMasterSelection()
+    await getPageData()
+  }
+})
+
+const targets = inject(queryTargetsKey, null)
+provide(queryTargetsKey, new Map())
+if (agentEnabled && targets) {
+  watch(() => [props.menuId, menuConfig.value] as const, ([id, config], _, cleanup) => {
+    if (!id || config?.pageType !== 'simple') return
+    const key = String(id)
+    const target = createQueryTarget(config.layout?.assistant, searchableColumns.value, searchForm,
+      prompt => proposeFilters(key, prompt), async (patch, replace) => {
+        if (!target || targets.get(key) !== target || loading.value || inlineEdit.value || addingRows.value) {
+          throw new Error('页面已切换、正在加载或编辑中，请稍后重新生成')
+        }
+        if (replace) {
+          for (const field of Object.keys(searchForm)) {
+            searchForm[field] = Array.isArray(searchForm[field]) ? [] : ''
+          }
+        }
+        Object.assign(searchForm, patch)
+        clearMasterSelection()
+        pagination.current = 1
+        if (!await getPageData()) throw new Error('已回填，但查询未完成，请检查条件后重试')
+      }, async patch => {
+        if (targets.get(key) !== target) throw new Error('菜单已切换，请重新查询')
+        // 复用列表的权限、筛选和总数逻辑。查询结果行不进入模型上下文。
+        const page = await queryPage({
+          menuId: key, pageNum: 1, pageSize: 1,
+          params: pageFilters(patch, searchableColumns.value)
+        })
+        if (targets.get(key) !== target) throw new Error('菜单已切换，请重新查询')
+        return page.total
+      })
+    if (!target) return
+    targets.set(key, target)
+    cleanup(() => { if (targets.get(key) === target) targets.delete(key) })
+  }, { immediate: true })
 }
 
 // 高级查询确定
@@ -2429,7 +2489,7 @@ function handleDetailTableExport(table: any, index: number, btn: any, row?: any)
     menuId: getMenuId(), pageName: getDetailTableLabel(table, index),
     params: right ? pageFilters(rightSearchForm, rightSearchableColumns.value) : {},
     rows, selected: row ? [row] : right ? rightSelectedRows.value : detailTableSelectedRows.value[index] || [],
-    current: graph ? 1 : page?.current || 1, size: graph ? rows.length : page?.size || 20,
+    current: graph ? 1 : page?.current || 1, size: graph ? rows.length : page?.size || DEFAULT_PAGE_SIZE,
     sortField: graph ? menuConfig.value.flowConfig?.idField : sort?.sortField,
     sortOrder: graph ? 'ASC' : sort?.sortOrder, byKey: graph
   }))
@@ -3657,7 +3717,7 @@ onUnmounted(() => {
       flex-wrap: nowrap;
 
       > .tree-column {
-        flex: 0 0 clamp(min(180px, 40%), var(--tree-width, max(280px, 20%)), 55%);
+        flex: 0 0 clamp(min(180px, 40%), var(--tree-width, max(220px, 16.6667%)), 55%);
         max-width: none;
       }
 

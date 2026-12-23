@@ -1,6 +1,7 @@
 package com.example.wms.modules.system.dto.config;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Data;
 
 import java.util.List;
@@ -37,7 +38,19 @@ public class MenuConfigDO {
     private PageLayoutDO layout;
 
     @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class AssistantDO {
+        private Boolean enabled;
+        private String description;
+        private List<String> fields;
+        private List<String> examples;
+    }
+
+    @Data
+    // 允许滚动更新期间出现新版本的可选布局字段，列、按钮和 SQL 配置仍严格解析。
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class PageLayoutDO {
+        private AssistantDO assistant;
         private String direction;
         private Integer splitRatio;
         private String idField;

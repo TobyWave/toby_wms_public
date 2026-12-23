@@ -70,3 +70,5 @@ wms-backend/.env.local
 **/uploads/
 **/logs/
 *.bundle
+**/data/agent-settings/
+*.key

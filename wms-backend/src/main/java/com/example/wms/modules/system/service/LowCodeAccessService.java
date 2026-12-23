@@ -193,6 +193,13 @@ public class LowCodeAccessService {
         requireManagementMenu("menu");
     }
 
+    public java.util.Set<Long> readableMenuIds() {
+        LoginUser user = currentUser();
+        if (!isAdmin() && (user == null || user.getUserId() == null)) return java.util.Set.of();
+        return (isAdmin() ? menuMapper.selectAllMenus() : menuMapper.selectMenusByUserId(user.getUserId()))
+                .stream().map(SysMenu::getId).collect(java.util.stream.Collectors.toSet());
+    }
+
     public boolean hasMenuGrant(String code) {
         LoginUser user = currentUser();
         return user != null && user.getUserId() != null && menuMapper.hasMenuGrant(user.getUserId(), code);

@@ -6,7 +6,7 @@
 
 准备 JDK 21、Maven 3.9、Node.js 22 和 MySQL 8.0.23 或以上版本。前后端命令分别在对应子目录执行。
 
-1. 创建独立空库 `toby_framework`，使用 utf8mb4。用建表账号在该库执行 [初始化 SQL](wms-backend/src/main/resources/db/toby_wms_init.sql)。脚本创建 21 张系统表和 11 个菜单，仅适用于空库。旧版本请另建数据库验证，保留原库备份。
+1. 创建独立空库 `toby_framework`，使用 utf8mb4。用建表账号在该库执行 [初始化 SQL](wms-backend/src/main/resources/db/toby_wms_init.sql)。脚本创建 24 张系统表和 12 个菜单（AI 模型管理默认隐藏），仅适用于空库。旧版本请另建数据库验证，保留原库备份。
 2. 给应用创建独立数据库账号，仅授予该库所需的数据读写权限。在后端进程环境中设置 `DB_USER`、`DB_PASSWORD`、`JWT_SECRET` 和首次登录的 `INITIAL_ADMIN_PASSWORD`。JWT 密钥使用至少 32 字节的随机值。初始密码至少 12 个字符且不超过 72 个 UTF-8 字节。默认连接 localhost 的 3306 端口，覆盖方式见 [环境变量清单](wms-backend/.env.example)。Spring 不会自动载入该文件。
 3. 在 `wms-backend` 执行 `mvn clean package`，再执行 `java -jar target/wms-backend-1.0.0.jar`。保留当前目录下的 `config/`，JAR 中不包含环境配置。后端默认端口为 8080。
 4. 在 `wms-frontend` 执行 `npm ci` 和 `npm run dev`，打开 http://localhost:9001 ，用 `admin` 和刚设置的密码登录。首次成功启动后移除 `INITIAL_ADMIN_PASSWORD` 并重启。已有用户的库不会重置管理员密码。
@@ -27,3 +27,13 @@ SELECT 1 AS id, 'Hello Toby' AS title
 - 部署前端的 `dist/`，同源转发 `/api`、`/uploads` 和 `/ws`，后者需要支持 WebSocket 升级。保管好构建生成的私有源码映射。
 - 初始菜单提供系统管理、配置和查询示例。日志、语言和定时任务列表默认只读。请按需要配置操作按钮。
 - 仅向受信任的管理员授予菜单编辑、数据源管理和任务配置权限。这些权限可以影响数据库查询和系统行为。详见 [安全说明](SECURITY.md)。
+
+## 本次升级
+
+从 820ee8d 升级时，先备份数据库，在对应库执行 [框架升级脚本](wms-backend/src/main/resources/db/migration/V20261223_01__framework.sql)，再同步部署前后端。新库只执行初始化脚本。已有自定义操作日志查询不会被覆盖。升级脚本为 AI 模型管理预留菜单 ID 12 和角色菜单关联 ID 12，若已占用需调整脚本中的对应 ID，角色 1 为初始管理员角色。
+
+- 帮助中心支持按菜单维护图文、多语言、常见问题、版本回滚、导入导出和打印手册。
+- 列表缺省每页 50 条，继续使用已保存的自定义分页。日期范围可精确到结束时间，操作日志支持关键词搜索。
+- 可选 AI 功能包括菜单草稿、规则说明、问答、筛选和操作预览。后端设置 `AGENT_ENABLED=true`，前端构建前设置 `VITE_AGENT_ENABLED=true`。两者默认关闭。启用后由管理员在「AI 模型管理」配置模型和授权，未配置的能力不可用。
+- 启用前确认模型服务可以接收用户问题、所选上下文及授权字段。请勿在提示词或 SQL 中包含敏感数据。使用 HTTPS，按需配置 `agent.designer.dictionary` 和 `agent.copilot.actions` 白名单。
+- 模型配置默认写入后端工作目录的 `data/agent-settings/`。使用 `AGENT_SETTINGS_MASTER_KEY` 注入独立的 32 字节随机密钥的 Base64 编码，妥善保存并单独备份。不要提交此目录或密钥。

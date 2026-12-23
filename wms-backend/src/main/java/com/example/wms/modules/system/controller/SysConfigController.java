@@ -4,6 +4,7 @@ import com.example.wms.annotation.Log;
 import com.example.wms.annotation.Log.BusinessType;
 import com.example.wms.common.Result;
 import com.example.wms.config.FileUploadConfig;
+import com.example.wms.modules.system.dto.SysConfigBatchUpdateRequest;
 import com.example.wms.modules.system.dto.SysConfigResponse;
 import com.example.wms.modules.system.dto.SysConfigUpdateRequest;
 import com.example.wms.modules.system.service.SysConfigService;
@@ -73,5 +74,14 @@ public class SysConfigController {
             @Valid @RequestBody SysConfigUpdateRequest request) {
         SysConfigResponse config = sysConfigService.updateConfig(request);
         return Result.success(config);
+    }
+
+    @Operation(summary = "批量更新配置")
+    @PutMapping("/update-batch")
+    @PreAuthorize(AuthExpressions.CONFIG)
+    @Log(module = "系统配置管理", businessType = BusinessType.UPDATE, description = "更新系统配置")
+    public Result<List<SysConfigResponse>> updateConfigs(
+            @Valid @RequestBody SysConfigBatchUpdateRequest request) {
+        return Result.success(sysConfigService.updateConfigs(request.getItems()));
     }
 }

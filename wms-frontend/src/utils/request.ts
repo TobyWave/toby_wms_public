@@ -82,6 +82,14 @@ service.interceptors.response.use(
       if (currentGeneration !== generation || currentToken !== token) {
         return Promise.reject(error)
       }
+      // 旧后端缺少助手接口时，404 的错误分派可能变成 401。
+      // 只有用户信息接口也拒绝当前会话时，才由其自身的拦截器执行退出。
+      if (sent?.method === 'get' && sent.url === '/agent/capabilities') {
+        if (token && !isHandling401) {
+          void service.get('/auth/userinfo').catch(() => undefined)
+        }
+        return Promise.reject(error)
+      }
       if (!isHandling401) {
         isHandling401 = true
         ElMessage.error('未授权，请重新登录')

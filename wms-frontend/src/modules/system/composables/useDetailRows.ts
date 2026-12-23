@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 import type { ColumnConfig, DetailTableConfig } from '../types/menuConfig'
 import { queryPage } from './pageData'
 import { buildParentData } from './pageFilters'
+import { DEFAULT_PAGE_SIZE } from './pageSize'
 
 type Row = Record<string, any>
 interface Options {
@@ -39,7 +40,7 @@ export function useDetailRows({ tables, parent, menuId, treeDetails, dialog }: O
 
   function init(index: number) {
     return pagination.value[index] = {
-      current: 1, size: tables.value[index]?.defaultPageSize || (dialog ? 20 : 10), total: 0, pages: 0
+      current: 1, size: tables.value[index]?.defaultPageSize || DEFAULT_PAGE_SIZE, total: 0, pages: 0
     }
   }
 
@@ -73,7 +74,7 @@ export function useDetailRows({ tables, parent, menuId, treeDetails, dialog }: O
         ElMessage.warning('请检查从表关联字段：' + (table.tableLabel || index))
         return
       }
-      const pageSize = dialog ? Math.min(page.size, 200) : page.size
+      const pageSize = page.size
       const result = await queryPage({
         menuId: menuId() || '', detailTableIndex: index,
         parentData: dialog ? { ...row, ...row.data } : buildParentData(row, table.dataMapping),

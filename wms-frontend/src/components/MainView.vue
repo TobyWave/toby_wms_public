@@ -1,6 +1,7 @@
 <template>
   <div class="main-view" :class="{ focused }" @keydown.esc="focused = false">
     <div class="tab-tools">
+      <button v-if="props.openHelp" data-page-help :title="helpLabel" :aria-label="helpLabel" @click="props.openHelp()"><el-icon><Reading /></el-icon></button>
       <button title="刷新当前页" aria-label="刷新当前页" @click="reloadTab"><el-icon><Refresh /></el-icon></button>
       <TabActions :items="actions" @select="runAction(activeTab, $event)">
         <button title="页签管理" aria-label="页签管理"><el-icon><ArrowDown /></el-icon></button>
@@ -36,6 +37,8 @@
 
 <script setup lang="ts">
 import TabActions from './TabActions.vue'
+import { helpText } from '@/modules/system/help/helpText'
+import { Reading } from '@element-plus/icons-vue'
 import { watch, ref, computed, defineAsyncComponent, markRaw, onMounted, onUnmounted } from 'vue'
 import { menuRoutes, normalizePath } from '@/router/menuRoutes'
 import { useRoute, useRouter } from 'vue-router'
@@ -44,6 +47,7 @@ import { useLocaleStore } from '@/store/modules/locale'
 
 // 定义 props
 const props = defineProps<{
+  openHelp?: () => void
   openExportTasks?: () => void
 }>()
 
@@ -64,6 +68,7 @@ const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 const localeStore = useLocaleStore()
+const helpLabel = computed(() => helpText(localeStore.locale).page)
 const activeTab = ref('Home')
 
 const DashboardView = markRaw(defineAsyncComponent(() => import('@/views/dashboard/DashboardView.vue')))
@@ -382,7 +387,7 @@ defineExpose({
 
     & > :deep(.el-tabs__header) {
       margin: 0;
-      padding: var(--tab-header-padding) 112px 0 10px;
+      padding: var(--tab-header-padding) 144px 0 10px;
       height: 34px;
       border-bottom: 0;
       --el-tabs-header-height: 30px;

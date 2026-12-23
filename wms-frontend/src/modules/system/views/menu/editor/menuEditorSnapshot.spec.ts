@@ -58,7 +58,7 @@ it('访问后显式删除列或按钮会写回删除结果，并保留仍存在�
   const snapshot = createSnapshot(JSON.stringify(raw))
   const columns = convertMasterColumns(snapshot)
   convertMasterButtons(snapshot)
-  columns[0].columnName = '物料'
+  columns[0].columnName = '条目'
   const saved = JSON.parse(buildConfigToSave(snapshot, {
     pageType: 'simple',
     layout: {},
@@ -71,7 +71,7 @@ it('访问后显式删除列或按钮会写回删除结果，并保留仍存在�
     buttonList: [],
     detailTables: detailPlaceholders(snapshot)
   }))
-  expect(saved.columnList[0].columnName).toBe('物料')
+  expect(saved.columnList[0].columnName).toBe('条目')
   expect(saved.columnList[0].extraHint).toBe('keep-col')
   expect(saved.buttonList).toBeUndefined()
   expect(saved.detailTables[0].hiddenRule).toBe('keep-detail')

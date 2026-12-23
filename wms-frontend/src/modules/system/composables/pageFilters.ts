@@ -1,4 +1,5 @@
 import type { ColumnConfig } from '../api/menu'
+import { rangeEnd } from '@/utils/dateRange'
 
 type SearchColumn = Pick<ColumnConfig, 'field' | 'controlTypeCode' | 'isFuzzySearchable'>
 
@@ -11,7 +12,7 @@ export function pageFilters(form: Record<string, any>, columns: SearchColumn[]) 
     const type = col?.controlTypeCode
     if ((type === 'ControlType_Date' || type === 'ControlType_DateTime') && Array.isArray(value) && value.length === 2) {
       if (value[0]) result[key + '_start'] = value[0]
-      if (value[1]) result[key + '_end'] = value[1]
+      if (value[1]) result[key + '_end'] = rangeEnd(value[1])
     } else if ((type === 'ControlType_MultiSelect' || type === 'ControlType_MultiTreeSelect') && Array.isArray(value)) {
       result[key] = 'IN:' + value.join(',')
     } else {

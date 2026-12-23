@@ -67,6 +67,15 @@ import java.time.LocalDateTime;
 @Slf4j
 @Service
 public class MenuService {
+    @org.springframework.beans.factory.annotation.Value("${agent.enabled:false}")
+    private boolean agentEnabled;
+
+    private List<SysMenu> visibleMenus(List<SysMenu> menus) {
+        if (agentEnabled || menus == null) return menus;
+        return menus.stream().filter(menu -> !"ai-model".equals(menu.getMenuCode())
+                && !"/system/ai-model".equals(menu.getUrl())).toList();
+    }
+
 
     @Autowired
     private MenuMapper menuMapper;
@@ -141,7 +150,7 @@ public class MenuService {
      */
     public List<MenuResponse> getUserMenuTree(Long userId, String locale) {
         List<SysMenu> menus = menuMapper.selectMenusByUserId(userId);
-        return buildMenuTree(menus, 0L, locale);
+        return buildMenuTree(visibleMenus(menus), 0L, locale);
     }
 
     /**
@@ -151,7 +160,7 @@ public class MenuService {
      */
     public List<MenuResponse> getAllMenuTree(String locale) {
         List<SysMenu> menus = menuMapper.selectAllMenus();
-        return buildMenuTree(menus, 0L, locale);
+        return buildMenuTree(visibleMenus(menus), 0L, locale);
     }
 
     /**
@@ -160,7 +169,7 @@ public class MenuService {
      */
     public List<MenuResponse> getAllMenuTreeForManagement() {
         List<SysMenu> menus = menuMapper.selectAllMenus();
-        return buildManagementMenuTree(menus, 0L);
+        return buildManagementMenuTree(visibleMenus(menus), 0L);
     }
 
     /**

@@ -110,6 +110,7 @@ import { showFailure } from '@/utils/requestError'
 import { ref, computed, watch, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { ElTree } from 'element-plus'
+import { visibleMenus } from '@/modules/agent/enabled'
 import { roleApi, type MenuTreeNode } from '@/modules/system/api/role'
 
 interface Props {
@@ -139,6 +140,7 @@ const loading = ref(false)
 const saving = ref(false)
 const menuTree = ref<MenuTreeNode[]>([])
 const checkedMenuIds = ref<string[]>([])
+let retainedMenuIds: string[] = []
 const menuTreeRef = ref<InstanceType<typeof ElTree>>()
 
 const treeProps = {
@@ -186,7 +188,10 @@ const loadData = async () => {
   try {
     // 获取角色的菜单权限树（已包含选中状态）
     const tree = await roleApi.getRoleMenuTree(props.roleId, i18n.global.locale.value)
-    menuTree.value = (tree as any)?.data || tree || []
+    retainedMenuIds = []
+    menuTree.value = visibleMenus<MenuTreeNode>((tree as any)?.data || tree || [], node => {
+      if (node.selected) retainedMenuIds.push(String(node.id))
+    })
 
     // 提取已选中的菜单ID
     checkedMenuIds.value = extractSelectedIds(menuTree.value)
@@ -228,7 +233,7 @@ const handleSave = async () => {
     const checkedKeys = menuTreeRef.value?.getCheckedKeys() || []
 
     // 分离菜单ID和按钮ID（type=3 是按钮）
-    const menuIds: string[] = []
+    const menuIds: string[] = [...retainedMenuIds]
     const buttonIds: string[] = []
 
     // 递归遍历菜单树，根据 type 分离ID
@@ -267,6 +272,7 @@ const handleClose = () => {
   // 清空数据
   menuTree.value = []
   checkedMenuIds.value = []
+  retainedMenuIds = []
 }
 
 // 监听对话框打开和 roleId 变化

@@ -7,7 +7,7 @@
           <input
             ref="input"
             v-model="query"
-            :placeholder="t('workbench.searchHint')"
+            :placeholder="placeholder"
             :aria-label="t('workbench.searchMenu')"
             autocomplete="off"
             @keydown="onKey"
@@ -16,26 +16,44 @@
         </div>
         <div ref="results" class="results">
           <button
-            v-for="(item, index) in matches"
-            :key="item.id"
+            v-for="(hit, index) in hits"
+            :key="hitKey(hit)"
             type="button"
             class="hit"
             :class="{ picked: index === active }"
-            @click="choose(item)"
+            @click="choose(hit)"
             @mouseenter="active = index"
           >
-            <el-icon><component :is="iconOf(item.icon)" /></el-icon>
-            <span>
-              <b>{{ item.name }}</b>
-              <small>{{ item.moduleName }} / {{ item.groupName }}</small>
-            </span>
-            <em>{{ t('workbench.open') }}</em>
+            <template v-if="hit.kind === 'menu'">
+              <el-icon><component :is="iconOf(hit.item.icon)" /></el-icon>
+              <span>
+                <b>{{ hit.item.name }}</b>
+                <small>{{ hit.item.moduleName }} / {{ hit.item.groupName }}</small>
+              </span>
+              <em>{{ t('workbench.open') }}</em>
+            </template>
+            <template v-else-if="hit.kind === 'command'">
+              <el-icon><component :is="iconOf(hit.command.icon)" /></el-icon>
+              <span>
+                <b>{{ hit.command.name }}</b>
+                <small>{{ hit.command.hint }}</small>
+              </span>
+              <em>{{ labels.run }}</em>
+            </template>
+            <template v-else>
+              <el-icon><ChatDotRound /></el-icon>
+              <span>
+                <b>{{ labels.ask }}</b>
+                <small>{{ hit.text }}</small>
+              </span>
+              <em>{{ labels.ask }}</em>
+            </template>
           </button>
-          <p v-if="!matches.length" class="empty">{{ t('workbench.searchEmpty') }}</p>
+          <p v-if="!hits.length" class="empty">{{ t('workbench.searchEmpty') }}</p>
         </div>
         <div class="foot">
-          <span>{{ t('workbench.searchCount', { n: matches.length }) }}</span>
-          <span>{{ t('workbench.searchKeys') }}</span>
+          <span>{{ footCount }}</span>
+          <span>{{ agentEnabled && query.trim() ? labels.keys : t('workbench.searchKeys') }}</span>
         </div>
       </div>
     </div>
@@ -45,22 +63,53 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Search } from '@element-plus/icons-vue'
+import { ChatDotRound, Search } from '@element-plus/icons-vue'
 import * as icons from '@element-plus/icons-vue'
 import { searchMenus, type SearchMenu } from './navTree'
+import { agentEnabled } from '@/modules/agent/enabled'
+import { matchCommands, paletteText, runPaletteCommand, type PaletteCommand } from './commandPalette'
 
-const props = defineProps<{ items: SearchMenu[]; moduleId?: string }>()
-const emit = defineEmits<{ open: [item: SearchMenu] }>()
-const { t } = useI18n()
+type PaletteHit =
+  | { kind: 'menu'; item: SearchMenu }
+  | { kind: 'command'; command: PaletteCommand }
+  | { kind: 'ask'; text: string }
+
+const props = defineProps<{ items: SearchMenu[]; moduleId?: string; copilot?: boolean }>()
+const emit = defineEmits<{ open: [item: SearchMenu]; ask: [text: string] }>()
+const { t, locale } = useI18n()
 const open = ref(false)
 const query = ref('')
 const active = ref(0)
 const input = ref<HTMLInputElement>()
 const results = ref<HTMLElement>()
 const matches = computed(() => searchMenus(props.items, query.value, props.moduleId))
+const labels = computed(() => paletteText(locale.value))
+const commands = computed(() => agentEnabled ? matchCommands(query.value, locale.value) : [])
+const hits = computed<PaletteHit[]>(() => {
+  const menus = matches.value.map(item => ({ kind: 'menu' as const, item }))
+  const cmds = commands.value.map(command => ({ kind: 'command' as const, command }))
+  const list: PaletteHit[] = query.value.trim() ? [...cmds, ...menus] : [...menus, ...cmds]
+  const text = query.value.trim()
+  if (agentEnabled && props.copilot && text) list.push({ kind: 'ask', text })
+  return list
+})
+const placeholder = computed(() => {
+  const base = t('workbench.searchHint')
+  if (!agentEnabled) return base
+  return props.copilot ? `${base}；${labels.value.ask}` : `${base}；${labels.value.hint}`
+})
+const footCount = computed(() => agentEnabled && query.value.trim()
+  ? `${matches.value.length} / ${commands.value.length} ${labels.value.command}`
+  : t('workbench.searchCount', { n: matches.value.length }))
 
 function iconOf(name: string) {
   return Object.prototype.hasOwnProperty.call(icons, name) ? icons[name as keyof typeof icons] : icons.Document
+}
+
+function hitKey(hit: PaletteHit) {
+  if (hit.kind === 'menu') return hit.item.id
+  if (hit.kind === 'command') return 'cmd:' + hit.command.id
+  return 'ask'
 }
 
 async function show() {
@@ -75,9 +124,27 @@ function close() {
   open.value = false
 }
 
-function choose(item: SearchMenu) {
+async function choose(hit: PaletteHit) {
+  if (hit.kind === 'menu') {
+    close()
+    emit('open', hit.item)
+    return
+  }
+  if (hit.kind === 'ask') {
+    close()
+    emit('ask', hit.text)
+    return
+  }
   close()
-  emit('open', item)
+  await runPaletteCommand(hit.command.id, undefined, locale.value)
+}
+
+function askCurrent() {
+  const text = query.value.trim()
+  if (!props.copilot || !text) return false
+  close()
+  emit('ask', text)
+  return true
 }
 
 function onKey(event: KeyboardEvent) {
@@ -87,15 +154,21 @@ function onKey(event: KeyboardEvent) {
     close()
     return
   }
-  if (!matches.value.length) return
+  if (!hits.value.length) {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      askCurrent()
+    }
+    return
+  }
   if (event.key === 'Enter') {
     event.preventDefault()
-    choose(matches.value[active.value])
+    void choose(hits.value[active.value] || hits.value[0])
   }
   if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
     event.preventDefault()
     const delta = event.key === 'ArrowUp' ? -1 : 1
-    active.value = (active.value + delta + matches.value.length) % matches.value.length
+    active.value = (active.value + delta + hits.value.length) % hits.value.length
     const el = results.value?.children[active.value] as HTMLElement | undefined
     el?.scrollIntoView({ block: 'nearest' })
   }

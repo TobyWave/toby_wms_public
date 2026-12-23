@@ -12,8 +12,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -87,15 +90,38 @@ public class SysConfigService {
      */
     @Transactional
     public SysConfigResponse updateConfig(SysConfigUpdateRequest request) {
-        SysConfig config = sysConfigMapper.selectById(request.getId());
-        if (config == null) {
-            throw new BusinessException("配置不存在");
+        return updateConfigs(List.of(request)).get(0);
+    }
+
+    /**
+     * 同一事务保存多项配置。
+     */
+    @Transactional
+    public List<SysConfigResponse> updateConfigs(List<SysConfigUpdateRequest> requests) {
+        if (requests == null || requests.isEmpty()) {
+            throw new BusinessException("请至少提交一项配置");
+        }
+        Set<Long> ids = new HashSet<>();
+        List<SysConfig> rows = new ArrayList<>();
+        for (SysConfigUpdateRequest request : requests) {
+            if (request == null || request.getId() == null || !ids.add(request.getId())) {
+                throw new BusinessException("配置更新请求无效");
+            }
+            SysConfig config = sysConfigMapper.selectById(request.getId());
+            if (config == null) {
+                throw new BusinessException("配置不存在");
+            }
+            rows.add(config);
         }
 
-        config.setConfigValue(request.getConfigValue());
-        sysConfigMapper.updateById(config);
-
-        return convertToResponse(config);
+        List<SysConfigResponse> saved = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            SysConfig config = rows.get(i);
+            config.setConfigValue(requests.get(i).getConfigValue());
+            sysConfigMapper.updateById(config);
+            saved.add(convertToResponse(config));
+        }
+        return saved;
     }
 
     /**

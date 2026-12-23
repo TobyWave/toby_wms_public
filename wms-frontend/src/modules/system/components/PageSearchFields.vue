@@ -20,6 +20,7 @@
         v-else-if="col.controlTypeCode === 'ControlType_DateTime'"
         v-model="searchForm[col.field]"
         type="datetimerange"
+        :default-time="rangeDefaultTime"
         :start-placeholder="t('common.startDate')"
         :end-placeholder="t('common.endDate')"
         clearable
@@ -100,6 +101,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { rangeDefaultTime } from '@/utils/dateRange'
 import type { ColumnConfig } from '../types/menuConfig'
 import TreeSelectInput from './TreeSelectInput.vue'
 

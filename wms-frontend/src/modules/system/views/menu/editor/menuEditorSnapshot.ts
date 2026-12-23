@@ -1,5 +1,6 @@
 import { markRaw } from 'vue'
 import type { PageLayout } from '@/modules/system/api/menu'
+import { DEFAULT_PAGE_SIZE } from '@/modules/system/composables/pageSize'
 import {
   buttonKey,
   cleanObject,
@@ -72,7 +73,7 @@ export function parseHeader(snapshot: MenuEditorSnapshot, defaultLayout: PageLay
       ? {
           enableCheckbox: config.enableCheckbox ?? 0,
           enablePagination: config.enablePagination ?? 1,
-          defaultPageSize: config.defaultPageSize || 10,
+          defaultPageSize: config.defaultPageSize || DEFAULT_PAGE_SIZE,
           sortField: config.sortField || '',
           sortOrder: config.sortOrder || 'ASC'
         }
@@ -252,6 +253,8 @@ export function buildConfigToSave(snapshot: MenuEditorSnapshot, state: SaveEdito
 
   if (['tree_grid', 'tabs', 'master_detail', 'form', 'document'].includes(state.pageType)) {
     configToSave.layout = state.layout
+  } else if (state.pageType === 'simple' && state.layout.assistant) {
+    configToSave.layout = { ...configToSave.layout, assistant: state.layout.assistant }
   }
 
   if (state.isTreeMenu) {

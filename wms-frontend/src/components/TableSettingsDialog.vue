@@ -40,12 +40,9 @@
       <el-form-item v-if="formData.enablePagination === 1" :label="sysText('默认每页条数')">
         <template #label="{ label: caption }"><GuideHint hint="search">{{ caption }}</GuideHint></template>
         <el-select v-model="formData.defaultPageSize" style="width: 200px">
-          <el-option :label="sysText('10条/页')" :value="10" />
-          <el-option :label="sysText('20条/页')" :value="20" />
-          <el-option :label="sysText('50条/页')" :value="50" />
-          <el-option :label="sysText('100条/页')" :value="100" />
+          <el-option v-for="size in PAGE_SIZES" :key="size" :label="sysText(`${size}条/页`)" :value="size" />
         </el-select>
-        <span class="form-tip">{{ sysText('默认值为10条/页') }}</span>
+        <span class="form-tip">{{ sysText('默认值为50条/页') }}</span>
       </el-form-item>
 
       <!-- 排序设置 -->
@@ -91,6 +88,7 @@
 import GuideHint from '@/modules/system/views/menu/editor/GuideHint.vue'
 import GuideLink from '@/modules/system/views/menu/editor/GuideLink.vue'
 import { sysText } from '@/locales/systemText'
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from '@/modules/system/composables/pageSize'
 import { ref, computed, watch } from 'vue'
 import type { ColumnConfig } from '@/modules/system/api/menu'
 
@@ -119,7 +117,7 @@ const props = withDefaults(defineProps<Props>(), {
   settings: () => ({
     enableCheckbox: 0,
     enablePagination: 1,
-    defaultPageSize: 10,
+    defaultPageSize: DEFAULT_PAGE_SIZE,
     sortField: '',
     sortOrder: 'ASC'
   })
@@ -135,7 +133,7 @@ const visible = computed({
 const formData = ref<TableSettingsData>({
   enableCheckbox: 0,
   enablePagination: 1,
-  defaultPageSize: 10,
+  defaultPageSize: DEFAULT_PAGE_SIZE,
   sortField: '',
   sortOrder: 'ASC'
 })

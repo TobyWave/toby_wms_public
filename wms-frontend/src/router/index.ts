@@ -1,3 +1,4 @@
+import { agentEnabled } from '@/modules/agent/enabled'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 
@@ -63,6 +64,12 @@ const routes: RouteRecordRaw[] = [
           requiresAuth: true
         }
       },
+      ...(agentEnabled ? [{
+        path: 'system/ai-model',
+        name: 'AiModelManagement',
+        component: () => import('@/modules/agent/ModelManagement.vue'),
+        meta: { title: 'AI 模型管理', icon: 'Cpu', requiresAuth: true }
+      }] : []),
       // 系统配置管理页面
       {
         path: 'system/config',

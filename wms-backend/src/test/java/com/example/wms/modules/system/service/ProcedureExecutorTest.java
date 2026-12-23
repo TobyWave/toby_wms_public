@@ -167,7 +167,7 @@ class ProcedureExecutorTest {
         blankInt.setDataType("INT");
         blankInt.setValue("");
 
-        executor.executeProcedure("M_INITECHNOLOGYPROJECT", List.of(emptyId, action, blankInt), null,
+        executor.executeProcedure("DEMO_CREATE_PROJECT", List.of(emptyId, action, blankInt), null,
                 Map.of(), "outParams", null);
 
         verify(callableStatement).setString(1, "");

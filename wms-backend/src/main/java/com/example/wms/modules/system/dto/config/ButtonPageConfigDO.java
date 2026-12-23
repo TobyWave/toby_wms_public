@@ -147,16 +147,16 @@ public class ButtonPageConfigDO {
      * 示例配置：
      * [
      *   {
-     *     "sourceField": "TECHNOLOGYZONEID",
-     *     "targetParam": "TECHNOLOGYZONEID",
+     *     "sourceField": "PROJECT_ID",
+     *     "targetParam": "PROJECT_ID",
      *     "valueType": "field",
      *     "constantValue": null
      *   },
      *   {
      *     "sourceField": null,
-     *     "targetParam": "WAREHOUSEID",
+     *     "targetParam": "DEPARTMENT_ID",
      *     "valueType": "constant",
-     *     "constantValue": "ab933387cffe489cb65b29665d0c58e5"
+     *     "constantValue": "demo-dept-001"
      *   }
      * ]
      */

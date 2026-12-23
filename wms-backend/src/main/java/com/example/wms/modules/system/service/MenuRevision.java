@@ -6,11 +6,11 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
-final class MenuRevision {
+public final class MenuRevision {
     private MenuRevision() {}
 
     // 只比较发布内容，不依赖数据库时间戳精度。
-    static String of(SysMenu m) {
+    public static String of(SysMenu m) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
             for (Object value : new Object[]{m.getId(), m.getPageName(), m.getMenuCode(), m.getTypeCode(), m.getIcon(),
