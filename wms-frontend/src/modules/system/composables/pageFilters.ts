@@ -1,5 +1,6 @@
 import type { ColumnConfig } from '../api/menu'
 import { rangeEnd } from '@/utils/dateRange'
+import { parseBatchTokens } from './batchInput'
 
 type SearchColumn = Pick<ColumnConfig, 'field' | 'controlTypeCode' | 'isFuzzySearchable'>
 
@@ -15,6 +16,13 @@ export function pageFilters(form: Record<string, any>, columns: SearchColumn[]) 
       if (value[1]) result[key + '_end'] = rangeEnd(value[1])
     } else if ((type === 'ControlType_MultiSelect' || type === 'ControlType_MultiTreeSelect') && Array.isArray(value)) {
       result[key] = 'IN:' + value.join(',')
+    } else if (
+      typeof value === 'string' && value.includes('\n') &&
+      type !== 'ControlType_Date' && type !== 'ControlType_DateTime'
+    ) {
+      const { items } = parseBatchTokens(value)
+      if (items.length >= 2) result[key] = 'IN:' + items.join(',')
+      else if (items.length === 1) result[key] = col?.isFuzzySearchable ? 'Fuzzy:' + items[0] : items[0]
     } else {
       result[key] = col?.isFuzzySearchable ? 'Fuzzy:' + value : value
     }

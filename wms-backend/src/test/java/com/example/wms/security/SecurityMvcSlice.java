@@ -16,6 +16,7 @@ import com.example.wms.modules.system.controller.UserController;
 import com.example.wms.modules.system.service.DictService;
 import com.example.wms.modules.system.service.LowCodeAccessService;
 import com.example.wms.modules.system.service.MenuService;
+import com.example.wms.modules.system.service.MenuTreeReorderService;
 import com.example.wms.modules.system.service.NotificationService;
 import com.example.wms.modules.system.service.OperLogService;
 import com.example.wms.modules.system.service.RoleService;
@@ -72,6 +73,9 @@ abstract class SecurityMvcSlice extends MapperScanMocks {
 
     @MockBean
     protected MenuService menuService;
+
+    @MockBean
+    protected MenuTreeReorderService menuTreeReorderService;
 
     @MockBean(name = "lowCodeAccessService")
     protected LowCodeAccessService lowCodeAccessService;

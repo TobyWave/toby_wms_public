@@ -3,9 +3,9 @@
     <!-- 查询区域 -->
     <el-card v-if="hasSearchableColumns" shadow="never" class="search-card">
       <div class="search-form-wrapper">
-        <el-form :inline="true" :model="searchForm" class="search-form">
+        <el-form :inline="true" :model="searchForm" class="search-form" @submit.prevent>
           <PageSearchFields :columns="normalSearchColumns" :search-form="searchForm"
-            :label="getColumnLabelForForm" :options="getDictionaryData" />
+            :label="getColumnLabelForForm" :options="getDictionaryData" @submit="handleSearch" />
         </el-form>
 
         <!-- 右侧按钮组 -->
@@ -15,6 +15,9 @@
           </el-button>
           <el-button class="wms-btn wms-btn--solid" icon="Search" type="primary" :disabled="!!inline" @click="handleSearch">
             查询
+          </el-button>
+          <el-button class="wms-btn wms-btn--outline" icon="RefreshLeft" :disabled="!!inline" @click="handleResetSearch">
+            {{ t('common.reset') }}
           </el-button>
         </div>
       </div>
@@ -525,6 +528,7 @@
     </el-dialog>
 
     <ButtonFormDialog v-model="operationVisible" :config="operationConfig"
+      :parent-data="props.parentData"
       :submitting="operationBusy" @submit="submitOperation" />
   </div>
   <el-dialog v-if="batch" :model-value="true" title="批量编辑" width="440px" append-to-body
@@ -765,7 +769,7 @@ const {
 const {
   preload: preloadDataSources, options: getDictionaryData, format: formatCellValue
 } = usePageOptions(() => ({
-  menuId: getCurrentMenuId(), parentButtonCode: props.buttonCode, dialog: true,
+  menuId: getCurrentMenuId(), parentButtonCode: props.buttonCode, parentData: props.parentData, dialog: true,
   main: columns.value, details: detailTablesConfig.value
 }))
 
@@ -816,6 +820,13 @@ function reloadMaster() {
 
 // 查询
 const handleSearch = () => {
+  currentPage.value = 1
+  reloadMaster()
+}
+
+const handleResetSearch = () => {
+  if (inline.value) return
+  searchForm.value = {}
   currentPage.value = 1
   reloadMaster()
 }

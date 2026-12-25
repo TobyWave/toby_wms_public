@@ -162,6 +162,24 @@
       </el-form>
     </el-card>
 
+    <!-- 通知配置卡片 -->
+    <el-card shadow="never" class="config-card">
+      <template #header>
+        <div class="card-header">
+          <span>{{ sysText('通知配置') }}</span>
+        </div>
+      </template>
+
+      <el-form label-width="120px" class="config-form">
+        <el-form-item :label="sysText('右下角弹窗提示')">
+          <el-switch v-model="notificationPopupEnabled" :disabled="!hasNotificationPopupConfig" />
+          <div class="form-tip">{{ hasNotificationPopupConfig
+            ? sysText('开启后，收到新的未读通知时在页面右下角弹窗提示。')
+            : sysText('默认关闭。执行迁移 V20261224_04 后可开启。') }}</div>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
     <!-- 操作按钮 -->
     <el-card shadow="never" class="actions-card">
       <div class="form-actions">
@@ -221,8 +239,11 @@
         <div class="preview-section" v-if="watermarkForm.enabled">
           <div class="preview-title">{{ sysText('水印效果') }}</div>
           <div class="preview-watermark-container">
-            <img v-if="watermarkSrc && watermarkForm.useImage" :src="watermarkSrc" class="preview-watermark-image" />
-            <div v-else class="preview-watermark-text">{{ watermarkForm.text || sysText('水印文字') }}</div>
+            <div class="preview-watermark-item">
+              <img v-if="watermarkSrc && watermarkForm.useImage" :src="watermarkSrc" class="preview-watermark-image" />
+              <div v-else class="preview-watermark-text">{{ watermarkForm.text || sysText('水印文字') }}</div>
+              <div v-if="currentWatermarkUser" class="preview-watermark-user">{{ currentWatermarkUser }}</div>
+            </div>
           </div>
         </div>
       </div>
@@ -240,7 +261,9 @@ import { IDLE_MINUTES, idleMinutes } from '@/modules/auth/idleLogout'
 import { configApi, type SysConfig } from '@/modules/system/api/config'
 import { DEFAULT_ICON, DEFAULT_LOGO } from '@/utils/browserConfig'
 import { useAuthedSrc } from '@/utils/authedMedia'
-import { LOGO_BACKGROUND_KEY, systemImageUrl, useSystemConfigStore } from '@/store/modules/systemConfig'
+import { LOGO_BACKGROUND_KEY, NOTIFICATION_POPUP_KEY, systemImageUrl, useSystemConfigStore } from '@/store/modules/systemConfig'
+import { useUserStore } from '@/store/modules/user'
+import { getWatermarkUser } from '@/components/watermarkContent'
 
 defineOptions({
   name: 'SystemConfigManagement'
@@ -248,6 +271,11 @@ defineOptions({
 
 const saving = ref(false)
 const systemConfigStore = useSystemConfigStore()
+const userStore = useUserStore()
+const currentWatermarkUser = computed(() => getWatermarkUser({
+  username: userStore.username,
+  nickname: userStore.nickname
+}))
 const addWhiteBackground = ref(true)
 const previewBackground = ref<'dark' | 'light'>('dark')
 
@@ -271,7 +299,9 @@ const watermarkSrc = useAuthedSrc(computed(() => watermarkForm.image))
 
 const configs = ref<SysConfig[]>([])
 const timeoutMinutes = ref(idleMinutes())
+const notificationPopupEnabled = ref(false)
 const hasIdleConfig = computed(() => configs.value.some(row => row.configKey === IDLE_MINUTES))
+const hasNotificationPopupConfig = computed(() => configs.value.some(row => row.configKey === NOTIFICATION_POPUP_KEY))
 
 // 加载配置
 const loadConfigs = async () => {
@@ -300,6 +330,9 @@ const loadConfigs = async () => {
     watermarkForm.text = configMap['system.watermark.text']?.configValue || 'Toby 低代码平台'
     watermarkForm.image = configMap['system.watermark.image']?.configValue || ''
     watermarkForm.useImage = !!watermarkForm.image
+
+    // 通知配置
+    notificationPopupEnabled.value = configMap[NOTIFICATION_POPUP_KEY]?.configValue === '1'
   } catch (error) {
     showFailure(error, sysText('加载配置失败'))
   }
@@ -469,6 +502,11 @@ const handleSave = async () => {
       }
       updates.push({ id: idleConfig.id, configValue: String(timeoutMinutes.value) })
     }
+    const notificationPopupConfig = configMap[NOTIFICATION_POPUP_KEY]
+    const notificationPopupValue = notificationPopupEnabled.value ? '1' : '0'
+    if (notificationPopupConfig) {
+      updates.push({ id: notificationPopupConfig.id, configValue: notificationPopupValue })
+    }
 
     // 批量更新
     for (const update of updates) {
@@ -480,7 +518,13 @@ const handleSave = async () => {
       systemConfigStore.configs[IDLE_MINUTES] = String(timeoutMinutes.value)
       localStorage.setItem(IDLE_MINUTES, String(timeoutMinutes.value))
     }
+    if (notificationPopupConfig) {
+      systemConfigStore.configs[NOTIFICATION_POPUP_KEY] = notificationPopupValue
+    }
     systemConfigStore.configs[LOGO_BACKGROUND_KEY] = backgroundValue
+    systemConfigStore.configs['system.watermark.enabled'] = watermarkForm.enabled ? '1' : '0'
+    systemConfigStore.configs['system.watermark.text'] = watermarkForm.text || ''
+    systemConfigStore.configs['system.watermark.image'] = watermarkForm.image || ''
     systemConfigStore.logoUrl = configForm.logo
     systemConfigStore.setFavicon(configForm.favicon || '')
     systemConfigStore.setBrowserTitle(configForm.browserTitle || '')
@@ -873,21 +917,40 @@ onMounted(() => {
           pointer-events: none;
         }
 
-        .preview-watermark-image {
-          max-width: 80px;
-          max-height: 80px;
-          object-fit: contain;
+        .preview-watermark-item {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 2px;
           position: relative;
           z-index: 1;
+          transform: rotate(-20deg);
+        }
+
+        .preview-watermark-image {
+          max-width: 80px;
+          max-height: 60px;
+          object-fit: contain;
         }
 
         .preview-watermark-text {
-          font-size: 24px;
+          font-size: 18px;
+          line-height: 1.25;
           color: rgba(0, 0, 0, 0.15);
-          font-weight: bold;
+          font-weight: 600;
+          letter-spacing: 0.5px;
           text-align: center;
-          position: relative;
-          z-index: 1;
+          white-space: nowrap;
+        }
+
+        .preview-watermark-user {
+          font-size: 14px;
+          line-height: 1.25;
+          color: rgba(0, 0, 0, 0.15);
+          font-weight: 500;
+          text-align: center;
+          white-space: nowrap;
         }
       }
     }

@@ -84,6 +84,7 @@
     <MenuMap ref="menuMap" :menus="localizedMenuList" @open="openMapped" />
     <HelpCenter ref="helpCenter" :items="searchItems" :unread="unread" @read="markRead" @refresh="refreshHelp" @tour="helpTour?.start()" />
     <HelpTour ref="helpTour" />
+    <ShortcutHelpDialog v-model="showShortcuts" />
     <PasswordDialog v-if="showPasswordDialog" @close="showPasswordDialog = false" />
   </el-container>
 </template>
@@ -113,6 +114,9 @@ import ModuleNav from './ModuleNav.vue'
 import SideNav from './SideNav.vue'
 import MenuSearch from './MenuSearch.vue'
 import MenuMap from './MenuMap.vue'
+import ShortcutHelpDialog from './ShortcutHelpDialog.vue'
+import { isEditableTarget, matchGlobalShortcut } from './shortcuts'
+import { runPaletteCommand } from './commandPalette'
 import HelpTour from '@/modules/system/help/HelpTour.vue'
 import { helpText } from '@/modules/system/help/helpText'
 import { useHelpUpdates } from '@/modules/system/help/useHelpUpdates'
@@ -147,6 +151,7 @@ const helpCenter = ref<InstanceType<typeof HelpCenter>>()
 
 const showPasswordDialog = ref(false)
 const showExports = ref(false)
+const showShortcuts = ref(false)
 const exportCount = ref(0)
 
 let lastSync = 0
@@ -159,19 +164,43 @@ const syncMenus = (event: Event) => {
 }
 
 const onHotkey = (event: KeyboardEvent) => {
-  if (event.isComposing) return
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-    event.preventDefault()
-    menuSearch.value?.show()
-  }
+  const hit = matchGlobalShortcut(event, isEditableTarget(event.target))
+  if (!hit) return
+  event.preventDefault()
+  if (hit === 'command-palette') menuSearch.value?.show()
+  else if (hit === 'prev-tab') mainViewRef.value?.switchTab(-1)
+  else if (hit === 'next-tab') mainViewRef.value?.switchTab(1)
+  else if (hit === 'close-tab') mainViewRef.value?.closeCurrentTab()
+  else if (hit === 'refresh-tab') void runPaletteCommand('refresh', undefined, localeStore.locale)
+  else if (hit === 'shortcut-help') showShortcuts.value = true
 }
 const onOpenMap = () => menuMap.value?.show()
+const onOpenExports = () => { showExports.value = true }
+const onOpenShortcuts = () => { showShortcuts.value = true }
+const onCycleTheme = () => {
+  const ids = THEME_OPTIONS.map(item => item.id)
+  const next = ids[(ids.indexOf(themeStore.theme) + 1) % ids.length]
+  if (next) themeStore.setTheme(next)
+}
+const onCycleLanguage = () => {
+  const langs = localeStore.availableLanguages?.length
+    ? localeStore.availableLanguages.map((item: any) => item.code || item.languageCode || item)
+    : ['zh-CN', 'en-US', 'th-TH']
+  const list = langs.filter((code: unknown): code is string => typeof code === 'string' && code.length > 0)
+  if (!list.length) return
+  const next = list[(list.indexOf(localeStore.locale) + 1) % list.length]
+  if (next) void localeStore.setLocale(next as any)
+}
 
 onMounted(() => {
   window.addEventListener('storage', syncMenus)
   window.addEventListener('focus', syncMenus)
   window.addEventListener('keydown', onHotkey)
   window.addEventListener('open-menu-map', onOpenMap)
+  window.addEventListener('open-export-tasks', onOpenExports)
+  window.addEventListener('open-shortcut-help', onOpenShortcuts)
+  window.addEventListener('cycle-theme', onCycleTheme)
+  window.addEventListener('cycle-language', onCycleLanguage)
 })
 
 onMounted(async () => {
@@ -185,6 +214,10 @@ onUnmounted(() => {
   window.removeEventListener('focus', syncMenus)
   window.removeEventListener('keydown', onHotkey)
   window.removeEventListener('open-menu-map', onOpenMap)
+  window.removeEventListener('open-export-tasks', onOpenExports)
+  window.removeEventListener('open-shortcut-help', onOpenShortcuts)
+  window.removeEventListener('cycle-theme', onCycleTheme)
+  window.removeEventListener('cycle-language', onCycleLanguage)
   notificationStore.disconnectWebSocket()
 })
 

@@ -53,7 +53,7 @@
         </div>
         <div class="foot">
           <span>{{ footCount }}</span>
-          <span>{{ agentEnabled && query.trim() ? labels.keys : t('workbench.searchKeys') }}</span>
+          <span>{{ query.trim() ? labels.keys : t('workbench.searchKeys') }}</span>
         </div>
       </div>
     </div>
@@ -84,7 +84,7 @@ const input = ref<HTMLInputElement>()
 const results = ref<HTMLElement>()
 const matches = computed(() => searchMenus(props.items, query.value, props.moduleId))
 const labels = computed(() => paletteText(locale.value))
-const commands = computed(() => agentEnabled ? matchCommands(query.value, locale.value) : [])
+const commands = computed(() => matchCommands(query.value, locale.value))
 const hits = computed<PaletteHit[]>(() => {
   const menus = matches.value.map(item => ({ kind: 'menu' as const, item }))
   const cmds = commands.value.map(command => ({ kind: 'command' as const, command }))
@@ -95,10 +95,9 @@ const hits = computed<PaletteHit[]>(() => {
 })
 const placeholder = computed(() => {
   const base = t('workbench.searchHint')
-  if (!agentEnabled) return base
-  return props.copilot ? `${base}；${labels.value.ask}` : `${base}；${labels.value.hint}`
+  return agentEnabled && props.copilot ? `${base}；${labels.value.ask}` : `${base}；${labels.value.hint}`
 })
-const footCount = computed(() => agentEnabled && query.value.trim()
+const footCount = computed(() => query.value.trim()
   ? `${matches.value.length} / ${commands.value.length} ${labels.value.command}`
   : t('workbench.searchCount', { n: matches.value.length }))
 

@@ -3,8 +3,18 @@ import { ref, computed } from 'vue'
 import type { Notification, NotificationType } from '@/types/notification'
 import * as notificationApi from '@/modules/notification/api/notification'
 import { wsClient } from '@/utils/websocket'
+import { useSystemConfigStore } from '@/store/modules/systemConfig'
+import { formatNotificationPopup, normalizeNotification, showNotificationPopup } from '@/modules/notification/notificationPopup'
+
+const SOUND_ENABLED_KEY = 'notification.soundEnabled'
+
+function readSoundEnabled(): boolean {
+  if (typeof localStorage === 'undefined') return true
+  return localStorage.getItem(SOUND_ENABLED_KEY) !== '0'
+}
 
 type FilterType = NotificationType | 'all' | 'unread' | 'urgent'
+type PopupClickHandler = (notification: Notification) => void | Promise<void>
 
 export const useNotificationStore = defineStore('notification', () => {
   // 状态
@@ -13,8 +23,9 @@ export const useNotificationStore = defineStore('notification', () => {
   const unreadCount = ref(0)
   const loading = ref(false)
   const wsConnected = ref(false)
-  const soundEnabled = ref(true)
+  const soundEnabled = ref(readSoundEnabled())
   const filterType = ref<FilterType>('all')
+  let popupClickHandler: PopupClickHandler | null = null
 
   // 计算属性
   const actionableNotifications = computed(() => {
@@ -70,52 +81,7 @@ export const useNotificationStore = defineStore('notification', () => {
       // 安全地转换后端数据格式到前端
       if (response && response.records && Array.isArray(response.records)) {
         loadFailed.value = false
-        notifications.value = response.records.map((item: any) => {
-          // 安全地解析JSON字段
-          const safeParse = (jsonStr: string | null | undefined) => {
-            if (!jsonStr) return undefined
-            try {
-              return JSON.parse(jsonStr)
-            } catch (e) {
-              console.warn('Failed to parse JSON:', jsonStr, e)
-              return undefined
-            }
-          }
-
-          try {
-            return {
-              id: String(item.id || Date.now()),
-              type: item.type || 'info',
-              title: item.title || '通知',
-              titleParams: safeParse(item.titleParams),
-              content: item.content || '',
-              contentParams: safeParse(item.contentParams),
-              link: item.link,
-              linkText: item.linkText,
-              linkType: item.linkType,
-              linkTarget: item.linkTarget,
-              menuId: item.menuId,
-              isRead: Boolean(item.isRead),
-              priority: item.priority || 'normal',
-              category: item.category || 'informational',
-              data: safeParse(item.data),
-              createdAt: item.createdTime || item.createdAt || new Date().toISOString()
-            }
-          } catch (parseError) {
-            console.error('Failed to parse notification item:', item, parseError)
-            // 返回一个安全的默认通知对象
-            return {
-              id: String(item.id || Date.now()),
-              type: 'info',
-              title: '通知',
-              content: '内容解析失败',
-              isRead: false,
-              priority: 'normal',
-              category: 'informational',
-              createdAt: new Date().toISOString()
-            }
-          }
-        })
+        notifications.value = response.records.map((item: any) => normalizeNotification(item))
       } else {
         throw new Error('通知响应格式错误')
       }
@@ -206,8 +172,18 @@ export const useNotificationStore = defineStore('notification', () => {
     notifications.value.unshift(notification)
     if (!notification.isRead) {
       unreadCount.value++
-      playNotificationSound()
+      if (useSystemConfigStore().notificationPopupEnabled) {
+        showNotificationPopup(notification, item => {
+          void popupClickHandler?.(item)
+        })
+      }
+      playNotificationSound(notification)
     }
+  }
+
+  const setPopupClickHandler = (handler: PopupClickHandler | null, expected?: PopupClickHandler) => {
+    if (handler === null && expected && popupClickHandler !== expected) return
+    popupClickHandler = handler
   }
 
   // WebSocket 连接
@@ -255,13 +231,7 @@ export const useNotificationStore = defineStore('notification', () => {
           wsClient.subscribe('/user/queue/notifications', (message) => {
             console.log('[Notification Store] Received notification:', message)
             try {
-              const item = message as Notification & { createdTime?: string }
-              addNotification({
-                ...item,
-                id: String(item.id),
-                isRead: Boolean(item.isRead),
-                createdAt: item.createdTime || item.createdAt || new Date().toISOString()
-              })
+              addNotification(normalizeNotification(message as Record<string, any>))
             } catch (e) {
               console.error('[Notification Store] Failed to add notification:', e)
             }
@@ -303,34 +273,33 @@ export const useNotificationStore = defineStore('notification', () => {
     wsConnected.value = false
   }
 
-  // 播放通知声音
+  // 播放通知声音并按权限发送浏览器系统通知
   const playNotificationSound = (notification?: Notification) => {
     if (!soundEnabled.value) return
 
     // 尝试播放音频文件
     const audio = new Audio('/sounds/notification.wav')
-    audio.volume = 0.3
+    audio.volume = 0.5
     audio.play().catch(() => {
-      // 忽略音频播放错误，使用浏览器通知作为备选
-      showBrowserNotification(notification)
+      // 忽略浏览器自动播放限制等音频错误
     })
 
-    // 同时显示浏览器通知
+    // 显示浏览器系统通知（仅调用一次）
     showBrowserNotification(notification)
   }
 
   // 显示浏览器通知
   const showBrowserNotification = (notification?: Notification) => {
-    if (!('Notification' in window) || Notification.permission !== 'granted') {
+    if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') {
       return
     }
 
-    // 简化版本，直接使用通知的标题和内容
-    const title = notification?.title || '通知'
-    const body = notification?.content || '暂无内容'
+    const { title, message } = notification
+      ? formatNotificationPopup(notification)
+      : { title: '通知', message: '暂无内容' }
 
     new Notification(title, {
-      body,
+      body: message,
       icon: '/favicon.ico',
       tag: notification?.id || 'notification',
       requireInteraction: notification?.priority === 'urgent'
@@ -339,6 +308,9 @@ export const useNotificationStore = defineStore('notification', () => {
 
   const toggleSound = () => {
     soundEnabled.value = !soundEnabled.value
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(SOUND_ENABLED_KEY, soundEnabled.value ? '1' : '0')
+    }
   }
 
   const setFilterType = (type: FilterType) => {
@@ -369,6 +341,7 @@ export const useNotificationStore = defineStore('notification', () => {
     deleteNotification,
     batchDeleteNotifications,
     addNotification,
+    setPopupClickHandler,
     connectWebSocket,
     disconnectWebSocket,
     toggleSound,

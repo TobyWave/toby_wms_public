@@ -124,6 +124,7 @@ const typeCodeOptions = computed(() => [
   { value: 'ButtonType_EditButton', label: sysText('编辑按钮') },
   { value: 'ButtonType_DeleteButton', label: sysText('删除按钮') },
   ...(props.allowBatchEdit ? [{ value: 'ButtonType_BatchEditButton', label: sysText('批量编辑') }] : []),
+  { value: 'ButtonType_ImportButton', label: sysText('导入按钮') },
   { value: 'ButtonType_ExportButton', label: sysText('导出按钮') },
   { value: 'ButtonType_OperationButton', label: sysText('自定义操作按钮') },
   ...(props.allowDialog ? [{ value: 'ButtonType_CustomDialog', label: sysText('自定义弹窗按钮') }] : []),

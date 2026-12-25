@@ -52,9 +52,9 @@
       <!-- 查询和按钮区域（树表关联页面不显示） -->
       <el-card v-if="!isTreePage && (searchableColumns.length || buttonBarButtons.length > 0)" shadow="never" class="search-card">
         <div class="search-form-wrapper">
-          <el-form :inline="true" :model="searchForm" class="search-form">
+          <el-form :inline="true" :model="searchForm" class="search-form" @submit.prevent>
             <PageSearchFields :columns="normalSearchColumns" :search-form="searchForm"
-              :label="getColumnLabelForForm" :options="getDictionaryData" />
+              :label="getColumnLabelForForm" :options="getDictionaryData" @submit="handleSearch" />
           </el-form>
 
           <!-- 右侧按钮组 -->
@@ -67,6 +67,10 @@
             <el-button class="wms-btn wms-btn--solid" type="primary" @click="handleSearch">
               <el-icon><Search /></el-icon>
               {{ t('common.search') }}
+            </el-button>
+            <el-button class="wms-btn wms-btn--outline" @click="handleResetSearch">
+              <el-icon><RefreshLeft /></el-icon>
+              {{ t('common.reset') }}
             </el-button>
             <!-- 高级查询按钮 -->
             <el-button
@@ -97,11 +101,12 @@
         direction="rtl"
         :size="400"
       >
-        <el-form :model="searchForm" label-width="100px">
+        <el-form :model="searchForm" label-width="100px" @submit.prevent="handleAdvancedSearchConfirm">
           <PageSearchFields :columns="advancedSearchColumns" :search-form="searchForm" advanced
-            :label="getColumnLabelForForm" :options="getDictionaryData" />
+            :label="getColumnLabelForForm" :options="getDictionaryData" @submit="handleAdvancedSearchConfirm" />
         </el-form>
         <template #footer>
+          <el-button class="wms-btn wms-btn--outline" icon="RefreshLeft" @click="handleAdvancedSearchReset">{{ t('common.reset') }}</el-button>
           <el-button class="wms-btn wms-btn--outline" icon="Close" @click="showAdvancedSearch = false">{{ t('common.cancel') || '取消' }}</el-button>
           <el-button class="wms-btn wms-btn--solid" icon="Check" type="primary" @click="handleAdvancedSearchConfirm">{{ t('common.confirm') || '确定' }}</el-button>
         </template>
@@ -111,17 +116,28 @@
     <RuleSummary v-if="agentEnabled && !loading && menuConfig.pageType === 'simple'" :columns="menuConfig.columnList || []"
       :rows="tableData" :selected="selectedRows" />
     <el-card v-if="!isTreePage" shadow="never" class="table-card">
+      <ActiveSearchChips :columns="advancedSearchColumns" :search-form="searchForm"
+        :label="getColumnLabelForForm" :options="getDictionaryData"
+        @remove="removeSearchField" @clear-all="handleAdvancedSearchReset" />
+      <TableViewToolbar :columns="displayColumns" :selected-rows="selectedRows" :density="masterPref.density"
+        :hidden-fields="masterPref.hiddenFields" :fixed-left-fields="masterPref.fixedLeftFields"
+        :label="getColumnLabel" @clear-selection="clearMasterTableSelection"
+        @update:density="density => updateMasterPref({ density })"
+        @update:hidden-fields="hiddenFields => updateMasterPref({ hiddenFields })"
+        @update:fixed-left-fields="fixedLeftFields => updateMasterPref({ fixedLeftFields })"
+        @reset="resetMasterPref" />
       <el-form class="table-region" ref="inlineForm" :model="inlineFormModel(undefined)" :rules="inlineFormRules(undefined)" :disabled="inlineSaving" @submit.prevent>
       <InlineAddBar v-if="inlineEdit?.adding && !inlineEdit.detail" :count="inlineEdit.entries?.length || 1"
         :filled-count="filledInlineEntries(inlineEdit).length" :saving="inlineSaving"
         @add="addInlineRow" @save="saveInlineEdit" @cancel="cancelInlineEdit" />
-      <PageDataTable @sort-change="sortMaster" :rows="addingRows && addingRows.index === undefined ? addingRows.rows : tableData"
-        :columns="displayColumns" :color-columns="menuConfig.columnList" :buttons="rowButtons" :loading="loading"
+      <PageDataTable ref="masterTableRef" @sort-change="sortMaster" :rows="addingRows && addingRows.index === undefined ? addingRows.rows : tableData"
+        :columns="masterVisibleColumns" :color-columns="menuConfig.columnList" :buttons="rowButtons" :loading="loading"
         :checkbox="hasBatchOperation" :selectable="canSelectRow"
         :column-label="getColumnLabel" :button-label="getButtonLabel"
         :options="getDictionaryData" :dictionary-label="getDictionaryLabel"
         :edit="inlineEdit" :saving="inlineSaving" @save="saveInlineEdit" @cancel="cancelInlineEdit" @remove="removeInlineRow"
-        @action="handleRowButtonClick"
+        :density="masterPref.density" :column-widths="masterPref.columnWidths" :fixed-left-fields="masterPref.fixedLeftFields"
+        @action="handleRowButtonClick" @header-dragend="onMasterColumnResize"
         :row-key="isGrid ? gridRowKey : undefined"
         :tree-props="isGrid ? { children: '__gridChildren' } : undefined"
         :default-expand-all="isGrid && menuConfig.layout?.expandAll"
@@ -194,9 +210,9 @@
         <el-card shadow="never" class="table-card">
           <!-- 查询和按钮区域 -->
           <div class="search-form-wrapper" ref="rightSearchFormContainerRef" v-if="rightSearchableColumns.length || rowActionButtons(rightButtonBarButtons).length > 0">
-            <el-form :inline="true" :model="rightSearchForm" class="search-form">
+            <el-form :inline="true" :model="rightSearchForm" class="search-form" @submit.prevent>
               <PageSearchFields :columns="rightNormalSearchColumns" :search-form="rightSearchForm"
-                :label="getColumnLabelForForm" :options="getDictionaryData" />
+                :label="getColumnLabelForForm" :options="getDictionaryData" @submit="handleRightSearch" />
             </el-form>
 
             <!-- 右侧按钮组 -->
@@ -209,6 +225,10 @@
               <el-button class="wms-btn wms-btn--solid" type="primary" @click="handleRightSearch">
                 <el-icon><Search /></el-icon>
                 {{ t('common.search') }}
+              </el-button>
+              <el-button class="wms-btn wms-btn--outline" @click="handleRightResetSearch">
+                <el-icon><RefreshLeft /></el-icon>
+                {{ t('common.reset') }}
               </el-button>
             </div>
           </div>
@@ -236,13 +256,21 @@
           <InlineAddBar v-if="inlineEdit?.adding && inlineEdit.detail?.detailTableIndex === 0" :count="inlineEdit.entries?.length || 1"
             :filled-count="filledInlineEntries(inlineEdit).length" :saving="inlineSaving"
             @add="addInlineRow" @save="saveInlineEdit" @cancel="cancelInlineEdit" />
-          <PageDataTable @sort-change="sortRight" :index="0" :rows="addingRows?.index === 0 ? addingRows.rows : rightTableData"
-            :columns="rightDisplayColumns" :color-columns="rightTreeConfig?.columnList" :buttons="rightRowButtons" :loading="rightTableLoading"
+          <TableViewToolbar :columns="rightDisplayColumns" :selected-rows="rightSelectedRows" :density="rightPref.density"
+            :hidden-fields="rightPref.hiddenFields" :fixed-left-fields="rightPref.fixedLeftFields"
+            :label="getColumnLabel" @clear-selection="clearRightTableSelection"
+            @update:density="density => updateRightPref({ density })"
+            @update:hidden-fields="hiddenFields => updateRightPref({ hiddenFields })"
+            @update:fixed-left-fields="fixedLeftFields => updateRightPref({ fixedLeftFields })"
+            @reset="resetRightPref" />
+          <PageDataTable ref="rightTableRef" @sort-change="sortRight" :index="0" :rows="addingRows?.index === 0 ? addingRows.rows : rightTableData"
+            :columns="rightVisibleColumns" :color-columns="rightTreeConfig?.columnList" :buttons="rightRowButtons" :loading="rightTableLoading"
             :checkbox="hasRightBatchOperation" :selectable="canSelectRow"
             :column-label="getColumnLabel" :button-label="getButtonLabel"
             :options="getDictionaryData" :dictionary-label="getDictionaryLabel"
             :edit="inlineEdit" :saving="inlineSaving" @save="saveInlineEdit" @cancel="cancelInlineEdit" @remove="removeInlineRow"
-            @action="handleRightRowButtonClick" @row-click="handleRightRowClick"
+            :density="rightPref.density" :column-widths="rightPref.columnWidths" :fixed-left-fields="rightPref.fixedLeftFields"
+            @action="handleRightRowButtonClick" @row-click="handleRightRowClick" @header-dragend="onRightColumnResize"
             @row-dblclick="handleRightTableRowDblClick" @selection-change="handleRightSelectionChange" />
           </el-form>
 
@@ -575,7 +603,8 @@
       :submitting="operationBusy" @submit="submitOperation" />
 
     <PageContextMenu v-if="contextMenuVisible" :position="contextMenuPosition"
-      :buttons="contextMenuButtons" :label="getButtonLabel" @select="handleContextMenuClick" />
+      :buttons="contextMenuButtons" :label="getButtonLabel" :quick-actions="contextMenuQuickActions"
+      @select="handleContextMenuClick" @quick-action="handleContextQuickAction" />
     <template v-for="(table, index) in detailTablesConfig" :key="index">
       <PageContextMenu v-if="detailContextMenuVisible[index]" :position="detailContextMenuPosition[index]"
         :buttons="getDetailTableContextMenuButtons(table)" :label="btn => getDetailTableButtonLabel(btn, index)"
@@ -586,6 +615,7 @@
 
     <PageExportDialog ref="exportDialog"
       :get-dictionary-data="getDictionaryData" :open-export-tasks="props.openExportTasks" />
+    <PageImportDialog ref="importDialog" @imported="handleImportSuccess" />
   </div>
 </template>
 
@@ -595,6 +625,8 @@ import { inlineFailure, showFailure } from '@/utils/requestError'
 import { displayDateTime } from '@/utils/displayDateTime'
 import PageEditFields from '@/modules/system/components/PageEditFields.vue'
 import PageSearchFields from '@/modules/system/components/PageSearchFields.vue'
+import ActiveSearchChips from '@/modules/system/components/ActiveSearchChips.vue'
+import TableViewToolbar from '@/modules/system/components/TableViewToolbar.vue'
 import PageDataTable from '@/modules/system/components/PageDataTable.vue'
 import InlineAddBar from '@/modules/system/components/InlineAddBar.vue'
 import PageTreePanel from '@/modules/system/components/PageTreePanel.vue'
@@ -624,11 +656,18 @@ import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { detailScope, exportKey } from '@/modules/system/composables/exportScope'
 import PageExportDialog from '@/modules/system/components/PageExportDialog.vue'
+import PageImportDialog from '@/modules/system/components/PageImportDialog.vue'
 import { menuApi, type Menu, type ColumnConfig, type DynamicQueryParams } from '@/modules/system/api/menu'
 import { detailActionRows } from '@/utils/detailOptions'
 import { buildParentData, pageFilters } from '@/modules/system/composables/pageFilters'
+import { copyText } from '@/utils/clipboard'
+import {
+  applyTablePreference, defaultTablePreference, loadTablePreference, saveTablePreference,
+  type TablePreference
+} from '@/modules/system/composables/tablePreference'
 import { appendInlineAddRow, canLeaveInlineEdit, createInlineBusyNotice, createInlineEdit, filledInlineEntries, findInlineEntry, inlineCellProp, inlineEditRows, inlineFormModelFor, inlineFormRulesFor, inlineParams, isInlineDraftChanged, removeInlineAddEntry, resolveInlineDblClick, resolveInlineRowClick, rowActionButtons, saveInlineAddEntries } from '@/modules/system/composables/inlineEdit'
 import { parseFormFields, useDetailTable } from '@/modules/system/composables/useDetailTable'
+import { checkButtonPageOpenCondition } from '@/modules/system/composables/buttonPageCondition'
 import { usePageOptions } from '@/modules/system/composables/usePageOptions'
 import { tableSort, type SortChange } from '@/modules/system/composables/tableSort'
 import { useDetailRows, normalizeRows } from '@/modules/system/composables/useDetailRows'
@@ -894,6 +933,10 @@ async function saveInlineEdit() {
   }
 }
 const selectedRows = ref<any[]>([])
+const masterTableRef = ref<{ clearSelection?: () => void }>()
+const rightTableRef = ref<{ clearSelection?: () => void }>()
+const masterPref = ref<TablePreference>(defaultTablePreference())
+const rightPref = ref<TablePreference>(defaultTablePreference())
 const currentRow = ref<any>(null) // 当前点击的行（用于工具栏操作按钮）
 const isInitialized = ref(false) // 标记是否已经初始化，防止重复加载
 
@@ -959,6 +1002,19 @@ const showUserRoleDialog = ref(false)
 const showRoleMenuDialog = ref(false)
 
 const exportDialog = ref<InstanceType<typeof PageExportDialog>>()
+const importDialog = ref<InstanceType<typeof PageImportDialog>>()
+
+function handleImportSuccess(detailTableIndex?: number) {
+  if (detailTableIndex != null) {
+    if (isTreePage.value && detailTableIndex === 0) {
+      loadRightTableData()
+    } else {
+      void loadDetailTableData()
+    }
+    return
+  }
+  getPageData()
+}
 
 // 自定义页面弹窗
 const showPageDialog = ref(false)
@@ -985,6 +1041,7 @@ const menuI18nConfig = computed(() => {
 const contextMenuVisible = ref(false)
 const contextMenuPosition = ref({ x: 0, y: 0 })
 const contextMenuCurrentRow = ref<any>(null)
+const contextMenuColumn = ref<any>(null)
 const detailContextMenuVisible = ref<Record<number, boolean>>({})
 const detailContextMenuPosition = ref<Record<number, { x: number; y: number }>>({})
 const detailContextMenuCurrentRow = ref<Record<number, any>>({})
@@ -1035,6 +1092,17 @@ const filledAdvancedCount = computed(() => advancedSearchColumns.value.filter(co
   const value = searchForm[col.field]
   return value != null && value !== '' && (!Array.isArray(value) || value.length > 0)
 }).length)
+
+const masterVisibleColumns = computed(() => applyTablePreference(displayColumns.value, masterPref.value))
+const contextMenuQuickActions = computed(() => {
+  const actions = [] as Array<{ key: string; label: string; icon?: string }>
+  const col = masterVisibleColumns.value.find(item => item.field === contextMenuColumn.value?.property)
+  if (col && contextMenuCurrentRow.value && cellCopyText(col, contextMenuCurrentRow.value).trim() !== '') {
+    actions.push({ key: 'copy-cell', label: sysText('复制单元格'), icon: 'DocumentCopy' })
+  }
+  actions.push({ key: 'copy-row', label: sysText('复制整行'), icon: 'CopyDocument' })
+  return actions
+})
 
 const editColumns = computed(() => {
   const fields = parseFormFields(currentButton.value?.formFields)
@@ -1151,6 +1219,7 @@ const {
 } = usePageTableConfig(rightTreeConfig, canUseButton, {
   hiddenToolbarCode: () => isFlowPage.value ? menuConfig.value.flowConfig?.saveButtonCode : undefined
 })
+const rightVisibleColumns = computed(() => applyTablePreference(rightDisplayColumns.value, rightPref.value))
 
 // 右侧列表是否启用分页
 const isRightTablePaginationEnabled = computed(() => {
@@ -1301,6 +1370,7 @@ const getPageConfig = async () => {
         rightPagination.size = rightTreeConfig.value.defaultPageSize
       }
     }
+    reloadTablePreferences()
     return true
   } catch (error) {
     if (version === configVersion) {
@@ -1489,6 +1559,96 @@ function clearMasterSelection() {
   resetDetailRows()
 }
 
+function reloadTablePreferences() {
+  const menuId = getMenuId() || ''
+  masterPref.value = loadTablePreference(userStore.username, menuId, 'master')
+  rightPref.value = loadTablePreference(userStore.username, menuId, 'right')
+}
+
+function persistPref(scope: 'master' | 'right', pref: TablePreference) {
+  saveTablePreference(userStore.username, getMenuId() || '', scope, pref)
+}
+
+function updateMasterPref(patch: Partial<TablePreference>) {
+  masterPref.value = { ...masterPref.value, ...patch }
+  persistPref('master', masterPref.value)
+}
+
+function updateRightPref(patch: Partial<TablePreference>) {
+  rightPref.value = { ...rightPref.value, ...patch }
+  persistPref('right', rightPref.value)
+}
+
+function resetMasterPref() {
+  masterPref.value = defaultTablePreference()
+  persistPref('master', masterPref.value)
+}
+
+function resetRightPref() {
+  rightPref.value = defaultTablePreference()
+  persistPref('right', rightPref.value)
+}
+
+function onMasterColumnResize(newWidth: number, _oldWidth: number, column: { property?: string }) {
+  if (!column?.property) return
+  updateMasterPref({ columnWidths: { ...masterPref.value.columnWidths, [column.property]: Math.round(newWidth) } })
+}
+
+function onRightColumnResize(newWidth: number, _oldWidth: number, column: { property?: string }) {
+  if (!column?.property) return
+  updateRightPref({ columnWidths: { ...rightPref.value.columnWidths, [column.property]: Math.round(newWidth) } })
+}
+
+function clearMasterTableSelection() {
+  masterTableRef.value?.clearSelection?.()
+  clearMasterSelection()
+}
+
+function clearRightTableSelection() {
+  rightTableRef.value?.clearSelection?.()
+  rightSelectedRows.value = []
+  rightCurrentRow.value = null
+}
+
+function emptySearchValue(col: ColumnConfig) {
+  if (col.controlTypeCode === 'ControlType_Date' || col.controlTypeCode === 'ControlType_DateTime'
+    || col.controlTypeCode === 'ControlType_MultiSelect' || col.controlTypeCode === 'ControlType_MultiTreeSelect') {
+    return []
+  }
+  if (col.controlTypeCode === 'ControlType_Number') return undefined
+  return ''
+}
+
+function resetSearchForm(form: Record<string, any>, columns: ColumnConfig[]) {
+  for (const col of columns) {
+    form[col.field] = emptySearchValue(col)
+  }
+}
+
+function cellCopyText(col: ColumnConfig, row: Record<string, any>) {
+  const value = row[col.field]
+  if (col.controlTypeCode === 'ControlType_Boolean') {
+    if (col.useEnabledLabels) {
+      if (value == null || value === '') return ''
+      return [1, '1', true, 'true'].includes(value) ? t('common.enabled') : t('common.disabled')
+    }
+    return [1, '1', true, 'true'].includes(value) ? t('common.yes') : t('common.no')
+  }
+  if (value == null || value === '') return ''
+  if (col.dataSource && (col.controlTypeCode === 'ControlType_Select' || col.controlTypeCode === 'ControlType_TreeSelect')) {
+    return String(getDictionaryLabel(col.field, value) ?? '')
+  }
+  if (col.dataSource && (col.controlTypeCode === 'ControlType_MultiSelect' || col.controlTypeCode === 'ControlType_MultiTreeSelect')) {
+    return String(value).split(',').map(item => getDictionaryLabel(col.field, item.trim())).join(', ')
+  }
+  return String(displayDateTime(value) ?? '')
+}
+
+async function copyWithMessage(text: string) {
+  if (await copyText(text)) ElMessage.success(sysText('已复制'))
+  else ElMessage.warning(sysText('复制失败'))
+}
+
 // 查询
 const handleSearch = () => {
   if (inlineEdit.value) return ElMessage.warning(sysText('请先保存或取消当前行的编辑'))
@@ -1497,6 +1657,22 @@ const handleSearch = () => {
 
   pagination.current = 1
   getPageData()
+}
+
+const handleResetSearch = () => {
+  if (inlineEdit.value) return ElMessage.warning(sysText('请先保存或取消当前行的编辑'))
+  resetSearchForm(searchForm, searchableColumns.value)
+  clearMasterSelection()
+  pagination.current = 1
+  getPageData()
+}
+
+const removeSearchField = (field: string) => {
+  if (inlineEdit.value) return ElMessage.warning(sysText('请先保存或取消当前行的编辑'))
+  const col = searchableColumns.value.find(item => item.field === field)
+  if (!col) return
+  searchForm[field] = emptySearchValue(col)
+  handleSearch()
 }
 
 // 组合页内的子菜单不与独立页签共享筛选目标。
@@ -1552,6 +1728,13 @@ if (agentEnabled && targets) {
 
 // 高级查询确定
 const handleAdvancedSearchConfirm = () => {
+  showAdvancedSearch.value = false
+  handleSearch()
+}
+
+const handleAdvancedSearchReset = () => {
+  if (inlineEdit.value) return ElMessage.warning(sysText('请先保存或取消当前行的编辑'))
+  resetSearchForm(searchForm, advancedSearchColumns.value)
   showAdvancedSearch.value = false
   handleSearch()
 }
@@ -1719,6 +1902,15 @@ const handleButtonClick = async (btn: any) => {
 
     case 'ButtonType_ExportButton':
       exportDialog.value?.open(btn, getExportContext())
+      break
+
+    case 'ButtonType_ImportButton':
+      importDialog.value?.open({
+        menuId: getMenuId() || '',
+        buttonCode: btn.buttonCode,
+        buttonName: getButtonLabel(btn),
+        pageName: localizedPageName.value
+      })
       break
 
     case 'ButtonType_EditButton':
@@ -1995,16 +2187,31 @@ const handleRowButtonClick = async (btn: any, row: any) => {
 }
 
 // 主表右键菜单处理
-const handleTableContextMenu = (row: any, _column: any, event: MouseEvent) => {
+const handleTableContextMenu = (row: any, column: any, event: MouseEvent) => {
   event.preventDefault()
-  // 调试：查看按钮列表
-  // 只有当有右键菜单按钮时才显示
-  if (inlineEdit.value || contextMenuButtons.value.length === 0) {
-    return
-  }
+  if (inlineEdit.value) return
   contextMenuCurrentRow.value = row
+  contextMenuColumn.value = column
   contextMenuPosition.value = { x: event.clientX, y: event.clientY }
   contextMenuVisible.value = true
+}
+
+const handleContextQuickAction = async (key: string) => {
+  const row = contextMenuCurrentRow.value
+  const column = contextMenuColumn.value
+  closeContextMenu()
+  if (!row) return
+  if (key === 'copy-cell') {
+    const col = masterVisibleColumns.value.find(item => item.field === column?.property)
+    if (!col) return
+    await copyWithMessage(cellCopyText(col, row))
+    return
+  }
+  if (key === 'copy-row') {
+    const header = masterVisibleColumns.value.map(col => getColumnLabel(col)).join('\t')
+    const values = masterVisibleColumns.value.map(col => cellCopyText(col, row)).join('\t')
+    await copyWithMessage(`${header}\n${values}`)
+  }
 }
 
 // 关闭主表右键菜单
@@ -2105,6 +2312,12 @@ const handlePageDialogClose = () => {
 const openButtonPageDialog = async (btn: any, row: any, detailIndex?: number) => {
   if (!btn.pageConfig) {
     ElMessage.warning(sysText('按钮未配置弹窗页面'))
+    return
+  }
+
+  const openCheck = checkButtonPageOpenCondition(btn.pageConfig, row)
+  if (!openCheck.allowed) {
+    ElMessage.warning(sysText(openCheck.message || '当前数据不满足打开条件'))
     return
   }
 
@@ -2730,6 +2943,22 @@ const detailFormRules = computed(() => {
 
 // 从表按钮栏按钮点击
 const handleDetailTableButtonClick = async (detailTable: any, btn: any, dtIndex: number) => {
+  if (btn.typeCode === 'ButtonType_ImportButton') {
+    const masterRow = currentMasterRow.value || currentRow.value
+    if (!masterRow && !selectedTreeNode.value) {
+      ElMessage.warning(sysText('请先选择一条主表数据'))
+      return
+    }
+    importDialog.value?.open({
+      menuId: getMenuId() || '',
+      buttonCode: btn.buttonCode,
+      buttonName: getDetailTableButtonLabel(btn, dtIndex),
+      pageName: getDetailTableLabel(detailTable, dtIndex),
+      detailTableIndex: dtIndex,
+      parentData: buildParentData(dtIndex === 0 && isTreePage.value ? selectedTreeNode.value : masterRow, detailTable.dataMapping)
+    })
+    return
+  }
   if (btn.typeCode === 'ButtonType_AddButton' && btn.inlineEdit) return startInlineEdit(btn, {}, dtIndex)
   if (btn.typeCode === 'ButtonType_EditButton') {
     const rows = detailActionRows(detailTablesData.value[dtIndex] || [],
@@ -3261,6 +3490,13 @@ const handleRightSearch = () => {
   loadRightTableData()
 }
 
+const handleRightResetSearch = () => {
+  if (inlineEdit.value) return ElMessage.warning(sysText('请先保存或取消当前行的编辑'))
+  resetSearchForm(rightSearchForm, rightSearchableColumns.value)
+  rightPagination.current = 1
+  loadRightTableData()
+}
+
 // 右侧列表按当前查询条件刷新
 const handleRightRefresh = () => {
   if (inlineEdit.value) return ElMessage.warning(sysText('请先保存或取消当前行的编辑'))
@@ -3298,6 +3534,21 @@ const handleRightSelectionChange = (rows: any[]) => {
 // 右侧列表按钮点击
 const handleRightButtonClick = async (btn: any) => {
   if (btn.typeCode === 'ButtonType_ExportButton') return handleDetailTableExport(rightTreeConfig.value, 0, btn)
+  if (btn.typeCode === 'ButtonType_ImportButton') {
+    if (isTreePage.value && !selectedTreeNode.value) {
+      ElMessage.warning(sysText('请先选择左侧树数据'))
+      return
+    }
+    importDialog.value?.open({
+      menuId: getMenuId() || '',
+      buttonCode: btn.buttonCode,
+      buttonName: getButtonLabel(btn),
+      pageName: rightTreeConfig.value?.tableLabel || localizedPageName.value,
+      detailTableIndex: 0,
+      parentData: buildParentData(selectedTreeNode.value, rightTreeConfig.value?.dataMapping)
+    })
+    return
+  }
   // 流程图没有可编辑的表格行，沿用同一按钮的弹窗表单。
   if (showFlow.value && btn.inlineEdit) btn = { ...btn, inlineEdit: false }
   if (btn.typeCode === 'ButtonType_AddButton' && btn.inlineEdit) return startInlineEdit(btn, {}, 0)
@@ -3609,6 +3860,7 @@ onUnmounted(() => {
     grid-template-rows: auto minmax(300px, 1fr);
     > .search-card { grid-column: 1 / -1; }
     > .table-card { grid-area: 2 / 1; min-width: 0; }
+    .table-view-toolbar, .active-search-chips { flex: none; }
     > .splitter {
       grid-area: 2 / 2;
       align-self: stretch;
@@ -3697,6 +3949,11 @@ onUnmounted(() => {
   }
 
   .table-card {
+    .table-view-toolbar,
+    .active-search-chips {
+      flex: none;
+    }
+
     // 查询栏样式优化 - 确保按钮固定在右侧
     .search-form-wrapper {
       display: flex;

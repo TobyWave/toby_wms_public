@@ -1,6 +1,16 @@
 import { compactQuery, pinyinInitials } from './pinyinInitials'
 
-export type CommandId = 'fullscreen' | 'focus' | 'refresh' | 'home' | 'map' | 'help'
+export type CommandId =
+  | 'fullscreen'
+  | 'focus'
+  | 'refresh'
+  | 'home'
+  | 'map'
+  | 'help'
+  | 'exports'
+  | 'theme'
+  | 'language'
+  | 'shortcuts'
 export type CommandResult = 'ok' | 'denied' | 'cancelled' | 'missing'
 
 export interface PaletteCommand {
@@ -32,6 +42,10 @@ export interface CommandHost {
   openHome(): boolean
   openMap(): boolean
   openHelp(): boolean
+  openExports?: () => boolean
+  cycleTheme?: () => boolean
+  cycleLanguage?: () => boolean
+  openShortcuts?: () => boolean
 }
 
 type LocaleText = { zh: string; en: string; th: string }
@@ -84,6 +98,34 @@ const COMMANDS: Array<{
     name: { zh: '帮助中心', en: 'Help center', th: 'ศูนย์ช่วยเหลือ' },
     hint: { zh: '打开帮助中心', en: 'Open help center', th: 'เปิดศูนย์ช่วยเหลือ' },
     aliases: 'help 帮助 bz'
+  },
+  {
+    id: 'exports',
+    icon: 'Download',
+    name: { zh: '导出任务', en: 'Export tasks', th: 'งานส่งออก' },
+    hint: { zh: '查看异步导出进度与下载', en: 'View export tasks and downloads', th: 'ดูความคืบหน้าการส่งออก' },
+    aliases: 'export download 导出 任务 dcrw'
+  },
+  {
+    id: 'theme',
+    icon: 'Brush',
+    name: { zh: '切换主题', en: 'Switch theme', th: 'สลับธีม' },
+    hint: { zh: '循环切换界面配色主题', en: 'Cycle color themes', th: 'สลับธีมสีหน้าจอ' },
+    aliases: 'theme color 主题 皮肤 qhzt'
+  },
+  {
+    id: 'language',
+    icon: 'Switch',
+    name: { zh: '切换语言', en: 'Switch language', th: 'สลับภาษา' },
+    hint: { zh: '循环切换界面语言', en: 'Cycle interface language', th: 'สลับภาษาของระบบ' },
+    aliases: 'language locale i18n 语言 英文 中文 qhyy'
+  },
+  {
+    id: 'shortcuts',
+    icon: 'Key',
+    name: { zh: '快捷键速查', en: 'Keyboard shortcuts', th: 'ทางลัดแป้นพิมพ์' },
+    hint: { zh: '查看全部键盘快捷键 (Shift + ?)', en: 'Show keyboard shortcuts (Shift + ?)', th: 'ดูทางลัดทั้งหมด (Shift + ?)' },
+    aliases: 'shortcut hotkey key 快捷键 kjj'
   }
 ]
 
@@ -200,7 +242,23 @@ export function createBrowserHost(doc: Document = document, win: Window = window
       win.dispatchEvent(new Event('open-menu-map'))
       return true
     },
-    openHelp: () => clickSelector(doc, '[data-help-center]')
+    openHelp: () => clickSelector(doc, '[data-help-center]'),
+    openExports() {
+      win.dispatchEvent(new Event('open-export-tasks'))
+      return true
+    },
+    cycleTheme() {
+      win.dispatchEvent(new Event('cycle-theme'))
+      return true
+    },
+    cycleLanguage() {
+      win.dispatchEvent(new Event('cycle-language'))
+      return true
+    },
+    openShortcuts() {
+      win.dispatchEvent(new Event('open-shortcut-help'))
+      return true
+    }
   }
 }
 
@@ -210,6 +268,10 @@ export async function runPaletteCommand(id: CommandId, host: CommandHost = creat
   if (id === 'home') return host.openHome() ? 'ok' : 'missing'
   if (id === 'map') return host.openMap() ? 'ok' : 'missing'
   if (id === 'help') return host.openHelp() ? 'ok' : 'missing'
+  if (id === 'exports') return host.openExports?.() ? 'ok' : 'missing'
+  if (id === 'theme') return host.cycleTheme?.() ? 'ok' : 'missing'
+  if (id === 'language') return host.cycleLanguage?.() ? 'ok' : 'missing'
+  if (id === 'shortcuts') return host.openShortcuts?.() ? 'ok' : 'missing'
   const dirty = host.hasUnsaved()
   if (dirty && !host.confirm(paletteText(locale).unsaved)) return 'cancelled'
   if (host.clickPageRefresh()) return 'ok'

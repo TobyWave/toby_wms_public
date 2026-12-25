@@ -9,6 +9,7 @@ export function systemImageUrl(value?: string): string {
 }
 
 export const LOGO_BACKGROUND_KEY = 'system.logo.white_background'
+export const NOTIFICATION_POPUP_KEY = 'system.notification.popup_enabled'
 
 export const useSystemConfigStore = defineStore('systemConfig', () => {
   // 系统配置数据
@@ -66,6 +67,7 @@ export const useSystemConfigStore = defineStore('systemConfig', () => {
     configs,
     logoUrl,
     logoWhiteBackground: computed(() => configs.value[LOGO_BACKGROUND_KEY] !== '0'),
+    notificationPopupEnabled: computed(() => configs.value[NOTIFICATION_POPUP_KEY] === '1'),
     systemName,
     systemShortName,
     faviconUrl,

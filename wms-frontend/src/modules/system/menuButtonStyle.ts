@@ -11,6 +11,7 @@ const typeIcons = new Map<string, IconName>([
   ['ButtonType_BatchEditButton', 'EditPen'],
   ['ButtonType_DeleteButton', 'Delete'],
   ['ButtonType_SoftDeleteButton', 'Delete'],
+  ['ButtonType_ImportButton', 'Upload'],
   ['ButtonType_ExportButton', 'Download']
 ])
 
@@ -77,6 +78,7 @@ function actionTone(button: MenuButton): Tone {
     case 'ButtonType_BatchEditButton': return 'warning'
     case 'ButtonType_DeleteButton':
     case 'ButtonType_SoftDeleteButton': return 'danger'
+    case 'ButtonType_ImportButton':
     case 'ButtonType_ExportButton': return 'success'
   }
 

@@ -209,6 +209,7 @@ interface Props {
     submitText: string
   } | null
   formData?: Record<string, any>
+  parentData?: Record<string, any>
 }
 
 interface Emits {
@@ -293,7 +294,8 @@ const loadDataSource = async (field: ButtonFormFieldConfig, force = false) => {
       columnField: field.field,
       buttonCode: getCurrentButtonCode(),
       detailTableIndex: props.config?.detailTableIndex,
-      parentButtonCode: props.config?.parentButtonCode
+      parentButtonCode: props.config?.parentButtonCode,
+      ...(props.parentData ? { parentData: props.parentData } : {})
     })
     dataSourceCache.value[cacheKey] = (response as any).data || response
   } catch (error) {

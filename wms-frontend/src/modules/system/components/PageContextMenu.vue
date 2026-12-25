@@ -15,6 +15,16 @@
         <el-icon><component :is="menuButtonIcon(btn)" /></el-icon>
         <span>{{ label(btn) }}</span>
       </div>
+      <div v-if="buttons.length && quickActions?.length" class="context-menu-divider" />
+      <div
+        v-for="action in quickActions"
+        :key="action.key"
+        class="context-menu-item"
+        @click="emit('quick-action', action.key)"
+      >
+        <el-icon v-if="action.icon"><component :is="action.icon" /></el-icon>
+        <span>{{ action.label }}</span>
+      </div>
     </div>
   </teleport>
 </template>
@@ -27,8 +37,9 @@ defineProps<{
   buttons: ButtonConfig[]
   position: { x: number; y: number }
   label: (button: ButtonConfig) => string
+  quickActions?: Array<{ key: string; label: string; icon?: string }>
 }>()
-const emit = defineEmits<{ select: [button: ButtonConfig] }>()
+const emit = defineEmits<{ select: [button: ButtonConfig]; 'quick-action': [key: string] }>()
 </script>
 
 <style scoped lang="scss">
@@ -60,6 +71,12 @@ const emit = defineEmits<{ select: [button: ButtonConfig] }>()
     .el-icon {
       font-size: 16px;
     }
+  }
+
+  .context-menu-divider {
+    height: 1px;
+    margin: 4px 0;
+    background: #ebeef5;
   }
 }
 </style>

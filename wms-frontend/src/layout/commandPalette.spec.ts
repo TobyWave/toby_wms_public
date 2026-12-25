@@ -11,15 +11,23 @@ const host = (partial: Partial<CommandHost> = {}): CommandHost => ({
   openHome: vi.fn(() => true),
   openMap: vi.fn(() => true),
   openHelp: vi.fn(() => true),
+  openExports: vi.fn(() => true),
+  cycleTheme: vi.fn(() => true),
+  cycleLanguage: vi.fn(() => true),
+  openShortcuts: vi.fn(() => true),
   ...partial
 })
 
 describe('离线快捷指令', () => {
   it('空查询列出全部指令，拼音和中文都能命中', () => {
-    expect(matchCommands('', 'zh-CN').map(item => item.id)).toEqual(['fullscreen', 'focus', 'refresh', 'home', 'map', 'help'])
+    expect(matchCommands('', 'zh-CN').map(item => item.id)).toEqual([
+      'fullscreen', 'focus', 'refresh', 'home', 'map', 'help', 'exports', 'theme', 'language', 'shortcuts'
+    ])
     expect(matchCommands('全屏', 'zh-CN').map(item => item.id)).toEqual(['fullscreen', 'focus'])
     expect(matchCommands('sx', 'zh-CN').map(item => item.id)).toEqual(['refresh'])
     expect(matchCommands('refresh', 'en-US').map(item => item.id)).toEqual(['refresh'])
+    expect(matchCommands('主题', 'zh-CN').map(item => item.id)).toEqual(['theme'])
+    expect(matchCommands('导出', 'zh-CN').map(item => item.id)).toEqual(['exports'])
   })
 
   it('查询框改动不算表单脏数据，编辑框改动才算', () => {

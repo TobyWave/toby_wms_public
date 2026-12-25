@@ -93,6 +93,13 @@ export const menuApi = {
   },
 
   /**
+   * 拖拽调整菜单树父级与同级排序
+   */
+  reorderMenuTree: (data: { menuId: string; targetParentId: string; orderedSiblingIds: string[] }) => {
+    return request.post('/sys/menu/reorder', data)
+  },
+
+  /**
    * 删除菜单
    */
   deleteMenu: (id: string) => {
@@ -230,8 +237,70 @@ export const menuApi = {
     buttonCode?: string
     detailTableIndex?: number
     parentButtonCode?: string
+    parentData?: Record<string, any>
   }) => {
     return request.post<DataSourceItem[]>('/sys/menu/data-source/query', data)
+  },
+
+  /**
+   * 通用 Excel 导入：下载模板
+   */
+  downloadImportTemplate: (data: {
+    menuId: string
+    buttonCode: string
+    parentButtonCode?: string
+    detailTableIndex?: number
+    parentData?: Record<string, any>
+  }) => {
+    return request.post<Blob, Blob>('/sys/menu/data-import/template', data, { responseType: 'blob' })
+  },
+
+  /**
+   * 通用 Excel 导入：预校验
+   */
+  previewDataImport: (data: {
+    menuId: string
+    buttonCode: string
+    parentButtonCode?: string
+    detailTableIndex?: number
+    parentData?: Record<string, any>
+    file: File
+  }) => {
+    const form = new FormData()
+    form.append('menuId', data.menuId)
+    form.append('buttonCode', data.buttonCode)
+    if (data.parentButtonCode) form.append('parentButtonCode', data.parentButtonCode)
+    if (data.detailTableIndex != null) form.append('detailTableIndex', String(data.detailTableIndex))
+    if (data.parentData) form.append('parentData', JSON.stringify(data.parentData))
+    form.append('file', data.file)
+    return request.post<any, any>('/sys/menu/data-import/preview', form, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  },
+
+  /**
+   * 通用 Excel 导入：执行落库
+   */
+  executeDataImport: (data: {
+    menuId: string
+    buttonCode: string
+    parentButtonCode?: string
+    detailTableIndex?: number
+    parentData?: Record<string, any>
+    skipInvalid?: boolean
+    file: File
+  }) => {
+    const form = new FormData()
+    form.append('menuId', data.menuId)
+    form.append('buttonCode', data.buttonCode)
+    if (data.parentButtonCode) form.append('parentButtonCode', data.parentButtonCode)
+    if (data.detailTableIndex != null) form.append('detailTableIndex', String(data.detailTableIndex))
+    if (data.parentData) form.append('parentData', JSON.stringify(data.parentData))
+    form.append('skipInvalid', String(Boolean(data.skipInvalid)))
+    form.append('file', data.file)
+    return request.post<any, any>('/sys/menu/data-import/execute', form, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
   },
 
   /**

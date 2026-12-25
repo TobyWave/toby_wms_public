@@ -57,6 +57,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.time.LocalDateTime;
@@ -2520,11 +2521,102 @@ public class MenuService {
         }
     }
 
+    private static final Pattern DATA_SOURCE_PARAM_PATTERN = Pattern.compile("#\\{([A-Za-z_][A-Za-z0-9_]*)}");
+
+    record BoundDataSourceSql(String sql, List<Object> parameters) {}
+
+    static BoundDataSourceSql bindDataSourceParameters(String sql, Map<String, Object> parentData) {
+        if (sql == null || !sql.contains("#{")) {
+            return new BoundDataSourceSql(sql, Collections.emptyList());
+        }
+        StringBuilder out = new StringBuilder(sql.length());
+        List<Object> params = new ArrayList<>();
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inBacktick = false;
+        int len = sql.length();
+        for (int i = 0; i < len; i++) {
+            char c = sql.charAt(i);
+            char next = i + 1 < len ? sql.charAt(i + 1) : '\0';
+            if (c == '\'' && !inDouble && !inBacktick) {
+                if (inSingle && next == '\'') {
+                    out.append(c).append(next);
+                    i++;
+                    continue;
+                }
+                inSingle = !inSingle;
+                out.append(c);
+                continue;
+            }
+            if (c == '"' && !inSingle && !inBacktick) {
+                if (inDouble && next == '"') {
+                    out.append(c).append(next);
+                    i++;
+                    continue;
+                }
+                inDouble = !inDouble;
+                out.append(c);
+                continue;
+            }
+            if (c == '`' && !inSingle && !inDouble) {
+                inBacktick = !inBacktick;
+                out.append(c);
+                continue;
+            }
+            if (!inSingle && !inDouble && !inBacktick && c == '#' && next == '{') {
+                Matcher matcher = DATA_SOURCE_PARAM_PATTERN.matcher(sql);
+                if (matcher.find(i) && matcher.start() == i) {
+                    String paramName = matcher.group(1);
+                    out.append('?');
+                    params.add(resolveCaseInsensitiveParam(parentData, paramName));
+                    i = matcher.end() - 1;
+                    continue;
+                }
+            }
+            out.append(c);
+        }
+        return new BoundDataSourceSql(out.toString(), params);
+    }
+
+    private static Object resolveCaseInsensitiveParam(Map<String, Object> source, String paramName) {
+        if (source == null || source.isEmpty() || paramName == null) {
+            return null;
+        }
+        if (source.containsKey(paramName)) {
+            return source.get(paramName);
+        }
+        for (Map.Entry<String, Object> entry : source.entrySet()) {
+            if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(paramName)) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> extractParentDataMap(Map<String, Object> body) {
+        if (body == null) {
+            return Collections.emptyMap();
+        }
+        Object raw = body.get("parentData");
+        if (raw instanceof Map<?, ?> rawMap) {
+            Map<String, Object> result = new HashMap<>();
+            for (Map.Entry<?, ?> entry : rawMap.entrySet()) {
+                if (entry.getKey() != null) {
+                    result.put(String.valueOf(entry.getKey()), entry.getValue());
+                }
+            }
+            return result;
+        }
+        return Collections.emptyMap();
+    }
+
     public List<Map<String, Object>> queryDataSource(Map<String, Object> body) {
+        Map<String, Object> parentData = extractParentDataMap(body);
         if (body != null && Boolean.TRUE.equals(body.get("preview"))) {
             lowCodeAccessService.requireMenuDesigner();
             Object sqlValue = body.get("sql");
-            return executeDataSourceSelect(sqlValue == null ? null : String.valueOf(sqlValue), false, 200);
+            return executeDataSourceSelect(sqlValue == null ? null : String.valueOf(sqlValue), false, 200, parentData);
         }
         if (body != null && body.get("sql") != null && StringUtils.hasText(String.valueOf(body.get("sql")))) {
             throw new BusinessException("不允许在请求中指定SQL");
@@ -2551,20 +2643,25 @@ public class MenuService {
         }
         boolean treeSelect = "ControlType_TreeSelect".equals(column.getControlTypeCode())
                 || "ControlType_MultiTreeSelect".equals(column.getControlTypeCode());
-        return executeDataSourceSelect(sql, treeSelect, treeSelect ? 1000 : 200);
+        return executeDataSourceSelect(sql, treeSelect, treeSelect ? 1000 : 200, parentData);
     }
 
-    private List<Map<String, Object>> executeDataSourceSelect(String sql, boolean allowUnion, int maxRows) {
+    private List<Map<String, Object>> executeDataSourceSelect(String sql, boolean allowUnion, int maxRows,
+                                                              Map<String, Object> parentData) {
         if (allowUnion) {
             SqlSafetyValidator.assertSavedMenuSelect(sql);
         } else {
             SqlSafetyValidator.assertSingleReadSelect(sql);
         }
+        BoundDataSourceSql bound = bindDataSourceParameters(sql, parentData);
         try {
             List<Map<String, Object>> results = jdbcTemplate.execute((Connection conn) -> {
-                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                try (PreparedStatement ps = conn.prepareStatement(bound.sql())) {
                     ps.setQueryTimeout(5);
                     ps.setMaxRows(maxRows + 1);
+                    for (int i = 0; i < bound.parameters().size(); i++) {
+                        ps.setObject(i + 1, bound.parameters().get(i));
+                    }
                     try (java.sql.ResultSet rs = ps.executeQuery()) {
                         List<Map<String, Object>> rows = new ArrayList<>();
                         java.sql.ResultSetMetaData meta = rs.getMetaData();

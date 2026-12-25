@@ -3,7 +3,7 @@
     <div class="tab-tools">
       <button v-if="props.openHelp" data-page-help :title="helpLabel" :aria-label="helpLabel" @click="props.openHelp()"><el-icon><Reading /></el-icon></button>
       <button title="刷新当前页" aria-label="刷新当前页" @click="reloadTab"><el-icon><Refresh /></el-icon></button>
-      <TabActions :items="actions" @select="runAction(activeTab, $event)">
+      <TabActions :items="actionsFor(activeTab)" @select="runAction(activeTab, $event)">
         <button title="页签管理" aria-label="页签管理"><el-icon><ArrowDown /></el-icon></button>
       </TabActions>
       <button :title="focused ? '退出专注模式' : '工作区全屏'" aria-label="切换工作区全屏" @click="focused = !focused"><el-icon><FullScreen /></el-icon></button>
@@ -17,8 +17,12 @@
         :closable="tab.closable"
       >
         <template #label>
-          <TabActions context :items="actions" @select="runAction(tab.name, $event)">
-            <span class="tab-label"><el-icon v-if="tab.name === 'Home'"><HomeFilled /></el-icon>{{ tab.localizedTitle }}</span>
+          <TabActions context :items="actionsFor(tab.name)" @select="runAction(tab.name, $event)">
+            <span class="tab-label" :class="{ 'is-pinned': tab.pinned }">
+              <el-icon v-if="tab.name === 'Home'"><HomeFilled /></el-icon>
+              <el-icon v-else-if="tab.pinned" class="tab-pin-icon"><Paperclip /></el-icon>
+              {{ tab.localizedTitle }}
+            </span>
           </TabActions>
         </template>
         <component
@@ -36,14 +40,25 @@
 </template>
 
 <script setup lang="ts">
-import TabActions from './TabActions.vue'
+import TabActions, { type TabActionItem } from './TabActions.vue'
 import { helpText } from '@/modules/system/help/helpText'
-import { Reading } from '@element-plus/icons-vue'
+import { Paperclip, Reading } from '@element-plus/icons-vue'
 import { watch, ref, computed, defineAsyncComponent, markRaw, onMounted, onUnmounted } from 'vue'
 import { menuRoutes, normalizePath } from '@/router/menuRoutes'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/store/modules/user'
 import { useLocaleStore } from '@/store/modules/locale'
+import { sysText } from '@/locales/systemText'
+import {
+  adjacentTabName,
+  closeTabsByAction,
+  isTabProtected,
+  loadTabSnapshots,
+  saveTabSnapshots,
+  sortPinnedTabs,
+  toggleTabPinned,
+  type TabActionId
+} from './tabState'
 
 // 定义 props
 const props = defineProps<{
@@ -59,6 +74,7 @@ interface Tab {
   component: any
   revision?: number
   closable: boolean
+  pinned?: boolean
   menuId?: string
   linkType?: string
   url?: string
@@ -235,7 +251,12 @@ function selectTab(id: string | number, replace = false) {
   if (path !== route.path) void (replace ? router.replace(path) : router.push(path))
 }
 
-const openTab = (id: string, name: string, url: string) => {
+const openTab = (
+  id: string,
+  name: string,
+  url: string,
+  options: { activate?: boolean; pinned?: boolean } = {}
+) => {
   const index = tabs.value.findIndex(tab => tab.name === id)
 
   // 从用户菜单中查找菜单信息
@@ -248,32 +269,74 @@ const openTab = (id: string, name: string, url: string) => {
   // 如果没有找到菜单信息，尝试从路由 meta 中获取标题
   if (!menu || !menu.pageName) {
     // 查找当前路由匹配的配置
-    const routes = router.getRoutes()
-    const matchedRoute = routes.find(r => r.path === url || r.path === '/' + url)
+    const matchedRoutes = router.getRoutes?.() || []
+    const matchedRoute = matchedRoutes.find(r => r.path === url || r.path === '/' + url)
     if (matchedRoute?.meta?.title) {
       localizedName = matchedRoute.meta.title
     }
   }
 
   if (index < 0) {
-    const component = url.startsWith('/system/') && route.name !== 'MenuPage' && route.matched[1]?.components?.default
+    const component = url.startsWith('/system/') && route.name !== 'MenuPage' && route.matched?.[1]?.components?.default
       ? markRaw(route.matched[1].components.default)
       : getComponentByPath(url, menu)
+    const pinned = Boolean(options.pinned)
 
-    tabs.value.push({
-      title: localizedName,
-      titleCn: localizedName,
-      titleEn: localizedName,
-      name: id,
-      component: component,
-      closable: true,
-      menuId: id,
-      linkType: linkType,
-      url: url
-    })
+    tabs.value = sortPinnedTabs([
+      ...tabs.value,
+      {
+        title: localizedName,
+        titleCn: localizedName,
+        titleEn: localizedName,
+        name: id,
+        component: component,
+        closable: !pinned,
+        pinned,
+        menuId: id,
+        linkType: linkType,
+        url: url
+      }
+    ])
+  } else if (options.pinned && !tabs.value[index].pinned) {
+    tabs.value = toggleTabPinned(tabs.value, id)
   }
-  activeTab.value = id
+  if (options.activate !== false) activeTab.value = id
 }
+
+let restoredUser = ''
+function restoreSavedTabs() {
+  const key = userStore.username || 'guest'
+  if (restoredUser === key) return
+  const menus = userStore.menusList || []
+  if (!menus.length) return
+  restoredUser = key
+  const snapshots = loadTabSnapshots(userStore.username)
+  for (const snap of snapshots) {
+    const menu = findMenuById(menus, snap.name)
+    if (menu) {
+      const path = routes.value.paths.get(String(menu.id)) || (menu.linkType === 'iframe' ? menu.url || '' : '')
+      if (path) {
+        openTab(String(menu.id), menu.pageName, menu.linkType === 'iframe' ? menu.url || '' : path, {
+          activate: false,
+          pinned: snap.pinned
+        })
+      }
+    } else if (snap.name === 'profile' || snap.name === 'notifications') {
+      openTab(snap.name, snap.name === 'profile' ? '个人信息' : '通知中心', '/' + snap.name, {
+        activate: false,
+        pinned: snap.pinned
+      })
+    }
+  }
+}
+
+watch(() => [userStore.username, userStore.menusList] as const, () => {
+  restoreSavedTabs()
+}, { immediate: true })
+
+watch(tabs, list => {
+  if (restoredUser) saveTabSnapshots(userStore.username, list)
+}, { deep: true })
 
 // 获取当前选中的标签
 const getSelectedTab = () => {
@@ -292,29 +355,50 @@ watch(() => route.path, path => {
   if (menu) {
     openTab(String(menu.id), menu.pageName, menu.linkType === 'iframe' ? menu.url || '' : current)
   } else if (current === '/profile' || current === '/notifications' || current.startsWith('/system/')) {
-    openTab(current.slice(1), String(route.meta.title || ''), current)
+    openTab(current.slice(1), String(route.meta?.title || ''), current)
   }
 }, { immediate: true })
 const focused = ref(false)
-const actions = ['刷新', '关闭其他', '关闭左侧', '关闭右侧']
-const reloadTab = () => runAction(activeTab.value, 0)
+function actionsFor(id: string): TabActionItem[] {
+  const tab = tabs.value.find(item => item.name === id)
+  const list: TabActionItem[] = [{ id: 'refresh', label: sysText('刷新') }]
+  if (id !== 'Home') {
+    list.push({ id: 'toggle-pin', label: tab?.pinned ? sysText('取消固定') : sysText('固定页签') })
+  }
+  list.push(
+    { id: 'close-other', label: sysText('关闭其他'), divided: true },
+    { id: 'close-left', label: sysText('关闭左侧') },
+    { id: 'close-right', label: sysText('关闭右侧') },
+    { id: 'close-all', label: sysText('关闭全部') }
+  )
+  return list
+}
+const reloadTab = () => runAction(activeTab.value, 'refresh')
 
-function runAction(id: string, action: number) {
+function runAction(id: string, action: string) {
+  const actionId = action as TabActionId
   const index = tabs.value.findIndex(tab => tab.name === id)
-  if (index < 0) return
+  if (index < 0 && actionId !== 'close-all') return
   const target = tabs.value[index]
-  if (action === 0) {
-    target.revision = (target.revision || 0) + 1
+  if (actionId === 'refresh') {
+    if (target) target.revision = (target.revision || 0) + 1
     return
   }
-  tabs.value = tabs.value.filter((tab, i) =>
-    !tab.closable || i === index || (action === 2 && i > index) || (action === 3 && i < index))
-  if (!tabs.value.some(tab => tab.name === activeTab.value)) selectTab(id, true)
+  if (actionId === 'toggle-pin') {
+    tabs.value = toggleTabPinned(tabs.value, id)
+    return
+  }
+  tabs.value = closeTabsByAction(tabs.value, id, actionId)
+  if (!tabs.value.some(tab => tab.name === activeTab.value)) {
+    const fallback = tabs.value.some(tab => tab.name === id) ? id : (tabs.value[tabs.value.length - 1]?.name || 'Home')
+    selectTab(fallback, true)
+  }
 }
 
 // 处理标签页关闭
 const handleTabRemove = (targetName: string) => {
-  if (targetName === 'Home') return
+  const target = tabs.value.find(tab => tab.name === targetName)
+  if (!target || isTabProtected(target)) return
   const tabsList = tabs.value
   let activeName = activeTab.value
 
@@ -331,6 +415,15 @@ const handleTabRemove = (targetName: string) => {
 
   if (activeName !== activeTab.value) selectTab(activeName, true)
   tabs.value = tabsList.filter(tab => tab.name !== targetName)
+}
+
+function switchTab(delta: -1 | 1) {
+  const next = adjacentTabName(tabs.value, activeTab.value, delta)
+  if (next && next !== activeTab.value) selectTab(next)
+}
+
+function closeCurrentTab() {
+  handleTabRemove(activeTab.value)
 }
 
 // 监听打开菜单标签页事件
@@ -352,7 +445,9 @@ const handleOpenMenuTab = (event: Event) => {
 defineExpose({
   getSelectedTab,
   reloadTab,
-  selectTab
+  selectTab,
+  switchTab,
+  closeCurrentTab
 })
 </script>
 
@@ -371,6 +466,8 @@ defineExpose({
     }
   }
   .tab-label { display: inline-flex; gap: 6px; align-items: center; color: inherit; height: 34px; }
+  .tab-label.is-pinned { font-weight: 500; }
+  .tab-pin-icon { font-size: 13px; color: var(--sea, #007f90); }
   height: 100%;
   width: 100%;
   display: flex;

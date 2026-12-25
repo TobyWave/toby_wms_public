@@ -210,6 +210,12 @@ export interface ButtonPageConfig {
   drawerDirection?: 'rtl' | 'ltr' | 'ttb' | 'btt'
   /** 默认打开是否全屏 (仅dialog类型有效) */
   fullscreen?: boolean
+  /** 弹窗打开前置条件字段（从父页面选中行读取） */
+  openConditionField?: string
+  /** 弹窗打开前置条件允许值（多个值以英文逗号分隔） */
+  openConditionValues?: string
+  /** 不满足弹窗打开条件时的提示文案 */
+  openConditionMessage?: string
 
   // ========== 数据源配置 ==========
   /** 数据库表名 */

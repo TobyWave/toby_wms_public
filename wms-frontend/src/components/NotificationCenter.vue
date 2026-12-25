@@ -37,10 +37,10 @@
                 <el-icon><Select /></el-icon>
               </el-button>
             </el-tooltip>
-            <el-tooltip :content="t('notification.sound')" placement="top">
+            <el-tooltip :content="soundEnabled ? t('notification.send.mute') : t('notification.send.unmute')" placement="top">
               <el-button link @click="toggleSound">
                 <el-icon>
-                  <Bell v-if="!soundEnabled" />
+                  <Bell v-if="soundEnabled" />
                   <MuteNotification v-else />
                 </el-icon>
               </el-button>
@@ -705,6 +705,7 @@ const toggleSound = () => {
 
 // 组件挂载时初始化
 onMounted(async () => {
+  notificationStore.setPopupClickHandler(handleNotificationClick)
   // 只在用户已登录时初始化
   if (userStore.isLogin) {
     // WebSocket 已在 layout/index.vue 中连接，这里只需获取通知数据
@@ -714,6 +715,7 @@ onMounted(async () => {
 
 // 组件卸载时断开 WebSocket
 onUnmounted(() => {
+  notificationStore.setPopupClickHandler(null, handleNotificationClick)
   // 不在这里断开，因为 NotificationCenter 是全局组件
   // notificationStore.disconnectWebSocket()
 })

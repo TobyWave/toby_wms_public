@@ -185,3 +185,47 @@ it('多行新增时各行进入编辑态，传递行级校验并显示移除', a
   expect(html).toContain('移除')
   expect(html).not.toContain('common.save')
 })
+
+it('密度、列宽和左侧固定列透传到表格，复制入口不影响既有渲染', async () => {
+  const row = { code: 'A001', qty: 2 }
+  const captured: Record<string, unknown> = {}
+  const app = createSSRApp({
+    render: () => h(PageDataTable, {
+      rows: [row],
+      columns: [
+        { field: 'code', controlTypeCode: 'ControlType_TextBox' },
+        { field: 'qty', controlTypeCode: 'ControlType_Number' }
+      ],
+      buttons: [], checkbox: false, selectable: () => true, edit: null, saving: false,
+      columnLabel: col => col.field, buttonLabel: btn => btn.buttonCode, options: () => [],
+      density: 'compact', columnWidths: { code: 160 }, fixedLeftFields: ['code']
+    })
+  })
+  app.directive('loading', {})
+  app.component('ElTable', defineComponent({
+    inheritAttrs: false,
+    setup(_, { attrs, slots }) {
+      captured.class = attrs.class
+      captured.size = attrs.size
+      captured.data = attrs.data
+      return () => h('div', slots.default?.())
+    }
+  }))
+  app.component('ElTableColumn', defineComponent({
+    inheritAttrs: false,
+    setup(_, { attrs, slots }) {
+      if (attrs.prop === 'code') {
+        captured.codeWidth = attrs.width
+        captured.codeFixed = attrs.fixed
+      }
+      return () => h('span', slots.default?.({ row }))
+    }
+  }))
+  for (const name of ['ElButton', 'ElIcon', 'ElTag']) app.component(name, { render: () => null })
+  const html = await renderToString(app)
+  expect(captured.class).toBe('table-density--compact')
+  expect(captured.size).toBe('small')
+  expect(captured.codeWidth).toBe(160)
+  expect(captured.codeFixed).toBe('left')
+  expect(html).toContain('A001')
+})

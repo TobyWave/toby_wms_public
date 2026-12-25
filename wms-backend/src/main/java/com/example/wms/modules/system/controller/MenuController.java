@@ -46,6 +46,9 @@ public class MenuController {
     @Autowired
     private com.example.wms.modules.system.service.LowCodeAccessService buttonAccess;
 
+    @Autowired
+    private com.example.wms.modules.system.service.MenuTreeReorderService menuTreeReorderService;
+
     @PostMapping("/button-event")
     @Log(module = "业务菜单", description = "客户端按钮事件", businessType = BusinessType.QUERY)
     public Result<Void> buttonEvent(@Valid @RequestBody ButtonEventRequest request) {
@@ -352,6 +355,15 @@ public class MenuController {
             @Valid @RequestBody com.example.wms.modules.system.dto.LargeDataExportRequest request,
             jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
         menuService.exportLargeData(request, response);
+    }
+
+    @Operation(summary = "拖拽调整菜单层级与排序")
+    @PostMapping("/reorder")
+    @PreAuthorize(AuthExpressions.MENU)
+    @Log(module = "菜单管理", businessType = BusinessType.UPDATE, description = "拖拽调整菜单层级与排序")
+    public Result<Void> reorderMenuTree(@Valid @RequestBody MenuTreeMoveRequest request) {
+        menuTreeReorderService.reorder(request);
+        return Result.success();
     }
 
     // ========== 数据源查询相关接口 ==========

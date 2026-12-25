@@ -13,6 +13,21 @@
             </div>
           </template>
           <HelpTransfer @changed="notifyHelpChanged" />
+          <div class="menu-tree-search">
+            <el-input
+              v-model="treeSearchKeyword"
+              :placeholder="sysText('搜索菜单名称、编码或拼音')"
+              clearable
+              size="small"
+            >
+              <template #prefix>
+                <el-icon><Search /></el-icon>
+              </template>
+            </el-input>
+            <span class="menu-tree-drag-tip">
+              {{ treeSearchKeyword ? sysText('搜索过滤中，清空后可拖拽排序') : sysText('支持拖拽调整顺序或移入目录') }}
+            </span>
+          </div>
           <el-tree
             ref="menuTreeRef"
             :data="menuTreeData"
@@ -21,6 +36,10 @@
             :default-expanded-keys="defaultExpandedKeys"
             :indent="14"
             :highlight-current="true"
+            :filter-node-method="filterMenuTreeNode"
+            :draggable="!treeSearchKeyword.trim() && !treeReordering"
+            :allow-drop="allowMenuTreeDrop"
+            @node-drop="handleMenuTreeDrop"
             @node-click="handleNodeClick"
             @node-contextmenu="handleNodeContextMenu"
           >
@@ -1453,6 +1472,27 @@ DELETE FROM main_table WHERE id = #{id};`"
                           <el-option :label="sysText('从下方打开')" value="btt" />
                         </el-select>
                       </el-form-item>
+                      <el-form-item :label="sysText('打开条件字段')">
+                        <el-input
+                          v-model="currentButtonConfig.pageConfig.openConditionField"
+                          :placeholder="sysText('可选，如: record_type（从选中行读取）')"
+                          clearable
+                        />
+                      </el-form-item>
+                      <el-form-item :label="sysText('打开条件允许值')">
+                        <el-input
+                          v-model="currentButtonConfig.pageConfig.openConditionValues"
+                          :placeholder="sysText('可选，多个值用英文逗号分隔，如: Active')"
+                          clearable
+                        />
+                      </el-form-item>
+                      <el-form-item :label="sysText('不满足条件提示')">
+                        <el-input
+                          v-model="currentButtonConfig.pageConfig.openConditionMessage"
+                          :placeholder="sysText('可选，如: 只有指定类型的记录才允许打开')"
+                          clearable
+                        />
+                      </el-form-item>
                     </el-tab-pane>
 
               <!-- 数据源配置 -->
@@ -1811,6 +1851,27 @@ DELETE FROM main_table WHERE id = #{id};`"
                           <el-option :label="sysText('从上方打开')" value="ttb" />
                           <el-option :label="sysText('从下方打开')" value="btt" />
                         </el-select>
+                      </el-form-item>
+                      <el-form-item :label="sysText('打开条件字段')">
+                        <el-input
+                          v-model="currentButtonConfig.pageConfig.openConditionField"
+                          :placeholder="sysText('可选，如: record_type（从选中行读取）')"
+                          clearable
+                        />
+                      </el-form-item>
+                      <el-form-item :label="sysText('打开条件允许值')">
+                        <el-input
+                          v-model="currentButtonConfig.pageConfig.openConditionValues"
+                          :placeholder="sysText('可选，多个值用英文逗号分隔，如: Active')"
+                          clearable
+                        />
+                      </el-form-item>
+                      <el-form-item :label="sysText('不满足条件提示')">
+                        <el-input
+                          v-model="currentButtonConfig.pageConfig.openConditionMessage"
+                          :placeholder="sysText('可选，如: 只有指定类型的记录才允许打开')"
+                          clearable
+                        />
                       </el-form-item>
                     </el-tab-pane>
 
@@ -2939,9 +3000,10 @@ import type { MenuPageType, PageLayout } from '@/modules/system/api/menu'
 import { tabMenus } from '@/modules/system/composables/pageLayout'
 import { DEFAULT_PAGE_SIZE } from '@/modules/system/composables/pageSize'
 import { suggestedMenuCode } from './menuCode'
+import { buildReorderPayload, canDropMenuNode, matchesMenuTreeNode, type TreeDropType } from './menuTreeUtils'
 import { provide, defineAsyncComponent, ref, reactive, onBeforeUnmount, onMounted, computed, watch, nextTick } from 'vue'
 import { ElMessage, ElMessageBox, ElLoading, type FormInstance, type FormRules } from 'element-plus'
-import { Check, Switch, DocumentCopy, Setting, Clock, View, RefreshLeft, MoreFilled, Upload, Download, MagicStick, InfoFilled, Plus, Delete, Crop, FullScreen, Files, Grid, Link, DataLine } from '@element-plus/icons-vue'
+import { Check, Switch, DocumentCopy, Setting, Clock, View, RefreshLeft, MoreFilled, Upload, Download, MagicStick, InfoFilled, Plus, Delete, Crop, FullScreen, Files, Grid, Link, DataLine, Search } from '@element-plus/icons-vue'
 import {
   menuApi,
   type Menu,
@@ -3028,8 +3090,45 @@ function ensureDetailSection(index: number, section: 'info' | 'sql' | 'columns' 
 
 
 // 菜单树数据
+const menuTreeRef = ref<any>()
 const menuTreeData = ref<Menu[]>([])
+const treeSearchKeyword = ref('')
+const treeReordering = ref(false)
 const embeddedMenuConfig = computed(() => hasEmbeddedMenuConfig(menuTreeData.value))
+
+watch(treeSearchKeyword, value => {
+  menuTreeRef.value?.filter(value)
+})
+
+const filterMenuTreeNode = (value: string, data: Menu) => matchesMenuTreeNode(value, data)
+
+const allowMenuTreeDrop = (draggingNode: { data: Menu }, dropNode: { data: Menu }, type: string) => {
+  if (type !== 'before' && type !== 'after' && type !== 'inner') return false
+  return canDropMenuNode(draggingNode.data, dropNode.data, type as TreeDropType)
+}
+
+const handleMenuTreeDrop = async (draggingNode: { data: Menu }) => {
+  const movedId = String(draggingNode.data.id || '')
+  if (!movedId) return
+  const payload = buildReorderPayload(menuTreeData.value, movedId)
+  if (!payload) return
+  treeReordering.value = true
+  try {
+    await menuApi.reorderMenuTree(payload)
+    ElMessage.success(sysText('菜单排序已更新'))
+    await getMenuTree()
+    await userStore.getMenus()
+    localStorage.setItem('menuPublished', String(Date.now()))
+    if (selectedMenu.value?.id && String(selectedMenu.value.id) === movedId) {
+      menuForm.parentId = payload.targetParentId === '0' ? undefined : payload.targetParentId
+    }
+  } catch (error) {
+    showFailure(error, sysText('菜单拖拽排序失败'))
+    await getMenuTree()
+  } finally {
+    treeReordering.value = false
+  }
+}
 const defaultExpandedKeys = computed(() => {
   const firstGroup = menuTreeData.value.find(menu => menu.children?.length)
   return firstGroup ? [firstGroup.id] : []
@@ -6233,7 +6332,8 @@ const generateNestedButtonSql = (button: any) => {
 
   switch (button.typeCode) {
     case 'ButtonType_AddButton':
-      // 新增SQL
+    case 'ButtonType_ImportButton':
+      // 新增 / 通用导入 SQL
       if (!primaryKeyColumn) {
         // 没有配置主键，提示错误
         return `-- 请先配置主键`
@@ -6659,7 +6759,8 @@ const generateButtonSql = (button: any) => {
 
   switch (button.typeCode) {
     case 'ButtonType_AddButton':
-      // 新增SQL
+    case 'ButtonType_ImportButton':
+      // 新增 / 通用导入 SQL
       if (!primaryKeyColumn) {
         // 没有配置主键，提示错误
         return `-- 请先配置主键`
@@ -8597,7 +8698,8 @@ const generateButtonPageDetailButtonSql = (detailIndex: number, button: any) => 
 
   switch (button.typeCode) {
     case 'ButtonType_AddButton':
-      // 新增: 只包含非只读、非隐藏的字段
+    case 'ButtonType_ImportButton':
+      // 新增 / 导入: 只包含非只读、非隐藏的字段
       formColumns = (detailTable.columnList || []).filter((col: any) => {
         const hasField = col.field && col.field.trim() !== ''
         const isPrimaryKey = hasField && col.field.toLowerCase() === primaryKeyField.toLowerCase()
@@ -8628,7 +8730,8 @@ const generateButtonPageDetailButtonSql = (detailIndex: number, button: any) => 
 
   switch (button.typeCode) {
     case 'ButtonType_AddButton':
-      // 新增SQL
+    case 'ButtonType_ImportButton':
+      // 新增 / 通用导入 SQL
       if (!primaryKeyColumn) {
         return `-- ❌ 新增${detailTable.tableLabel}
 -- ⚠️ 错误：未在从表列配置中勾选主键字段！
@@ -9087,11 +9190,29 @@ onMounted(() => {
 
   .tree-card {
     :deep(.el-card__body) {
+      display: flex;
+      flex-direction: column;
       padding-inline: 8px;
       overflow: hidden;
     }
 
+    .menu-tree-search {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+
+    .menu-tree-drag-tip {
+      font-size: 11px;
+      color: var(--el-text-color-secondary);
+      padding-left: 2px;
+    }
+
     :deep(.el-tree) {
+      flex: 1;
+      min-height: 0;
       max-height: 100%;
       overflow: auto;
       @supports not selector(::-webkit-scrollbar) {

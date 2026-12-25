@@ -1,15 +1,18 @@
 <template>
-  <div v-if="watermarkStore.enabled" class="system-watermark">
-    <!-- 多个重复的水印文字分布在页面上 -->
+  <div v-if="watermarkStore.enabled && hasContent" class="system-watermark">
+    <!-- 交错平铺的水印，包含配置文字/图片与当前登录用户 -->
     <div
-      v-for="i in 25"
-      :key="i"
+      v-for="(pos, index) in WATERMARK_POSITIONS"
+      :key="index"
       class="watermark-text-item"
-      :style="getWatermarkItemStyle(i)"
+      :style="pos"
     >
       <img v-if="watermarkStore.useImage && watermarkSrc" :src="watermarkSrc" class="watermark-image" />
       <div v-else-if="watermarkStore.text" class="watermark-text">
         {{ watermarkStore.text }}
+      </div>
+      <div v-if="watermarkStore.user" class="watermark-user">
+        {{ watermarkStore.user }}
       </div>
     </div>
   </div>
@@ -18,61 +21,31 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useSystemConfigStore } from '@/store/modules/systemConfig'
+import { useUserStore } from '@/store/modules/user'
 import { useAuthedSrc } from '@/utils/authedMedia'
+import { getWatermarkUser, WATERMARK_POSITIONS } from './watermarkContent'
 
 const systemConfigStore = useSystemConfigStore()
+const userStore = useUserStore()
 
 // 水印配置
-const watermarkStore = computed(() => ({
-  enabled: systemConfigStore.getConfig('system.watermark.enabled') === '1',
-  text: systemConfigStore.getConfig('system.watermark.text'),
-  imageUrl: systemConfigStore.getConfig('system.watermark.image'),
-  useImage: !!systemConfigStore.getConfig('system.watermark.image')
-}))
+const watermarkStore = computed(() => {
+  const imageUrl = systemConfigStore.getConfig('system.watermark.image')
+  return {
+    enabled: systemConfigStore.getConfig('system.watermark.enabled') === '1',
+    text: systemConfigStore.getConfig('system.watermark.text').trim(),
+    imageUrl,
+    useImage: !!imageUrl,
+    user: getWatermarkUser({ username: userStore.username, nickname: userStore.nickname })
+  }
+})
 
 const watermarkSrc = useAuthedSrc(computed(() => watermarkStore.value.imageUrl))
-
-// 计算每个水印文字的位置和旋转角度
-const getWatermarkItemStyle = (index: number) => {
-  const positions = [
-    // 第一排 (5个)
-    { top: '8%', left: '10%', transform: 'rotate(-15deg)' },
-    { top: '8%', left: '30%', transform: 'rotate(-25deg)' },
-    { top: '8%', left: '50%', transform: 'rotate(-35deg)' },
-    { top: '8%', left: '70%', transform: 'rotate(-25deg)' },
-    { top: '8%', left: '85%', transform: 'rotate(-15deg)' },
-
-    // 第二排 (5个)
-    { top: '25%', left: '5%', transform: 'rotate(10deg)' },
-    { top: '25%', left: '25%', transform: 'rotate(5deg)' },
-    { top: '25%', left: '45%', transform: 'rotate(-5deg)' },
-    { top: '25%', left: '65%', transform: 'rotate(15deg)' },
-    { top: '25%', left: '85%', transform: 'rotate(10deg)' },
-
-    // 第三排 (5个)
-    { top: '42%', left: '10%', transform: 'rotate(-20deg)' },
-    { top: '42%', left: '30%', transform: 'rotate(-10deg)' },
-    { top: '42%', left: '50%', transform: 'rotate(0deg)' },
-    { top: '42%', left: '70%', transform: 'rotate(10deg)' },
-    { top: '42%', left: '90%', transform: 'rotate(20deg)' },
-
-    // 第四排 (5个)
-    { top: '58%', left: '5%', transform: 'rotate(15deg)' },
-    { top: '58%', left: '25%', transform: 'rotate(25deg)' },
-    { top: '58%', left: '45%', transform: 'rotate(-5deg)' },
-    { top: '58%', left: '65%', transform: 'rotate(-15deg)' },
-    { top: '58%', left: '85%', transform: 'rotate(5deg)' },
-
-    // 第五排 (5个)
-    { top: '75%', left: '10%', transform: 'rotate(-15deg)' },
-    { top: '75%', left: '30%', transform: 'rotate(-25deg)' },
-    { top: '75%', left: '50%', transform: 'rotate(-35deg)' },
-    { top: '75%', left: '70%', transform: 'rotate(-25deg)' },
-    { top: '75%', left: '85%', transform: 'rotate(-15deg)' }
-  ]
-
-  return positions[index % positions.length]
-}
+const hasContent = computed(() => (
+  (watermarkStore.value.useImage && !!watermarkSrc.value)
+  || !!watermarkStore.value.text
+  || !!watermarkStore.value.user
+))
 </script>
 
 <style scoped lang="scss">
@@ -83,28 +56,45 @@ const getWatermarkItemStyle = (index: number) => {
   right: 0;
   bottom: 0;
   z-index: 9999;
+  overflow: hidden;
   pointer-events: none;
   user-select: none;
 
   .watermark-text-item {
     position: absolute;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 2px;
+    text-align: center;
+    transform: translate(-50%, -50%) rotate(-20deg);
   }
 
   .watermark-image {
-    max-width: 150px;
-    max-height: 150px;
-    opacity: 0.06;
+    max-width: 120px;
+    max-height: 80px;
+    opacity: 0.08;
     pointer-events: none;
     object-fit: contain;
   }
 
   .watermark-text {
-    font-size: 24px;
-    color: rgba(0, 0, 0, 0.05);
-    font-weight: bold;
+    font-size: 18px;
+    line-height: 1.25;
+    color: rgba(0, 0, 0, 0.07);
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+    pointer-events: none;
+    text-shadow: none;
+  }
+
+  .watermark-user {
+    font-size: 14px;
+    line-height: 1.25;
+    color: rgba(0, 0, 0, 0.07);
+    font-weight: 500;
     white-space: nowrap;
     pointer-events: none;
     text-shadow: none;

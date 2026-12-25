@@ -7,6 +7,7 @@ import { menuApi, type ColumnConfig, type DetailTableConfig } from '../api/menu'
 interface SourceScope {
   menuId: string
   parentButtonCode?: string
+  parentData?: Record<string, any>
   main: ColumnConfig[]
   details: DetailTableConfig[]
   tree?: boolean
@@ -48,7 +49,11 @@ export function usePageOptions(getScope: () => SourceScope) {
     async function load(source: string, columnField: string, detailTableIndex?: number) {
       if (isSqlDataSource(source)) {
         const response = await menuApi.queryDataSource({
-          menuId: scope.menuId, parentButtonCode: scope.parentButtonCode, detailTableIndex, columnField
+          menuId: scope.menuId,
+          parentButtonCode: scope.parentButtonCode,
+          detailTableIndex,
+          columnField,
+          ...(scope.parentData ? { parentData: scope.parentData } : {})
         })
         const items = Array.isArray(response) ? response : response.data
         return items.map(toOption)

@@ -42,6 +42,21 @@ public class ButtonPageConfigDO {
      */
     private String drawerDirection;
 
+    /**
+     * 弹窗打开前置条件字段（从父页面选中行读取）
+     */
+    private String openConditionField;
+
+    /**
+     * 弹窗打开前置条件允许值（多个值以英文逗号分隔）
+     */
+    private String openConditionValues;
+
+    /**
+     * 不满足弹窗打开条件时的提示文案
+     */
+    private String openConditionMessage;
+
     // ========== 数据源配置 ==========
 
     /**
