@@ -372,7 +372,7 @@
          label-width="auto"
       >
         <PageEditFields :columns="editColumns" :edit-form="editForm" :dialog-mode="dialogMode"
-          :label="getColumnLabelForForm" :options="getDictionaryData" :uploads="uploads" />
+          :label="getColumnLabelForForm" :options="getEditDialogOptions" :uploads="uploads" />
       </el-form>
       <template #footer>
         <el-button class="wms-btn wms-btn--outline" icon="Close" @click="handleCancelEditDialog">{{ t('common.cancel') }}</el-button>
@@ -478,7 +478,7 @@
         <PageEditFields :columns="getCurrentDetailTableColumns" :edit-form="detailEditForm"
           :dialog-mode="detailDialogMode" :detail-index="currentDetailTableIndex"
           :label="col => getDetailTableColumnLabel(col, currentDetailTableIndex)"
-          :options="getDictionaryData" :uploads="uploads" />
+          :options="getDetailEditDialogOptions" :uploads="uploads" />
       </el-form>
       <template #footer>
         <el-button class="wms-btn wms-btn--outline" icon="Close" @click="detailEditDialogVisible = false">{{ t('common.cancel') }}</el-button>
@@ -1383,11 +1383,43 @@ const getPageConfig = async () => {
 }
 
 const {
-  preload: loadDictionaryData, options: getDictionaryData, label: getDictionaryLabel, reset: resetOptions
+  preload: loadDictionaryData, loadButton: loadButtonDictionaryData,
+  options: getDictionaryData, buttonOptions: getButtonDictionaryData,
+  label: getDictionaryLabel, reset: resetOptions
 } = usePageOptions(() => ({
   menuId: getMenuId() || '', main: menuConfig.value?.columnList || [],
   details: detailTablesConfig.value, tree: isTreePage.value
 }))
+
+const editDialogDetailIndex = computed(() => isEditingRightTable.value ? 0 : undefined)
+const getEditDialogOptions = (field: string, index?: number) => getButtonDictionaryData(
+  currentButton.value?.buttonCode || currentButton.value?.typeCode,
+  field,
+  index ?? editDialogDetailIndex.value
+)
+const getDetailEditDialogOptions = (field: string, index?: number) => getButtonDictionaryData(
+  currentButton.value?.buttonCode || currentButton.value?.typeCode,
+  field,
+  index ?? (currentDetailTableIndex.value >= 0 ? currentDetailTableIndex.value : undefined)
+)
+
+watch(showEditDialog, (visible) => {
+  if (!visible || !currentButton.value) return
+  const detailIndex = editDialogDetailIndex.value
+  const parentData = detailIndex === 0 && selectedTreeNode.value
+    ? buildParentData(selectedTreeNode.value, rightTreeConfig.value?.dataMapping)
+    : undefined
+  void loadButtonDictionaryData(currentButton.value, detailIndex, parentData)
+})
+
+watch(detailEditDialogVisible, (visible) => {
+  if (!visible || !currentButton.value || currentDetailTableIndex.value < 0) return
+  const dtIndex = currentDetailTableIndex.value
+  const parentData = currentMasterRow.value
+    ? buildParentData(currentMasterRow.value, detailTablesConfig.value[dtIndex]?.dataMapping)
+    : undefined
+  void loadButtonDictionaryData(currentButton.value, dtIndex, parentData)
+})
 
 function detailDisplayValue(row: Record<string, any>, col: ColumnConfig, index: number) {
   const value = row[col.field]
@@ -1863,6 +1895,7 @@ const handleButtonClick = async (btn: any) => {
 
   switch (btn.typeCode) {
     case 'ButtonType_AddButton':
+      isEditingRightTable.value = false
       dialogMode.value = 'add'
       dialogTitle.value = `${t('common.add')} - ${localizedPageName.value}`
       // 清空表单
@@ -1932,6 +1965,7 @@ const handleButtonClick = async (btn: any) => {
       // 设置当前按钮（用于获取formFields配置）
       currentButton.value = btn
       // 使用选中行打开编辑对话框
+      isEditingRightTable.value = false
       dialogMode.value = 'edit'
       dialogTitle.value = `${t('common.edit')} - ${localizedPageName.value}`
       Object.keys(editForm).forEach(key => delete editForm[key])
@@ -2074,6 +2108,7 @@ const handleRowButtonClick = async (btn: any, row: any) => {
 
   switch (btn.typeCode) {
     case 'ButtonType_EditButton':
+      isEditingRightTable.value = false
       dialogMode.value = 'edit'
       dialogTitle.value = `${t('common.edit')} - ${localizedPageName.value}`
       // 清空表单

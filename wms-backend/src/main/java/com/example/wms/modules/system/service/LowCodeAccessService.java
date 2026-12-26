@@ -213,18 +213,14 @@ public class LowCodeAccessService {
 
     public boolean isAdmin() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null) {
+        if (authentication == null || !authentication.isAuthenticated()) {
             return false;
         }
         if ("admin".equals(authentication.getName())) {
             return true;
         }
-        if (authentication.getPrincipal() instanceof LoginUser loginUser && "admin".equals(loginUser.getUsername())) {
-            return true;
-        }
-        return authentication.getAuthorities() != null && authentication.getAuthorities().stream()
-                .anyMatch(authority -> authority != null && ("ROLE_ADMIN".equals(authority.getAuthority())
-                        || "ROLE_SUPERADMIN".equals(authority.getAuthority())));
+        return authentication.getPrincipal() instanceof LoginUser loginUser
+                && "admin".equals(loginUser.getUsername());
     }
 
     public MenuConfigDO readConfig(SysMenu menu) {

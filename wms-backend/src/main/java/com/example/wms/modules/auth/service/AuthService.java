@@ -92,7 +92,7 @@ public class AuthService {
                 .token(token)
                 .tokenType("Bearer")
                 .expiresIn(expiration / 1000)
-                .userInfo(buildUserInfo(user))
+                .userInfo(buildUserInfo(user, buttonIds))
                 .menuIds(menuIds)
                 .buttonIds(buttonIds)
                 .build();
@@ -141,7 +141,8 @@ public class AuthService {
 
         // 普通用户通过角色获取按钮权限
         LambdaQueryWrapper<SysUserRole> userRoleWrapper = new LambdaQueryWrapper<>();
-        userRoleWrapper.eq(SysUserRole::getUserId, user.getId());
+        userRoleWrapper.eq(SysUserRole::getUserId, user.getId())
+                .eq(SysUserRole::getStatus, 1);
         List<SysUserRole> userRoles = userRoleMapper.selectList(userRoleWrapper);
 
         List<Long> buttonIds = new ArrayList<>();
@@ -172,8 +173,11 @@ public class AuthService {
 
         String username = authentication.getName();
         SysUser user = getUserByUsername(username);
+        if (user == null) {
+            return null;
+        }
 
-        return buildUserInfo(user);
+        return buildUserInfo(user, getUserButtonIds(user));
     }
 
     @Transactional
@@ -200,7 +204,7 @@ public class AuthService {
         }
 
         userMapper.updateById(user);
-        return buildUserInfo(user);
+        return buildUserInfo(user, getUserButtonIds(user));
     }
 
     @Transactional
@@ -231,11 +235,14 @@ public class AuthService {
         return userMapper.selectOne(queryWrapper);
     }
 
-    private UserInfoResponse buildUserInfo(SysUser user) {
+    private UserInfoResponse buildUserInfo(SysUser user, List<Long> buttonIds) {
         List<String> roleCodes = user.getId() == null ? List.of() : roleMapper.selectRoleCodesByUserId(user.getId());
         if (roleCodes == null) {
             roleCodes = List.of();
         }
+        List<String> buttonIdStrings = buttonIds == null
+                ? List.of()
+                : buttonIds.stream().map(String::valueOf).toList();
         return UserInfoResponse.builder()
                 .id(user.getId() != null ? String.valueOf(user.getId()) : null)
                 .username(user.getUsername())
@@ -245,6 +252,7 @@ public class AuthService {
                 .avatar(user.getAvatar())
                 .status(user.getStatus())
                 .roleCodes(roleCodes)
+                .buttonIds(buttonIdStrings)
                 .build();
     }
 }

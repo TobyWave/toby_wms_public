@@ -62,7 +62,7 @@
                     effect="plain"
                     class="node-tag"
                   >
-                    {{ getButtonTagLabel(data) }}
+                    {{ getButtonTagLabel(data, node) }}
                   </el-tag>
                 </span>
               </template>
@@ -112,6 +112,7 @@ import { ElMessage } from 'element-plus'
 import type { ElTree } from 'element-plus'
 import { visibleMenus } from '@/modules/agent/enabled'
 import { roleApi, type MenuTreeNode } from '@/modules/system/api/role'
+import { getRoleMenuButtonTagLabel, getRoleMenuButtonTagType } from './roleMenuButtonTag'
 
 interface Props {
   modelValue: boolean
@@ -148,38 +149,13 @@ const treeProps = {
   label: 'name'
 }
 
-// 获取按钮标签类型（用于区分主表和从表按钮）
-const getButtonTagType = (data: MenuTreeNode): string => {
-  if (data.type !== 3) return 'default'
-
-  const typeCode = data.typeCode || ''
-
-  // 判断是否为从表按钮
-  // 从表按钮格式：btn_detail_数字_xxx（如 btn_detail_0_add, btn_detail_1_edit）
-  // 主表按钮格式：ButtonType_xxx（如 ButtonType_AddButton）
-  const detailButtonRegex = /^btn_detail_\d+_.+/
-  if (detailButtonRegex.test(typeCode)) {
-    return 'warning' // 从表按钮使用橙色标签
-  }
-
-  return '' // 主表按钮使用默认样式
-}
+// 获取按钮标签类型（用于区分主表、从表与弹窗主从表按钮）
+const getButtonTagType = (data: MenuTreeNode) => getRoleMenuButtonTagType(data)
 
 // 获取按钮标签文本
-const getButtonTagLabel = (data: MenuTreeNode): string => {
-  if (data.type !== 3) return sysText('按钮')
-
-  const typeCode = data.typeCode || ''
-
-  // 判断是否为从表按钮
-  // 从表按钮格式：btn_detail_数字_xxx（如 btn_detail_0_add, btn_detail_1_edit）
-  const detailButtonMatch = typeCode.match(/^btn_detail_(\d+)_.+/)
-  if (detailButtonMatch) {
-    const tableIndex = detailButtonMatch[1]
-    return sysText('从表') + ' ' + tableIndex + ' ' + sysText('按钮')
-  }
-
-  return sysText('主表按钮')
+const getButtonTagLabel = (data: MenuTreeNode, node?: { parent?: { data?: MenuTreeNode } }) => {
+  const siblings = Array.isArray(node?.parent?.data?.children) ? node.parent.data.children : []
+  return getRoleMenuButtonTagLabel(data, siblings)
 }
 
 // 加载菜单树和角色权限

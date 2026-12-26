@@ -20,7 +20,7 @@ import java.util.*;
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "agent.enabled", havingValue = "true")
 @RestController
 @RequestMapping("/api/agent/admin/{mode}")
-@PreAuthorize(AuthExpressions.ADMIN)
+@PreAuthorize(AuthExpressions.AI_MODEL)
 public class ModelAdminController {
     private final AgentService service;
     private final ObjectMapper mapper;

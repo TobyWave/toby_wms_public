@@ -32,8 +32,17 @@ class AgentAuthorizationTest extends SecurityMvcSlice {
     }
 
     @Test
-    @WithMockUser(roles = "SUPERADMIN")
-    void modelManagementDoesNotReturnKey() throws Exception {
+    @WithMockUser(username = "nti", roles = "SUPERADMIN")
+    void superAdminRoleRequiresAiModelMenuGrantForModelManagement() throws Exception {
+        mockMvc.perform(get("/api/agent/admin/designer")).andExpect(status().isForbidden());
+        org.mockito.Mockito.when(lowCodeAccessService.hasMenuGrant("ai-model")).thenReturn(true);
+        mockMvc.perform(get("/api/agent/admin/designer")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.source").value("env")).andExpect(jsonPath("$.data.key").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "USER")
+    void builtInAdminCanAccessModelManagementWithoutMenuGrant() throws Exception {
         mockMvc.perform(get("/api/agent/admin/designer")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.source").value("env")).andExpect(jsonPath("$.data.key").doesNotExist());
     }
@@ -41,6 +50,7 @@ class AgentAuthorizationTest extends SecurityMvcSlice {
     @Test
     @WithMockUser(username = "designer", roles = "ADMIN")
     void designerCanSaveAndClearWithoutReadingSecret() throws Exception {
+        org.mockito.Mockito.when(lowCodeAccessService.hasMenuGrant("menu")).thenReturn(true);
         mockMvc.perform(post("/api/agent/profile").contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"provider":"team","model":"test","key":"test-only"}

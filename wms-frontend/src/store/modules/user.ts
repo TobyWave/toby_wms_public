@@ -9,8 +9,8 @@ import { menuApi, type Menu } from '@/modules/system/api/menu'
 import { useLocaleStore } from './locale'
 import { LAST_ACTIVITY } from '@/modules/auth/idleLogout'
 
-export function isAdmin(username?: string, roleCodes: string[] = []): boolean {
-  return username === 'admin' || roleCodes.includes('ROLE_ADMIN') || roleCodes.includes('ROLE_SUPERADMIN')
+export function isAdmin(username?: string): boolean {
+  return username === 'admin'
 }
 
 export const useUserStore = defineStore('user', () => {
@@ -86,7 +86,8 @@ export const useUserStore = defineStore('user', () => {
     userInfo.value = response.userInfo
 
     // 保存按钮权限
-    buttonIds.value = response.buttonIds || []
+    const nextButtonIds = response.buttonIds ?? response.userInfo?.buttonIds ?? []
+    buttonIds.value = nextButtonIds.map(String)
     localStorage.setItem('buttonIds', JSON.stringify(buttonIds.value))
 
     localStorage.setItem(LAST_ACTIVITY, String(Date.now()))
@@ -124,6 +125,10 @@ export const useUserStore = defineStore('user', () => {
     }
     userInfo.value = info
     localStorage.setItem('userInfo', JSON.stringify(info))
+    if (Array.isArray(info.buttonIds)) {
+      buttonIds.value = info.buttonIds.map(String)
+      localStorage.setItem('buttonIds', JSON.stringify(buttonIds.value))
+    }
     return info
   }
 
@@ -193,8 +198,8 @@ export const useUserStore = defineStore('user', () => {
 
   // 检查用户是否有某个按钮的权限
   const hasButtonPermission = (buttonId: string): boolean => {
-    // 超级管理员拥有所有按钮权限
-    if (isAdmin(username.value, roleCodes.value)) {
+    // 仅内置 admin 账号免配置放行所有按钮，其余角色按配置权限生效
+    if (isAdmin(username.value)) {
       return true
     }
     return buttonIds.value.includes(buttonId)

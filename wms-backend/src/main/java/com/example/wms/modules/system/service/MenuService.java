@@ -357,7 +357,7 @@ public class MenuService {
                 config.setButtonList(buttonConfigs);
             }
         } else {
-            // 配置了 buttonList，需要为每个按钮添加 id 字段
+            // 配置了 buttonList，需要为每个按钮添加 id 字段（含弹窗内按钮及嵌套弹窗按钮）
             if (config.getButtonList() != null && !config.getButtonList().isEmpty()) {
                 for (com.example.wms.modules.system.dto.config.ButtonConfigDO buttonConfig : config.getButtonList()) {
                     // 从 sysButton 表中查找对应的按钮ID
@@ -366,25 +366,27 @@ public class MenuService {
                     if (matchedId != null) {
                         buttonConfig.setId(matchedId);
                     }
+                    attachDialogButtonIds(buttonConfig, buttonConfig.getId(), sysButtons);
                 }
             }
+        }
 
-            // 同样为从表按钮添加 id 字段（严禁跨从表或跨主表回退借用 ID）
-            if (config.getDetailTables() != null && !config.getDetailTables().isEmpty()) {
-                boolean singleDetailTable = config.getDetailTables().size() == 1;
-                for (int detailIdx = 0; detailIdx < config.getDetailTables().size(); detailIdx++) {
-                    com.example.wms.modules.system.dto.config.DetailTableConfigDO detailTable = config.getDetailTables().get(detailIdx);
-                    if (detailTable.getButtonList() != null && !detailTable.getButtonList().isEmpty()) {
-                        for (com.example.wms.modules.system.dto.config.ButtonConfigDO buttonConfig : detailTable.getButtonList()) {
-                            String buttonCode = buttonConfig.getButtonCode() != null ? buttonConfig.getButtonCode() : buttonConfig.getTypeCode();
-                            Long matchedId = detailButtonIdMap.get(detailIdx + "::" + buttonCode);
-                            if (matchedId == null && singleDetailTable) {
-                                matchedId = detailButtonIdMap.get("::" + buttonCode);
-                            }
-                            if (matchedId != null) {
-                                buttonConfig.setId(matchedId);
-                            }
+        // 同样为从表按钮添加 id 字段（严禁跨从表或跨主表回退借用 ID）
+        if (config.getDetailTables() != null && !config.getDetailTables().isEmpty()) {
+            boolean singleDetailTable = config.getDetailTables().size() == 1;
+            for (int detailIdx = 0; detailIdx < config.getDetailTables().size(); detailIdx++) {
+                com.example.wms.modules.system.dto.config.DetailTableConfigDO detailTable = config.getDetailTables().get(detailIdx);
+                if (detailTable.getButtonList() != null && !detailTable.getButtonList().isEmpty()) {
+                    for (com.example.wms.modules.system.dto.config.ButtonConfigDO buttonConfig : detailTable.getButtonList()) {
+                        String buttonCode = buttonConfig.getButtonCode() != null ? buttonConfig.getButtonCode() : buttonConfig.getTypeCode();
+                        Long matchedId = detailButtonIdMap.get(detailIdx + "::" + buttonCode);
+                        if (matchedId == null && singleDetailTable) {
+                            matchedId = detailButtonIdMap.get("::" + buttonCode);
                         }
+                        if (matchedId != null) {
+                            buttonConfig.setId(matchedId);
+                        }
+                        attachDialogButtonIds(buttonConfig, buttonConfig.getId(), sysButtons);
                     }
                 }
             }
@@ -394,6 +396,93 @@ public class MenuService {
         config.setI18nJson(menu.getI18nJson());
 
         return config;
+    }
+
+    /**
+     * 递归为弹窗页面及弹窗从表中的按钮回填 fts_sys_button.id，与 LowCodeAccessService 的作用域定位保持一致。
+     */
+    private void attachDialogButtonIds(com.example.wms.modules.system.dto.config.ButtonConfigDO ownerButton,
+                                       Long ownerButtonId,
+                                       List<SysButton> sysButtons) {
+        if (ownerButton == null || ownerButton.getPageConfig() == null || ownerButtonId == null) {
+            return;
+        }
+        ButtonPageConfigDO page = ownerButton.getPageConfig();
+        if (page.getButtonList() != null && !page.getButtonList().isEmpty()) {
+            for (com.example.wms.modules.system.dto.config.ButtonConfigDO dialogBtn : page.getButtonList()) {
+                if (dialogBtn == null) {
+                    continue;
+                }
+                Long matchedId = resolveDialogButtonId(dialogBtn, ownerButtonId, null, 0, sysButtons);
+                if (matchedId != null) {
+                    dialogBtn.setId(matchedId);
+                }
+                attachDialogButtonIds(dialogBtn, dialogBtn.getId(), sysButtons);
+            }
+        }
+        if (page.getDetailTables() != null && !page.getDetailTables().isEmpty()) {
+            int detailCount = page.getDetailTables().size();
+            for (int detailIdx = 0; detailIdx < detailCount; detailIdx++) {
+                com.example.wms.modules.system.dto.config.DetailTableConfigDO detailTable = page.getDetailTables().get(detailIdx);
+                if (detailTable == null || detailTable.getButtonList() == null || detailTable.getButtonList().isEmpty()) {
+                    continue;
+                }
+                for (com.example.wms.modules.system.dto.config.ButtonConfigDO dialogBtn : detailTable.getButtonList()) {
+                    if (dialogBtn == null) {
+                        continue;
+                    }
+                    Long matchedId = resolveDialogButtonId(dialogBtn, ownerButtonId, detailIdx, detailCount, sysButtons);
+                    if (matchedId != null) {
+                        dialogBtn.setId(matchedId);
+                    }
+                    attachDialogButtonIds(dialogBtn, dialogBtn.getId(), sysButtons);
+                }
+            }
+        }
+    }
+
+    private Long resolveDialogButtonId(com.example.wms.modules.system.dto.config.ButtonConfigDO dialogBtn,
+                                       Long parentButtonId,
+                                       Integer detailTableIndex,
+                                       int detailTableCount,
+                                       List<SysButton> sysButtons) {
+        String buttonCode = dialogBtn.getButtonCode() != null ? dialogBtn.getButtonCode() : dialogBtn.getTypeCode();
+        if (!StringUtils.hasText(buttonCode)) {
+            return null;
+        }
+        Long configuredId = dialogBtn.getId();
+        if (configuredId != null) {
+            for (SysButton candidate : sysButtons) {
+                if (configuredId.equals(candidate.getId())
+                        && LowCodeAccessService.BUTTON_DIALOG.equals(candidate.getButtonType())
+                        && parentButtonId.equals(candidate.getParentButtonId())
+                        && buttonCode.equals(candidate.getButtonCode())
+                        && java.util.Objects.equals(detailTableIndex, candidate.getDetailTableIndex())) {
+                    return candidate.getId();
+                }
+            }
+        }
+        List<SysButton> exact = sysButtons.stream()
+                .filter(b -> LowCodeAccessService.BUTTON_DIALOG.equals(b.getButtonType())
+                        && parentButtonId.equals(b.getParentButtonId())
+                        && buttonCode.equals(b.getButtonCode())
+                        && java.util.Objects.equals(detailTableIndex, b.getDetailTableIndex()))
+                .toList();
+        if (exact.size() == 1) {
+            return exact.get(0).getId();
+        }
+        if (detailTableIndex == null || detailTableCount <= 1) {
+            List<SysButton> legacy = sysButtons.stream()
+                    .filter(b -> LowCodeAccessService.BUTTON_DIALOG.equals(b.getButtonType())
+                            && b.getParentButtonId() == null
+                            && b.getDetailTableIndex() == null
+                            && buttonCode.equals(b.getButtonCode()))
+                    .toList();
+            if (legacy.size() == 1) {
+                return legacy.get(0).getId();
+            }
+        }
+        return null;
     }
 
     /**
@@ -1395,38 +1484,66 @@ public class MenuService {
                             .orderByAsc(SysButton::getSortNumber);
                     List<SysButton> buttons = buttonMapper.selectList(buttonWrapper);
 
-                    // 添加主表按钮
-                    buttons.stream()
-                            .filter(btn -> "main".equals(btn.getButtonType()))
-                            .forEach(btn -> {
-                                MenuTreeResponse buttonResponse = MenuTreeResponse.builder()
-                                        .id(btn.getId())
-                                        .name(getButtonLocalizedNameFromDb(btn, menu.getI18nJson(), locale))
-                                        .type(3) // 按钮类型
-                                        .typeCode(btn.getButtonCode())
-                                        .icon(btn.getIcon())
-                                        .parentId(menu.getId())
-                                        .sortNumber(btn.getSortNumber())
-                                        .selected(selectedIdSet.contains(btn.getId()))
-                                        .build();
-                                children.add(buttonResponse);
-                            });
+                    // 添加主表、从表与弹窗按钮（弹窗按钮按 parent_button_id 挂在所属父按钮下，主表按钮优先于从表按钮分组排列）
+                    com.fasterxml.jackson.databind.JsonNode i18nRoot = parseI18nRoot(menu.getI18nJson(), menu.getId());
+                    Map<Long, SysButton> buttonEntityMap = new java.util.LinkedHashMap<>();
+                    for (SysButton btn : buttons) {
+                        buttonEntityMap.put(btn.getId(), btn);
+                    }
+                    Map<String, String> detailTableLabelMap = buildDetailTableLabelMap(menu, buttons, i18nRoot, locale);
 
-                    // 添加从表按钮（直接作为菜单的子节点）
+                    Map<Long, MenuTreeResponse> buttonNodeMap = new java.util.LinkedHashMap<>();
+                    for (SysButton btn : buttons) {
+                        String detailTableLabel = resolveDetailTableLabel(btn, detailTableLabelMap);
+                        MenuTreeResponse buttonResponse = MenuTreeResponse.builder()
+                                .id(btn.getId())
+                                .name(getButtonLocalizedNameFromDb(btn, buttonEntityMap, i18nRoot, locale))
+                                .type(3) // 按钮类型
+                                .typeCode(btn.getButtonCode())
+                                .buttonType(btn.getButtonType())
+                                .detailTableIndex(btn.getDetailTableIndex())
+                                .detailTableLabel(detailTableLabel)
+                                .icon(btn.getIcon())
+                                .parentId(btn.getParentButtonId() != null ? btn.getParentButtonId() : menu.getId())
+                                .sortNumber(btn.getSortNumber())
+                                .selected(selectedIdSet.contains(btn.getId()))
+                                .build();
+                        buttonNodeMap.put(btn.getId(), buttonResponse);
+                    }
+
+                    java.util.Comparator<SysButton> buttonOrder = java.util.Comparator
+                            .comparing((SysButton b) -> b.getSortNumber() == null ? Integer.MAX_VALUE : b.getSortNumber())
+                            .thenComparing(SysButton::getId, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()));
+
                     buttons.stream()
-                            .filter(btn -> "detail".equals(btn.getButtonType()))
+                            .filter(btn -> LowCodeAccessService.BUTTON_MAIN.equals(btn.getButtonType()))
+                            .sorted(buttonOrder)
+                            .forEach(btn -> children.add(buttonNodeMap.get(btn.getId())));
+
+                    buttons.stream()
+                            .filter(btn -> LowCodeAccessService.BUTTON_DETAIL.equals(btn.getButtonType()))
+                            .sorted(java.util.Comparator
+                                    .comparing((SysButton b) -> b.getDetailTableIndex() == null ? Integer.MAX_VALUE : b.getDetailTableIndex())
+                                    .thenComparing(buttonOrder))
+                            .forEach(btn -> children.add(buttonNodeMap.get(btn.getId())));
+
+                    buttons.stream()
+                            .filter(btn -> LowCodeAccessService.BUTTON_DIALOG.equals(btn.getButtonType()))
+                            .sorted(java.util.Comparator
+                                    .comparing((SysButton b) -> b.getDetailTableIndex() == null ? -1 : b.getDetailTableIndex())
+                                    .thenComparing(buttonOrder))
                             .forEach(btn -> {
-                                MenuTreeResponse buttonResponse = MenuTreeResponse.builder()
-                                        .id(btn.getId())
-                                        .name(getButtonLocalizedNameFromDb(btn, menu.getI18nJson(), locale))
-                                        .type(3) // 按钮类型
-                                        .typeCode(btn.getButtonCode())
-                                        .icon(btn.getIcon())
-                                        .parentId(menu.getId())
-                                        .sortNumber(btn.getSortNumber())
-                                        .selected(selectedIdSet.contains(btn.getId()))
-                                        .build();
-                                children.add(buttonResponse);
+                                MenuTreeResponse dialogNode = buttonNodeMap.get(btn.getId());
+                                MenuTreeResponse parentNode = btn.getParentButtonId() != null
+                                        ? buttonNodeMap.get(btn.getParentButtonId()) : null;
+                                if (parentNode != null && parentNode != dialogNode) {
+                                    if (parentNode.getChildren() == null) {
+                                        parentNode.setChildren(new ArrayList<>());
+                                    }
+                                    parentNode.getChildren().add(dialogNode);
+                                } else {
+                                    children.add(dialogNode);
+                                }
                             });
 
                     if (!children.isEmpty()) {
@@ -1442,34 +1559,255 @@ public class MenuService {
                 .collect(Collectors.toList());
     }
 
+    private com.fasterxml.jackson.databind.JsonNode parseI18nRoot(String i18nJson, Long menuId) {
+        if (!StringUtils.hasText(i18nJson)) {
+            return null;
+        }
+        try {
+            return objectMapper.readTree(i18nJson);
+        } catch (Exception e) {
+            log.warn("Failed to parse i18nJson for menu: {}", menuId, e);
+            return null;
+        }
+    }
+
+    private String readLocaleText(com.fasterxml.jackson.databind.JsonNode localeMap, String locale) {
+        if (localeMap == null || !localeMap.isObject()) {
+            return null;
+        }
+        if (StringUtils.hasText(locale) && localeMap.has(locale)) {
+            String text = localeMap.get(locale).asText();
+            if (StringUtils.hasText(text)) {
+                return text;
+            }
+        }
+        if (localeMap.has("zh-CN")) {
+            String text = localeMap.get("zh-CN").asText();
+            if (StringUtils.hasText(text)) {
+                return text;
+            }
+        }
+        return null;
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode findDetailTableI18nNode(
+            com.fasterxml.jackson.databind.JsonNode detailTablesNode, Integer detailTableIndex) {
+        if (detailTablesNode == null || detailTableIndex == null || !detailTablesNode.isObject()) {
+            return null;
+        }
+        String prefixedKey = "detail_" + detailTableIndex;
+        if (detailTablesNode.has(prefixedKey)) {
+            return detailTablesNode.get(prefixedKey);
+        }
+        String plainKey = String.valueOf(detailTableIndex);
+        if (detailTablesNode.has(plainKey)) {
+            return detailTablesNode.get(plainKey);
+        }
+        return null;
+    }
+
+    private Map<String, String> buildDetailTableLabelMap(SysMenu menu,
+                                                         List<SysButton> buttons,
+                                                         com.fasterxml.jackson.databind.JsonNode i18nRoot,
+                                                         String locale) {
+        Map<String, String> labels = new HashMap<>();
+        if (menu == null || !StringUtils.hasText(menu.getConfigJson())) {
+            return labels;
+        }
+        MenuConfigDO config;
+        try {
+            config = objectMapper.readValue(menu.getConfigJson(), MenuConfigDO.class);
+        } catch (Exception e) {
+            log.warn("解析菜单配置以提取从表名称失败: menuId={}", menu.getId(), e);
+            return labels;
+        }
+        if (config == null) {
+            return labels;
+        }
+        if (config.getDetailTables() != null) {
+            com.fasterxml.jackson.databind.JsonNode menuDetailI18n = i18nRoot == null ? null : i18nRoot.get("detailTables");
+            for (int i = 0; i < config.getDetailTables().size(); i++) {
+                DetailTableConfigDO detail = config.getDetailTables().get(i);
+                if (detail == null) {
+                    continue;
+                }
+                String label = resolveConfiguredDetailLabel(detail, findDetailTableI18nNode(menuDetailI18n, i), locale);
+                if (StringUtils.hasText(label)) {
+                    labels.put("menu:" + i, label);
+                }
+            }
+        }
+        collectDialogDetailTableLabels(config.getButtonList(), LowCodeAccessService.BUTTON_MAIN, null, null, 0,
+                buttons, i18nRoot, locale, labels);
+        if (config.getDetailTables() != null) {
+            int detailCount = config.getDetailTables().size();
+            for (int i = 0; i < detailCount; i++) {
+                DetailTableConfigDO detail = config.getDetailTables().get(i);
+                if (detail != null) {
+                    collectDialogDetailTableLabels(detail.getButtonList(), LowCodeAccessService.BUTTON_DETAIL, null, i,
+                            detailCount, buttons, i18nRoot, locale, labels);
+                }
+            }
+        }
+        return labels;
+    }
+
+    private void collectDialogDetailTableLabels(List<ButtonConfigDO> buttonConfigs,
+                                                String buttonType,
+                                                Long parentButtonId,
+                                                Integer detailTableIndex,
+                                                int detailTableCount,
+                                                List<SysButton> buttons,
+                                                com.fasterxml.jackson.databind.JsonNode i18nRoot,
+                                                String locale,
+                                                Map<String, String> labels) {
+        if (buttonConfigs == null || buttonConfigs.isEmpty()) {
+            return;
+        }
+        for (ButtonConfigDO buttonConfig : buttonConfigs) {
+            if (buttonConfig == null || buttonConfig.getPageConfig() == null) {
+                continue;
+            }
+            Long ownerButtonId = resolvePermissionTreeButtonId(
+                    buttonConfig, buttonType, parentButtonId, detailTableIndex, detailTableCount, buttons);
+            if (ownerButtonId == null) {
+                continue;
+            }
+            String ownerCode = StringUtils.hasText(buttonConfig.getButtonCode())
+                    ? buttonConfig.getButtonCode() : buttonConfig.getTypeCode();
+            com.fasterxml.jackson.databind.JsonNode dialogDetailI18n = null;
+            if (i18nRoot != null && StringUtils.hasText(ownerCode)) {
+                dialogDetailI18n = i18nRoot.path("buttons").path(ownerCode).path("dialogConfig").path("detailTables");
+            }
+            ButtonPageConfigDO page = buttonConfig.getPageConfig();
+            if (page.getDetailTables() != null) {
+                int nestedCount = page.getDetailTables().size();
+                for (int i = 0; i < nestedCount; i++) {
+                    DetailTableConfigDO detail = page.getDetailTables().get(i);
+                    if (detail == null) {
+                        continue;
+                    }
+                    String label = resolveConfiguredDetailLabel(detail, findDetailTableI18nNode(dialogDetailI18n, i), locale);
+                    if (StringUtils.hasText(label)) {
+                        labels.put(ownerButtonId + ":" + i, label);
+                    }
+                    collectDialogDetailTableLabels(detail.getButtonList(), LowCodeAccessService.BUTTON_DIALOG,
+                            ownerButtonId, i, nestedCount, buttons, i18nRoot, locale, labels);
+                }
+            }
+            collectDialogDetailTableLabels(page.getButtonList(), LowCodeAccessService.BUTTON_DIALOG,
+                    ownerButtonId, null, 0, buttons, i18nRoot, locale, labels);
+        }
+    }
+
+    private Long resolvePermissionTreeButtonId(ButtonConfigDO buttonConfig,
+                                               String buttonType,
+                                               Long parentButtonId,
+                                               Integer detailTableIndex,
+                                               int detailTableCount,
+                                               List<SysButton> buttons) {
+        String buttonCode = StringUtils.hasText(buttonConfig.getButtonCode())
+                ? buttonConfig.getButtonCode() : buttonConfig.getTypeCode();
+        if (!StringUtils.hasText(buttonCode)) {
+            return null;
+        }
+        if (buttonConfig.getId() != null) {
+            for (SysButton candidate : buttons) {
+                if (buttonConfig.getId().equals(candidate.getId())
+                        && Objects.equals(buttonType, candidate.getButtonType())
+                        && Objects.equals(parentButtonId, candidate.getParentButtonId())
+                        && buttonCode.equals(candidate.getButtonCode())
+                        && Objects.equals(detailTableIndex, candidate.getDetailTableIndex())) {
+                    return candidate.getId();
+                }
+            }
+        }
+        List<SysButton> exact = buttons.stream()
+                .filter(b -> Objects.equals(buttonType, b.getButtonType())
+                        && Objects.equals(parentButtonId, b.getParentButtonId())
+                        && buttonCode.equals(b.getButtonCode())
+                        && Objects.equals(detailTableIndex, b.getDetailTableIndex()))
+                .toList();
+        if (exact.size() == 1) {
+            return exact.get(0).getId();
+        }
+        if (detailTableIndex != null && detailTableCount <= 1 && LowCodeAccessService.BUTTON_DETAIL.equals(buttonType)) {
+            List<SysButton> singleDetailLegacy = buttons.stream()
+                    .filter(b -> LowCodeAccessService.BUTTON_DETAIL.equals(b.getButtonType())
+                            && b.getParentButtonId() == null
+                            && b.getDetailTableIndex() == null
+                            && buttonCode.equals(b.getButtonCode()))
+                    .toList();
+            if (singleDetailLegacy.size() == 1) {
+                return singleDetailLegacy.get(0).getId();
+            }
+        }
+        return null;
+    }
+
+    private String resolveConfiguredDetailLabel(DetailTableConfigDO detail,
+                                                com.fasterxml.jackson.databind.JsonNode detailI18nNode,
+                                                String locale) {
+        if (detailI18nNode != null && detailI18nNode.has("tableLabel")) {
+            String localized = readLocaleText(detailI18nNode.get("tableLabel"), locale);
+            if (StringUtils.hasText(localized)) {
+                return localized.trim();
+            }
+        }
+        return StringUtils.hasText(detail.getTableLabel()) ? detail.getTableLabel().trim() : null;
+    }
+
+    private String resolveDetailTableLabel(SysButton btn, Map<String, String> detailTableLabelMap) {
+        if (btn == null || btn.getDetailTableIndex() == null || detailTableLabelMap == null || detailTableLabelMap.isEmpty()) {
+            return null;
+        }
+        if (LowCodeAccessService.BUTTON_DIALOG.equals(btn.getButtonType()) && btn.getParentButtonId() != null) {
+            return detailTableLabelMap.get(btn.getParentButtonId() + ":" + btn.getDetailTableIndex());
+        }
+        if (LowCodeAccessService.BUTTON_DETAIL.equals(btn.getButtonType())) {
+            return detailTableLabelMap.get("menu:" + btn.getDetailTableIndex());
+        }
+        return null;
+    }
+
     /**
-     * 从数据库中的按钮记录获取本地化名称
-     * @param button 按钮实体
-     * @param i18nJson 菜单的i18n配置
-     * @param locale 语言代码
-     * @return 本地化名称
+     * 从数据库中的按钮记录获取本地化名称（按主表、从表、弹窗作用域读取对应 i18n，避免主表同名 buttonCode 覆盖从表或弹窗按钮）
      */
-    private String getButtonLocalizedNameFromDb(SysButton button, String i18nJson, String locale) {
-        // 优先从 i18nJson 中获取按钮名称
-        if (StringUtils.hasText(i18nJson)) {
-            try {
-                com.fasterxml.jackson.databind.JsonNode i18nRoot = objectMapper.readTree(i18nJson);
-                if (i18nRoot.has("buttons")) {
-                    com.fasterxml.jackson.databind.JsonNode buttonsNode = i18nRoot.get("buttons");
-                    if (buttonsNode.has(button.getButtonCode())) {
-                        com.fasterxml.jackson.databind.JsonNode buttonI18n = buttonsNode.get(button.getButtonCode());
-                        if (buttonI18n.has("label")) {
-                            com.fasterxml.jackson.databind.JsonNode labelNode = buttonI18n.get("label");
-                            if (labelNode.has(locale)) {
-                                return labelNode.get(locale).asText();
-                            } else if (labelNode.has("zh-CN")) {
-                                return labelNode.get("zh-CN").asText();
-                            }
+    private String getButtonLocalizedNameFromDb(SysButton button,
+                                                Map<Long, SysButton> buttonEntityMap,
+                                                com.fasterxml.jackson.databind.JsonNode i18nRoot,
+                                                String locale) {
+        if (i18nRoot != null && StringUtils.hasText(button.getButtonCode())) {
+            com.fasterxml.jackson.databind.JsonNode buttonI18n = null;
+            if (LowCodeAccessService.BUTTON_MAIN.equals(button.getButtonType())) {
+                buttonI18n = i18nRoot.path("buttons").path(button.getButtonCode());
+            } else if (LowCodeAccessService.BUTTON_DETAIL.equals(button.getButtonType())) {
+                com.fasterxml.jackson.databind.JsonNode detailNode = findDetailTableI18nNode(
+                        i18nRoot.get("detailTables"), button.getDetailTableIndex());
+                if (detailNode != null) {
+                    buttonI18n = detailNode.path("buttons").path(button.getButtonCode());
+                }
+            } else if (LowCodeAccessService.BUTTON_DIALOG.equals(button.getButtonType()) && button.getParentButtonId() != null) {
+                SysButton parent = buttonEntityMap.get(button.getParentButtonId());
+                if (parent != null && StringUtils.hasText(parent.getButtonCode())) {
+                    com.fasterxml.jackson.databind.JsonNode dialogConfigNode =
+                            i18nRoot.path("buttons").path(parent.getButtonCode()).path("dialogConfig");
+                    if (button.getDetailTableIndex() != null) {
+                        com.fasterxml.jackson.databind.JsonNode detailNode = findDetailTableI18nNode(
+                                dialogConfigNode.get("detailTables"), button.getDetailTableIndex());
+                        if (detailNode != null) {
+                            buttonI18n = detailNode.path("buttons").path(button.getButtonCode());
                         }
+                    } else {
+                        buttonI18n = dialogConfigNode.path("buttons").path(button.getButtonCode());
                     }
                 }
-            } catch (Exception e) {
-                log.warn("Failed to parse button i18n: {}", button.getButtonCode(), e);
+            }
+            if (buttonI18n != null && buttonI18n.has("label")) {
+                String localized = readLocaleText(buttonI18n.get("label"), locale);
+                if (StringUtils.hasText(localized)) {
+                    return localized;
+                }
             }
         }
 
@@ -2643,7 +2981,7 @@ public class MenuService {
         }
         boolean treeSelect = "ControlType_TreeSelect".equals(column.getControlTypeCode())
                 || "ControlType_MultiTreeSelect".equals(column.getControlTypeCode());
-        return executeDataSourceSelect(sql, treeSelect, treeSelect ? 1000 : 200, parentData);
+        return executeDataSourceSelect(sql, true, treeSelect ? 1000 : 200, parentData);
     }
 
     private List<Map<String, Object>> executeDataSourceSelect(String sql, boolean allowUnion, int maxRows,

@@ -107,7 +107,7 @@ export function accessDecision(input: {
   menus: any[]
   path: string
 }): 'allow' | '403' {
-  if (isAdmin(input.username, input.roleCodes)) return 'allow'
+  if (isAdmin(input.username)) return 'allow'
   return hasMenuPermission(input.menus || [], input.path) ? 'allow' : '403'
 }
 

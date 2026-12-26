@@ -6,6 +6,7 @@ export interface User {
   phone?: string
   avatar?: string
   roleCodes?: string[]
+  buttonIds?: string[]
 }
 
 export interface LoginRequest {

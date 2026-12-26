@@ -24,6 +24,9 @@ export interface MenuTreeNode {
   name: string
   type: number // 1-目录, 2-菜单, 3-按钮
   typeCode?: string
+  buttonType?: 'main' | 'detail' | 'dialog'
+  detailTableIndex?: number
+  detailTableLabel?: string
   url?: string
   icon?: string
   parentId?: string

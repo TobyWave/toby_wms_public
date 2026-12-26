@@ -39,6 +39,21 @@ public class MenuTreeResponse {
     private String typeCode;
 
     /**
+     * 按钮作用域类型 (main-主表, detail-从表, dialog-弹窗)
+     */
+    private String buttonType;
+
+    /**
+     * 从表索引（仅从表按钮或弹窗从表按钮有值）
+     */
+    private Integer detailTableIndex;
+
+    /**
+     * 从表名称（仅从表按钮或弹窗从表按钮在配置中存在名称时有值）
+     */
+    private String detailTableLabel;
+
+    /**
      * 菜单URL
      */
     private String url;

@@ -471,7 +471,7 @@
         label-width="100px"
       >
         <DialogFormFields :form-columns="formColumns" :edit-form="editForm" :dialog-mode="dialogMode"
-          :get-column-label-for-form="getColumnLabelForForm" :get-dictionary-data="getDictionaryData" />
+          :get-column-label-for-form="getColumnLabelForForm" :get-dictionary-data="getEditDialogOptions" />
       </el-form>
       <template #footer>
         <el-button icon="Close" @click="handleCancelEditDialog">取消</el-button>
@@ -498,7 +498,7 @@
         <DialogFormFields :form-columns="getDetailTableFormColumns(detailTablesConfig[currentDetailTableIndex])"
           :edit-form="detailEditForm" :dialog-mode="detailDialogMode"
           :get-column-label-for-form="col => getDetailTableColumnLabel(col, currentDetailTableIndex)"
-          :get-dictionary-data="field => getDictionaryData(field, currentDetailTableIndex)" />
+          :get-dictionary-data="getDetailEditDialogOptions" />
       </el-form>
       <template #footer>
         <el-button icon="Close" @click="showDetailEditDialog = false">取消</el-button>
@@ -567,7 +567,7 @@ import { detailScope, exportKey } from '@/modules/system/composables/exportScope
 import { queryPage } from '@/modules/system/composables/pageData'
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from '@/modules/system/composables/pageSize'
 import { appendInlineAddRow, canLeaveInlineEdit, createInlineBusyNotice, createInlineEdit, filledInlineEntries, findInlineEntry, inlineCellProp, inlineCellRules, inlineEditRows, inlineFormModelFor, inlineFormRulesFor, inlineParams, isInlineDraftChanged, removeInlineAddEntry, resolveInlineDblClick, resolveInlineRowClick, rowActionButtons, saveInlineAddEntries } from '@/modules/system/composables/inlineEdit'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useUserStore } from '@/store/modules/user'
 import { useRoute } from 'vue-router'
@@ -682,9 +682,12 @@ const visibleColumns = computed(() => {
   return columns.value.filter((col: any) => !col.isHidden)
 })
 
-// 按钮配置
+// 按钮配置（按当前用户按钮权限过滤，避免无权按钮在弹窗内误显示）
+const userStore = useUserStore()
 const allButtons = computed(() => {
-  return (props.pageConfig.buttonList || []).filter(btn => btn.typeCode !== 'ButtonType_ViewButton')
+  return (props.pageConfig.buttonList || []).filter(btn =>
+    btn.typeCode !== 'ButtonType_ViewButton' && (!btn.id || userStore.hasButtonPermission(String(btn.id)))
+  )
 })
 
 const toolbarButtons = computed(() => {
@@ -767,11 +770,33 @@ const {
 })
 
 const {
-  preload: preloadDataSources, options: getDictionaryData, format: formatCellValue
+  preload: preloadDataSources, loadButton: loadButtonDataSources,
+  options: getDictionaryData, buttonOptions: getButtonDictionaryData,
+  format: formatCellValue
 } = usePageOptions(() => ({
   menuId: getCurrentMenuId(), parentButtonCode: props.buttonCode, parentData: props.parentData, dialog: true,
   main: columns.value, details: detailTablesConfig.value
 }))
+
+const getEditDialogOptions = (field: string) => getButtonDictionaryData(
+  currentButton.value?.buttonCode || currentButton.value?.typeCode,
+  field
+)
+const getDetailEditDialogOptions = (field: string) => getButtonDictionaryData(
+  currentDetailButton.value?.buttonCode || currentDetailButton.value?.typeCode,
+  field,
+  currentDetailTableIndex.value >= 0 ? currentDetailTableIndex.value : undefined
+)
+
+watch(showEditDialog, (visible) => {
+  if (!visible || !currentButton.value) return
+  void loadButtonDataSources(currentButton.value)
+})
+
+watch(showDetailEditDialog, (visible) => {
+  if (!visible || !currentDetailButton.value || currentDetailTableIndex.value < 0) return
+  void loadButtonDataSources(currentDetailButton.value, currentDetailTableIndex.value)
+})
 
 // 是否有从表配置
 const hasDetailTables = computed(() => {
@@ -1086,7 +1111,6 @@ const getDetailTableLabel = (detailTable: any, dtIndex: number) => {
   return detailTable.tableLabel || `从表${dtIndex + 1}`
 }
 
-const userStore = useUserStore()
 const {
   getDetailTableData, getDetailTableDisplayColumns, getDetailTableButtonBarButtons, getDetailTableRowButtons
 } = useDetailTable({

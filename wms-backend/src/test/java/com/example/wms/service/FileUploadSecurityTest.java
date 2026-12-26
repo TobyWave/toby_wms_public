@@ -245,9 +245,12 @@ class FileUploadSecurityTest extends MapperScanMocks {
     }
 
     @Test
-    @WithMockUser(authorities = "ROLE_SUPERADMIN")
-    void superAdminCanUploadFavicon() throws Exception {
+    @WithMockUser(username = "nti", authorities = "ROLE_SUPERADMIN")
+    void superAdminRoleRequiresConfigMenuGrantToUploadFavicon() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "site.ico", "image/x-icon", ICO);
+        mockMvc.perform(multipart("/api/file/upload/file").file(file).param("category", "favicon"))
+                .andExpect(status().isForbidden());
+        org.mockito.Mockito.when(access.hasMenuGrant("config")).thenReturn(true);
         mockMvc.perform(multipart("/api/file/upload/file").file(file).param("category", "favicon"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
@@ -255,7 +258,7 @@ class FileUploadSecurityTest extends MapperScanMocks {
     }
 
     @Test
-    @WithMockUser(authorities = "ROLE_ADMIN")
+    @WithMockUser(username = "admin", authorities = "ROLE_USER")
     void adminFaviconVariantsShareTheMagicBranch() throws Exception {
         MockMultipartFile png = new MockMultipartFile("file", "ok.png", "image/png", PNG);
         MockMultipartFile html = new MockMultipartFile("file", "bad.png", "image/png", "<html></html>".getBytes());

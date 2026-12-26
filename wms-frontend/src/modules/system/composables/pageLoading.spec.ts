@@ -133,4 +133,71 @@ describe('下拉选项', () => {
     expect(data.options('status', 0)).toEqual([{ id: 1, text: '从表' }])
     expect(source.mock.lastCall?.[0]).toMatchObject({ detailTableIndex: 0, columnField: 'status' })
   })
+
+  it('按按钮加载表单下拉数据源，与主表同名列隔离并在缺省时回退列选项', async () => {
+    source
+      .mockResolvedValueOnce([{ value: '线体缓存', label: '线体缓存' }])
+      .mockResolvedValueOnce([{ value: 'OutBound_EmptyPallet_Line', label: '线体缓存' }])
+      .mockResolvedValueOnce([{ value: 'ITEM_01', label: '空托盘A' }])
+      .mockResolvedValueOnce([{ value: '0', label: '禁用' }, { value: '1', label: '启用' }])
+
+    const data = usePageOptions(() => ({
+      menuId: '97264',
+      main: [
+        { field: 'bufferType', controlTypeCode: 'ControlType_Select', dataSource: 'SQL:SELECT DESCRIPTION AS value, DESCRIPTION AS label FROM type' },
+        { field: 'shared', controlTypeCode: 'ControlType_Select', dataSource: '[{"value":"col","label":"列选项"}]' }
+      ],
+      details: []
+    }))
+
+    await data.preload()
+    await data.loadButton({
+      buttonCode: 'btn_add',
+      formFields: JSON.stringify([
+        { field: 'areacode', controlTypeCode: 'ControlType_Select', dataSource: 'SELECT CODE AS value, DESCRIPTION AS label FROM type' },
+        { field: 'itemid', controlTypeCode: 'ControlType_Select', dataSource: 'SELECT itemid AS value, name AS label FROM item' },
+        { field: 'act_status', controlTypeCode: 'ControlType_Select', dataSource: "SELECT '0' AS value, '禁用' AS label FROM dual UNION ALL SELECT '1' AS value, '启用' AS label FROM dual" },
+        { field: 'bufferType', controlTypeCode: 'ControlType_Select', dataSource: '[{"value":"code1","label":"按钮选项"}]' },
+        { field: 'shared', controlTypeCode: 'ControlType_Select', dataSource: '' }
+      ])
+    })
+
+    expect(source.mock.calls.slice(1).map(([req]) => req)).toEqual([
+      { menuId: '97264', parentButtonCode: undefined, detailTableIndex: undefined, buttonCode: 'btn_add', columnField: 'areacode' },
+      { menuId: '97264', parentButtonCode: undefined, detailTableIndex: undefined, buttonCode: 'btn_add', columnField: 'itemid' },
+      { menuId: '97264', parentButtonCode: undefined, detailTableIndex: undefined, buttonCode: 'btn_add', columnField: 'act_status' }
+    ])
+    expect(data.buttonOptions('btn_add', 'areacode')).toEqual([{ id: 'OutBound_EmptyPallet_Line', text: '线体缓存' }])
+    expect(data.buttonOptions('btn_add', 'itemid')).toEqual([{ id: 'ITEM_01', text: '空托盘A' }])
+    expect(data.buttonOptions('btn_add', 'act_status')).toEqual([{ id: '0', text: '禁用' }, { id: '1', text: '启用' }])
+    // 同名字段在按钮与主表间互相隔离
+    expect(data.buttonOptions('btn_add', 'bufferType')).toEqual([{ id: 'code1', text: '按钮选项' }])
+    expect(data.options('bufferType')).toEqual([{ id: '线体缓存', text: '线体缓存' }])
+    // 按钮字段未单独配置 dataSource 时回退到主表列选项
+    expect(data.buttonOptions('btn_add', 'shared')).toEqual([{ id: 'col', text: '列选项' }])
+  })
+
+  it('按钮数据源并发加载仅保留最新响应，重置后忽略过期结果', async () => {
+    let finishFirst!: (items: unknown[]) => void
+    let finishSecond!: (items: unknown[]) => void
+    source
+      .mockReturnValueOnce(new Promise(resolve => { finishFirst = resolve }))
+      .mockReturnValueOnce(new Promise(resolve => { finishSecond = resolve }))
+
+    const data = usePageOptions(() => ({ menuId: '97264', main: [], details: [] }))
+    const btn = {
+      buttonCode: 'btn_add',
+      formFields: JSON.stringify([{ field: 'areacode', controlTypeCode: 'ControlType_Select', dataSource: 'SELECT CODE AS value, DESCRIPTION AS label FROM type' }])
+    }
+
+    const first = data.loadButton(btn, 0, { parentId: 1 })
+    const second = data.loadButton(btn, 0, { parentId: 2 })
+    finishSecond([{ value: 'NEW', label: '最新' }])
+    await second
+    finishFirst([{ value: 'OLD', label: '过期' }])
+    await first
+
+    expect(data.buttonOptions('btn_add', 'areacode', 0)).toEqual([{ id: 'NEW', text: '最新' }])
+    expect(source.mock.lastCall?.[0]).toMatchObject({ detailTableIndex: 0, buttonCode: 'btn_add', parentData: { parentId: 2 } })
+  })
 })

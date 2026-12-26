@@ -16,4 +16,5 @@ public class UserInfoResponse {
     private String avatar;
     private Integer status;
     private List<String> roleCodes;
+    private List<String> buttonIds;
 }

@@ -132,18 +132,18 @@ class HelpDocAuthorizationTest extends MapperScanMocks {
     }
 
     @Test
-    @WithMockUser(authorities = "ROLE_ADMIN")
-    void adminCanSaveHelp() throws Exception {
+    @WithMockUser(username = "nti", authorities = {"ROLE_ADMIN", "ROLE_SUPERADMIN"})
+    void adminRolesWithoutMenuGrantCannotSaveHelp() throws Exception {
         mockMvc.perform(post("/api/sys/help/save").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"menuId\":11,\"intro\":\"介绍\",\"steps\":\"步骤\",\"cautions\":\"注意\",\"auto\":true}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(200));
-        verify(helpDocService).save(any());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(403));
+        verify(helpDocService, never()).save(any());
     }
 
     @Test
-    @WithMockUser(username = "admin", authorities = {"ROLE_USER", "ROLE_SUPERADMIN"})
-    void superAdminCanReadAndSaveHelp() throws Exception {
+    @WithMockUser(username = "admin", authorities = "ROLE_USER")
+    void builtInAdminCanReadAndSaveHelp() throws Exception {
         when(helpDocService.get(11L)).thenReturn(new HelpDocResponse("介绍", "步骤", "注意", false));
         mockMvc.perform(post("/api/sys/help/get").contentType(MediaType.APPLICATION_JSON).content("{\"menuId\":11}"))
                 .andExpect(status().isOk())

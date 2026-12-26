@@ -677,6 +677,8 @@ const messages: Record<string, [string, string]> = {
   "从表配置": ["Detail settings","ตั้งค่าตารางย่อย"],
   "请输入从表名称": ["Enter detail name","ป้อนชื่อตารางย่อย"],
   "弹窗按钮": ["Dialog button","ปุ่มหน้าต่าง"],
+  "弹窗主表按钮": ["Dialog master action","ปุ่มตารางหลักหน้าต่าง"],
+  "弹窗从表": ["Dialog detail","ตารางย่อยหน้าต่าง"],
   "选择弹窗按钮": ["Select dialog button","เลือกปุ่มหน้าต่าง"],
   "请选择要配置翻译的弹窗按钮": ["Select a dialog to translate","เลือกหน้าต่างเพื่อแปล"],
   "列字段翻译": ["Column translations","แปลคอลัมน์"],
